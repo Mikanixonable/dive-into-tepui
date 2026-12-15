@@ -4,6 +4,7 @@
 // 指す先の判定は候補の画面位置への距離とポインタの下のモジュール、モジュールの選択は
 // 船体へのレイキャスト、リングの掴みはリング面への視線の交点で行う。
 import { type KeyBinding, KEY_MAPPING as K } from '../../input-devices/key-mapping';
+import { wrapAnglePi } from '../../math/angle';
 import { metersPerPixel, screenProjection } from '../../math/projection';
 import type { Quat } from '../../math/quat';
 import type { Ray } from '../../math/ray';
@@ -23,7 +24,7 @@ import type { ShipAssembly } from './ship-assembly';
 import type { ConstructionTrial } from './ship-construction-preview';
 import type { ConstructionCardDrag, ConstructionHeld } from './ship-construction-types';
 import {
-  appliedRotationSteps, constructionRotationRing, ringPlaneHit, wrapAnglePi,
+  appliedRotationSteps, constructionRotationRing, ringPlaneHit,
   type ConstructionRotationDrag, type ConstructionRotationRing,
 } from './ship-construction-rotation';
 

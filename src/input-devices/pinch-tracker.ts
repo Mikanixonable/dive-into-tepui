@@ -1,6 +1,7 @@
 // タッチの複数指ジェスチャの追跡。押下中の左ポインタの座標と、差分を取るピンチ基準
 // (指の間隔・重心・2点を結ぶ角度)を持ち、移動イベントをホイール・パン・ロール量へ
 // 換算する。指の追跡から外れたポインタはジェスチャの本数へ数えない。
+import { wrapAnglePi } from '../math/angle';
 import type { PointerPoint } from './pointer-point';
 
 // move が返す1イベントぶんのジェスチャ量。
@@ -62,7 +63,7 @@ export class PinchTracker {
     const angle = this.currentPinchAngle();
     // -π..π の範囲でしか値を持たない角度どうしの差分は、跨いだぶんを ±2π で
     // 正規化しないと回転方向が反転してしまう。
-    const roll = (((angle - this.pinchAngle) + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    const roll = wrapAnglePi(angle - this.pinchAngle);
     this.pinchAngle = angle;
     return { wheel, panDx, panDy, roll };
   }

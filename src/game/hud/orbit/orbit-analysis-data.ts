@@ -5,6 +5,7 @@ import { orbitalElementsOf, semiMajorFromPeriod } from '../../../physics/element
 import type { OrbitalElements } from '../../../physics/elements';
 import { latLonOf } from '../../../physics/body-orientation';
 import type { KinematicState } from '../../../physics/kinematic-state';
+import { wrapAnglePi } from '../../../math/angle';
 import { type Vec3, dot, len, sub } from '../../../math/vec3';
 import type { DynamicEntity } from '../../dynamic/entity/dynamic-entity';
 import type { CelestialBodies } from '../../celestial/celestial-bodies';
@@ -102,11 +103,6 @@ export function altitudeSeries(
   return { samples, currentAlt };
 }
 
-// (-pi, pi] へ畳んだ角度差。
-function wrapAngle(a: number): number {
-  return a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
-}
-
 // C を中心とする target の軌道基底(pHat/qHat, target の hHat 由来)上での、position の位相角
 // (真近点角と同じ向き — trueAnomalyAt と同じ atan2(qHat 成分, pHat 成分))。
 function phaseAngleOn(el: OrbitalElements, positionRelCenter: Vec3): number {
@@ -188,7 +184,7 @@ export function approachSeries(
     const targetRel = sub(targetState.r, centerState.r);
     // 高度どうしの差なので、両者から引く天体半径は打ち消し合う。
     return {
-      theta: wrapAngle(phaseAngleOn(targetEl, shipRel) - phaseAngleOn(targetEl, targetRel)),
+      theta: wrapAnglePi(phaseAngleOn(targetEl, shipRel) - phaseAngleOn(targetEl, targetRel)),
       relAlt: len(shipRel) - len(targetRel),
     };
   });

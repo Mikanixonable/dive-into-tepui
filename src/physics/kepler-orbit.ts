@@ -5,6 +5,7 @@
 // 使うと公転が歳差ぶんだけ遅速し、長期積分で位置が大きくずれる。
 // 傾斜・昇交点・近点はすべて basisToEci が指す基準面(黄道面、あるいは親惑星の赤道面)の上で測る。
 // 位置・速度も軌道法線も回転基準系も、この1つの回転だけを経由して ECI へ出る。
+import { wrapAngle } from '../math/angle';
 import { AU } from './astronomical-unit';
 import { type Quat, qFromAxisAngle, qMul, qRotate } from '../math/quat';
 import { Q_ECL_TO_ECI } from './ecliptic';
@@ -139,12 +140,6 @@ function angularVelocityFromAngles(orbit: KeplerOrbit, a: OrbitAngles): Vec3 {
   const basisPole = qRotate(orbit.basisToEci, BASIS_POLE);
   const normal = normalFromAngles(orbit, a);
   return addScaled(addScaled(scale(basisPole, orbit.raanRate), node, orbit.incRate), normal, a.uRate);
-}
-
-// 角を [0, 2π) へ畳む。
-function wrapAngle(x: number): number {
-  const TWO_PI = 2 * Math.PI;
-  return x - TWO_PI * Math.floor(x / TWO_PI);
 }
 
 // 要素の元期を simZeroEt ぶん進めた軌道。永年変化はすべて時刻の一次式なので、各要素へ

@@ -1,6 +1,7 @@
 // 選択中モジュールの回転リングの幾何。接続軸まわりの円の中心・軸・面内基底を ECI で求め、
 // 視線との交点の角度・ドラッグ角の 90° 単位への丸めを純関数で答える。
 // 表示の導出(リングの描画宣言)とポインタの解釈(掴み・角度追従)が同じ面を読む。
+import { wrapAnglePi } from '../../math/angle';
 import { LOCAL_FORWARD, qFromBasis, qRotate, type Quat } from '../../math/quat';
 import type { Ray } from '../../math/ray';
 import { addScaled, cross, dot, len, norm, scale, sub, v3, type Vec3 } from '../../math/vec3';
@@ -105,11 +106,6 @@ export function ringPlaneHit(ring: ConstructionRotationRing, ray: Ray): Rotation
 // 累積角を 90° 単位の段数へ丸める。正負は角の向きを保つ。
 function rotationSteps(angle: number): number {
   return Math.round(angle / ROTATION_STEP_RAD);
-}
-
-// 角度 a を (−π, π] へ畳む。ドラッグの差分角が ±π を跨いでも向きが反転しないようにする。
-export function wrapAnglePi(a: number): number {
-  return a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 }
 
 // 押した位置の基準角から、最も近い回転矢印の向きを答える。
