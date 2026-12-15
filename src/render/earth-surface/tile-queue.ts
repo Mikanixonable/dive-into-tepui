@@ -6,7 +6,7 @@ import { earthTileId } from './tile-key';
 import type { EarthTileKey } from './tile-key';
 import type { EarthSurfaceTileSource } from './tile-source';
 import type { EarthSurfaceTileDescriptor } from './tile-source';
-import { EarthSurfaceHttpError, EarthSurfaceRequestError } from './errors';
+import { EarthSurfaceHttpError, EarthSurfaceRequestError, isAbort } from './errors';
 
 interface EarthSurfaceTileRequestMetrics {
   readonly httpReserved: number;
@@ -107,9 +107,6 @@ interface QueueItem {
 function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
-
-// AbortErrorを再試行対象から分離する。
-function isAbort(error: unknown): boolean { return error instanceof DOMException && error.name === 'AbortError'; }
 
 // ネットワーク一時失敗だけを再試行対象にする。
 function isRetryable(error: unknown, timedOut: boolean): boolean {

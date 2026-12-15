@@ -7,6 +7,7 @@ import type { EarthTileKey } from './tile-key';
 import type { EarthTileResident } from './tiles';
 import type { EarthTileProjection } from './tile-projection';
 import { closeEarthSurfaceImage } from './tile-decode';
+import { isAbort } from './errors';
 import type { EarthSurfaceGpuAdapter } from './gpu';
 import type { EarthLayerReservation, EarthSurfaceGpuTextures } from './gpu';
 import type { EarthSurfaceTileRequestQueue } from './tile-queue';
@@ -52,11 +53,6 @@ interface ResidentTile {
 
 const MAX_PENDING_TILES = 8;
 const MAX_PREFETCH_PENDING_TILES = 2;
-
-// AbortErrorだけを通常の失敗と分ける。
-function isAbort(error: unknown): boolean {
-  return error instanceof DOMException && error.name === 'AbortError';
-}
 
 export class EarthSurfaceResidentCoordinator {
   // 要求中・常駐中のタイル。鍵は earthTileIndex。

@@ -1,4 +1,4 @@
-// 地表配信物のURL解決・HTTP要求・デコードで共有するエラー型。
+// 地表配信物のURL解決・HTTP要求・デコードで共有するエラー型とその判定。
 export class EarthSurfaceDecodeError extends Error {
   // 地表配信物を解釈できない理由をErrorとして公開する。
   public constructor(message: string) {
@@ -21,4 +21,9 @@ export class EarthSurfaceHttpError extends EarthSurfaceRequestError {
     super(`Earth surface HTTP ${status}`);
     this.name = 'EarthSurfaceHttpError';
   }
+}
+
+// 中断を表す AbortError かどうか。
+export function isAbort(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError';
 }
