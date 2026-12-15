@@ -1,6 +1,7 @@
 // マガジンベルトの鎖のたわみ・ねじれを機体座標系で解き、接触判定の代理を置く。
 import { pointVelocityAt, type Attitude } from '../../physics/attitude';
 import { LOCAL_RIGHT, qFromUnitVectors, qInvert, qMul, qRotate, type Quat } from '../../math/quat';
+import { clamp } from '../../math/scalar';
 import { kinematicState } from '../../physics/kinematic-state';
 import { type Vec3, add, addScaled, cross, len, norm, scale, sub, v3, type SerializedVec3 } from '../../math/vec3';
 import { MAG_BELT_ANCHOR_X, MAG_BELT_PITCH } from '../../physics/player-shape';
@@ -15,11 +16,6 @@ const MAG_CHAIN_ROLL_RATE = 3.5; // ねじれ角が目標へ追従する速さ [
 const BELT_SECTION_MASS = 5; // 接触で押し合うときの、節点1つの質量 [kg]
 const BELT_SECTION_RADIUS = 0.8; // 節点の接触半径 [m]
 
-
-// v を [lo, hi] にクランプする。
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
-}
 
 // 鎖の節点の直列化した形。位置・前の位置・ねじれは吊り元から順に並ぶ。
 export interface SerializedBeltPhysics {

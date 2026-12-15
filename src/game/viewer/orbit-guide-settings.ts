@@ -1,6 +1,7 @@
 // 軌道ガイド(表示パネルの軌道ガイドタブ)の設定値。参照として描く軌道の種類ごとに、表示の
 // 可否・本数・族の範囲・色・進行方向マーカー・安定度の見せ方と、直列化された形からの読み直しを持つ。
 import type { CatalogSystemId } from '../../physics/orbit-catalog';
+import { clampFinite } from '../../math/scalar';
 import type { DirectionMarkerMode } from '../../render/celestial/orbit-guide/direction-markers';
 
 // 1種類あたりに描ける線の本数の上限。
@@ -230,21 +231,16 @@ export const DEFAULT_ORBIT_GUIDE_SETTINGS: OrbitGuideSettings = {
   },
 };
 
-// value を [lo, hi] へ切り詰める。有限でなければ lo。
-function clamp(value: number, lo: number, hi: number): number {
-  return Number.isFinite(value) ? Math.min(hi, Math.max(lo, value)) : lo;
-}
-
 // 種類・小題に共通の値を整える。範囲の上下を揃え、本数と不透明度を丸める。
 function normalizeSharedKindSettings<T extends GuideKindSharedSettings>(kind: T): T {
-  const lo = clamp(kind.rangeMin, 0, 1);
-  const hi = clamp(kind.rangeMax, 0, 1);
+  const lo = clampFinite(kind.rangeMin, 0, 1);
+  const hi = clampFinite(kind.rangeMax, 0, 1);
   return {
     ...kind,
-    count: Math.max(1, Math.round(clamp(kind.count, 1, MAX_LINES_PER_KIND))),
+    count: Math.max(1, Math.round(clampFinite(kind.count, 1, MAX_LINES_PER_KIND))),
     rangeMin: Math.min(lo, hi),
     rangeMax: Math.max(lo, hi),
-    opacity: clamp(kind.opacity, 0, 1),
+    opacity: clampFinite(kind.opacity, 0, 1),
   };
 }
 
@@ -262,13 +258,13 @@ export function normalizeOrbitGuideSettings(settings: OrbitGuideSettings): Orbit
     ...s,
     repeatDays: Math.max(1, Math.round(s.repeatDays)),
     revsPerRepeat: Math.max(1, Math.round(s.revsPerRepeat)),
-    opacity: clamp(s.opacity, 0, 1),
+    opacity: clampFinite(s.opacity, 0, 1),
   });
   const clampCriticalInclination = (s: CriticalInclinationSettings): CriticalInclinationSettings => ({
     ...s,
     perigeeAltitude: Math.max(0, s.perigeeAltitude),
     raan: ((s.raan % 360) + 360) % 360,
-    opacity: clamp(s.opacity, 0, 1),
+    opacity: clampFinite(s.opacity, 0, 1),
   });
   return {
     ...settings,
@@ -278,8 +274,8 @@ export function normalizeOrbitGuideSettings(settings: OrbitGuideSettings): Orbit
       ...settings.lissajous,
       cycles: Math.max(1, Math.round(settings.lissajous.cycles)),
       // Richardson近似の妥当域(目安 0〜0.3)へクランプする。
-      inPlane: clamp(settings.lissajous.inPlane, 0.01, 0.3),
-      outOfPlane: clamp(settings.lissajous.outOfPlane, 0.01, 0.3),
+      inPlane: clampFinite(settings.lissajous.inPlane, 0.01, 0.3),
+      outOfPlane: clampFinite(settings.lissajous.outOfPlane, 0.01, 0.3),
     },
     sunSync: clampSunSync(settings.sunSync),
     dawnDusk: clampSunSync(settings.dawnDusk),
@@ -289,7 +285,7 @@ export function normalizeOrbitGuideSettings(settings: OrbitGuideSettings): Orbit
       ...zv,
       jacobiMin: Math.min(zv.jacobiMin, zv.jacobiMax),
       jacobiMax: Math.max(zv.jacobiMin, zv.jacobiMax),
-      count: Math.max(1, Math.round(clamp(zv.count, 1, MAX_ZERO_VELOCITY_CURVES))),
+      count: Math.max(1, Math.round(clampFinite(zv.count, 1, MAX_ZERO_VELOCITY_CURVES))),
     },
   };
 }

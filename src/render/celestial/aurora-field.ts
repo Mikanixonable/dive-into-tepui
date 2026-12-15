@@ -1,5 +1,6 @@
 // 決定論的なオーロラ場モデル。地磁気座標系と発光計算を担当し、描画バッファは Aurora クラスが持つ。
 import { dot, v3, type Vec3 } from '../../math/vec3';
+import { clamp01 } from '../../math/scalar';
 
 interface AuroraFieldOptions {
   readonly ovalLatitudeDeg: number;
@@ -96,8 +97,4 @@ function sphericalVector(latitude: number, longitude: number): Vec3 {
 function wrapAngle(angle: number): number {
   const wrapped = angle % (2 * Math.PI);
   return wrapped < 0 ? wrapped + 2 * Math.PI : wrapped;
-}
-
-function clamp01(value: number): number {
-  return Math.max(0, Math.min(1, value));
 }

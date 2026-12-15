@@ -1,0 +1,33 @@
+// scalar.ts の性質テスト。期待値の正本は「区間内はそのまま、区間外は近い側の端点へ寄る」
+// という丸め込みの定義と、有限でない入力に対する各関数の契約で、コードの現状ではない。
+import * as assert from 'node:assert/strict';
+import { test } from '../harness';
+import { clamp, clamp01, clampFinite } from '../../src/math/scalar';
+
+export function register(): void {
+  test('scalar: clamp は区間内をそのまま、区間外を端点へ丸め込む', () => {
+    assert.equal(clamp(0.5, 0, 1), 0.5);
+    assert.equal(clamp(-1, 0, 1), 0);
+    assert.equal(clamp(2, 0, 1), 1);
+    assert.equal(clamp(-5, -3, 3), -3);
+    assert.equal(clamp(Infinity, 0, 1), 1);
+    assert.equal(clamp(-Infinity, 0, 1), 0);
+    assert.ok(Number.isNaN(clamp(NaN, 0, 1)));
+  });
+
+  test('scalar: clampFinite は有限でない入力を下限へ倒す', () => {
+    assert.equal(clampFinite(0.5, 0, 1), 0.5);
+    assert.equal(clampFinite(-1, 0, 1), 0);
+    assert.equal(clampFinite(2, 0, 1), 1);
+    assert.equal(clampFinite(NaN, 0, 1), 0);
+    assert.equal(clampFinite(Infinity, 2.5, 6.5), 2.5);
+    assert.equal(clampFinite(-Infinity, 2.5, 6.5), 2.5);
+  });
+
+  test('scalar: clamp01 は [0, 1] へ丸め込む', () => {
+    assert.equal(clamp01(0.25), 0.25);
+    assert.equal(clamp01(-0.5), 0);
+    assert.equal(clamp01(1.5), 1);
+    assert.ok(Number.isNaN(clamp01(NaN)));
+  });
+}

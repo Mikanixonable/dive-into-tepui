@@ -6,6 +6,7 @@ import {
 } from '../../viewer/orbit-guide-settings';
 import { sunSyncRevsPerDayRange } from '../../../physics/earth-reference-orbits';
 import { J2_EARTH, MU_EARTH, R_EARTH_EQ } from '../../celestial/solar-system/earth-system';
+import { clampFinite } from '../../../math/scalar';
 import type { DirectionMarkerMode } from '../../../render/celestial/orbit-guide/direction-markers';
 
 // 太陽同期条件が成立する「1日あたり周回数」の範囲。
@@ -31,15 +32,10 @@ interface ValueMapping {
   readonly unit?: string;
 }
 
-// value を [lo, hi] へ切り詰める。有限でなければ lo。
-function clamp(value: number, lo: number, hi: number): number {
-  return Number.isFinite(value) ? Math.min(hi, Math.max(lo, value)) : lo;
-}
-
 export const RANGE_MAPPING: ValueMapping = {
   sliderMin: 0, sliderMax: 100, sliderStep: 1,
   toSlider: (v) => Math.round(v * 100), fromSlider: (raw) => raw / 100,
-  format: (v) => v.toFixed(2), parse: (text) => clamp(Number(text), 0, 1),
+  format: (v) => v.toFixed(2), parse: (text) => clampFinite(Number(text), 0, 1),
   inputMin: 0, inputMax: 1, inputStep: 0.01,
 };
 
@@ -51,7 +47,7 @@ function integerCountMapping(max: number): ValueMapping {
   return {
     sliderMin: 1, sliderMax: max, sliderStep: 1,
     toSlider: (v) => Math.round(v), fromSlider: (raw) => Math.round(raw),
-    format: (v) => String(Math.round(v)), parse: (text) => Math.round(clamp(Number(text), 1, max)),
+    format: (v) => String(Math.round(v)), parse: (text) => Math.round(clampFinite(Number(text), 1, max)),
     inputMin: 1, inputMax: max, inputStep: 1,
   };
 }
@@ -66,7 +62,7 @@ export const AMPLITUDE_MAPPING: ValueMapping = {
   sliderMin: 0, sliderMax: 1000, sliderStep: 1,
   toSlider: (v) => {
     const ratio = LISSAJOUS_AMPLITUDE_MAX / LISSAJOUS_AMPLITUDE_MIN;
-    const clamped = clamp(v, LISSAJOUS_AMPLITUDE_MIN, LISSAJOUS_AMPLITUDE_MAX);
+    const clamped = clampFinite(v, LISSAJOUS_AMPLITUDE_MIN, LISSAJOUS_AMPLITUDE_MAX);
     return Math.round((Math.log(clamped / LISSAJOUS_AMPLITUDE_MIN) / Math.log(ratio)) * 1000);
   },
   fromSlider: (raw) => {
@@ -74,14 +70,14 @@ export const AMPLITUDE_MAPPING: ValueMapping = {
     return LISSAJOUS_AMPLITUDE_MIN * Math.pow(ratio, raw / 1000);
   },
   format: (v) => v.toFixed(3),
-  parse: (text) => clamp(Number(text), LISSAJOUS_AMPLITUDE_MIN, LISSAJOUS_AMPLITUDE_MAX),
+  parse: (text) => clampFinite(Number(text), LISSAJOUS_AMPLITUDE_MIN, LISSAJOUS_AMPLITUDE_MAX),
   inputMin: LISSAJOUS_AMPLITUDE_MIN, inputMax: LISSAJOUS_AMPLITUDE_MAX, inputStep: 0.01,
 };
 
 export const PHASE_MAPPING: ValueMapping = {
   sliderMin: 0, sliderMax: 628, sliderStep: 1,
   toSlider: (v) => Math.round((v / (2 * Math.PI)) * 628), fromSlider: (raw) => (raw / 628) * 2 * Math.PI,
-  format: (v) => v.toFixed(2), parse: (text) => clamp(Number(text), 0, 2 * Math.PI),
+  format: (v) => v.toFixed(2), parse: (text) => clampFinite(Number(text), 0, 2 * Math.PI),
   inputMin: 0, inputMax: Number((2 * Math.PI).toFixed(2)), inputStep: 0.01, unit: 'rad',
 };
 
@@ -93,10 +89,10 @@ export const JACOBI_MAPPING: ValueMapping = {
   // 太陽-地球系の C(L1)〜C(L5) は 3.0000 付近へ 10⁻⁵ の幅で密集するので、スライダーも表示も
   // その差が見える刻みにする(地球-月系は 3.0〜3.2 に広がるので同じ刻みで足りる)。
   sliderMin: 0, sliderMax: 40000, sliderStep: 1,
-  toSlider: (v) => Math.round((clamp(v, 2.5, 6.5) - 2.5) * 10000),
+  toSlider: (v) => Math.round((clampFinite(v, 2.5, 6.5) - 2.5) * 10000),
   fromSlider: (raw) => 2.5 + raw / 10000,
   format: (v) => v.toFixed(5),
-  parse: (text) => clamp(Number(text), 2.5, 6.5),
+  parse: (text) => clampFinite(Number(text), 2.5, 6.5),
   inputMin: 2.5, inputMax: 6.5, inputStep: 0.00001,
 };
 
@@ -218,8 +214,8 @@ export function syncSunSyncValidRange(
 // 近地点高度 [m]。モルニヤ・ツンドラ軌道の実用域(数百 km)を UI 上は km で見せる。
 export const PERIGEE_ALTITUDE_MAPPING: ValueMapping = {
   sliderMin: 200, sliderMax: 2000, sliderStep: 10,
-  toSlider: (v) => Math.round(clamp(v / 1000, 200, 2000)), fromSlider: (raw) => raw * 1000,
-  format: (v) => (v / 1000).toFixed(0), parse: (text) => clamp(Number(text), 200, 2000) * 1000,
+  toSlider: (v) => Math.round(clampFinite(v / 1000, 200, 2000)), fromSlider: (raw) => raw * 1000,
+  format: (v) => (v / 1000).toFixed(0), parse: (text) => clampFinite(Number(text), 200, 2000) * 1000,
   inputMin: 200, inputMax: 2000, inputStep: 10, unit: 'km',
 };
 
@@ -227,7 +223,7 @@ export const PERIGEE_ALTITUDE_MAPPING: ValueMapping = {
 export const RAAN_MAPPING: ValueMapping = {
   sliderMin: 0, sliderMax: 3600, sliderStep: 1,
   toSlider: (v) => Math.round(v * 10), fromSlider: (raw) => raw / 10,
-  format: (v) => v.toFixed(1), parse: (text) => clamp(Number(text), 0, 360),
+  format: (v) => v.toFixed(1), parse: (text) => clampFinite(Number(text), 0, 360),
   inputMin: 0, inputMax: 360, inputStep: 0.1, unit: '°',
 };
 

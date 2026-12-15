@@ -2,6 +2,7 @@
 import {
   add, addScaled, cross, dot, finiteVec, len, lenSq, norm, scale, sub, v3, type Vec3,
 } from '../math/vec3';
+import { clamp } from '../math/scalar';
 
 export interface CappedCylinder {
   readonly center: Vec3;
@@ -70,10 +71,6 @@ function prepare(cylinder: CappedCylinder): PreparedCylinder | null {
 function finiteHit(hit: CappedCylinderHit | CappedCylinderRayHit): boolean {
   const magnitude = 'depth' in hit ? hit.depth : hit.distance;
   return finiteVec(hit.point) && finiteVec(hit.normal) && Number.isFinite(magnitude);
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
 }
 
 function fallbackPerpendicular(axis: Vec3): Vec3 {

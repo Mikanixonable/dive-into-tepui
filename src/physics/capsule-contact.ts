@@ -1,6 +1,7 @@
 // カプセル（中心線分を半径ぶん膨らませた形状）の接触幾何。
 // 形状の中心・軸・寸法は呼び出し側がワールド座標へ変換して渡す。
 import { add, addScaled, cross, dot, lenSq, norm, scale, sub, v3, type Vec3 } from '../math/vec3';
+import { clamp } from '../math/scalar';
 
 export interface Capsule {
   readonly center: Vec3;
@@ -21,10 +22,6 @@ interface SegmentPair {
 }
 
 const EPSILON = 1e-12;
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
 
 function capsuleEnds(capsule: Capsule): SegmentPair {
   return {
