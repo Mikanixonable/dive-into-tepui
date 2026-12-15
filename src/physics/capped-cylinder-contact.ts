@@ -1,5 +1,7 @@
 // 平坦な端面を持つ有限円柱の接触幾何。軸は入力時に正規化し、円柱の外側だけを接触面とする。
-import { add, addScaled, cross, dot, len, lenSq, norm, scale, sub, v3, type Vec3 } from '../math/vec3';
+import {
+  add, addScaled, cross, dot, finiteVec, len, lenSq, norm, scale, sub, v3, type Vec3,
+} from '../math/vec3';
 
 export interface CappedCylinder {
   readonly center: Vec3;
@@ -49,10 +51,6 @@ function elementAt<T>(values: readonly T[], index: number): T {
   const value = values[index];
   if (value === undefined) throw new RangeError(`Missing geometry element at ${index}`);
   return value;
-}
-
-function finiteVec(value: Vec3): boolean {
-  return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
 }
 
 function prepare(cylinder: CappedCylinder): PreparedCylinder | null {

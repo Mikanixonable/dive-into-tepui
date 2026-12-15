@@ -1,7 +1,7 @@
 // capped-cylinder の集合を1つの剛体として見た質量特性。入力座標系はアセンブリ座標系
 // (ワールドまたはローカル)に統一されていることを前提とする。各プリミティブの慣性テンソルを
 // 指定座標軸へ射影した対角成分のみを返す。
-import { type Vec3, v3 } from '../math/vec3';
+import { finiteVec, type Vec3, v3 } from '../math/vec3';
 
 /** 質量特性を持つ均質 capped cylinder 1個。center/axis は同じ座標系で表す。 */
 export interface ShipMassElement {
@@ -120,8 +120,4 @@ function validateElement(element: ShipMassElement, ids: Set<string>): void {
     || !Number.isFinite(element.dryMass + element.resourceMass)) {
     throw new Error(`ship mass must be finite and positive: ${element.moduleId}`);
   }
-}
-
-function finiteVec(value: Vec3): boolean {
-  return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
 }

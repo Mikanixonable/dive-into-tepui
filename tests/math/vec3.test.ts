@@ -1,7 +1,9 @@
 // vec3.ts のスモークテスト(基本演算)。理論値(解析的に自明な値)で検証。
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
-import { add, cross, distSq, dot, len, norm, rotateAxis, scale, sub, v3 } from '../../src/math/vec3';
+import {
+  add, cross, distSq, dot, finiteVec, len, norm, rotateAxis, scale, sub, v3,
+} from '../../src/math/vec3';
 
 export function register(): void {
   test('vec3: add/sub/scale', () => {
@@ -10,6 +12,13 @@ export function register(): void {
     assert.deepEqual(add(a, b), { x: 5, y: 7, z: 9 });
     assert.deepEqual(sub(b, a), { x: 3, y: 3, z: 3 });
     assert.deepEqual(scale(a, 2), { x: 2, y: 4, z: 6 });
+  });
+
+  test('vec3: finiteVec は NaN / Infinity を含む成分を落とす', () => {
+    assert.equal(finiteVec(v3(1, -2, 3)), true);
+    assert.equal(finiteVec(v3(Number.NaN, 0, 0)), false);
+    assert.equal(finiteVec(v3(0, Number.POSITIVE_INFINITY, 0)), false);
+    assert.equal(finiteVec(v3(0, 0, Number.NEGATIVE_INFINITY)), false);
   });
 
   test('vec3: dot/cross of orthonormal basis', () => {

@@ -3,11 +3,18 @@
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
 import {
-  LOCAL_FORWARD, LOCAL_UP, qFromAxisAngle, qFromBasis, qFromForwardUp, qNormalize, qRotate, qSlerp,
+  finiteQuat, LOCAL_FORWARD, LOCAL_UP, qFromAxisAngle, qFromBasis, qFromForwardUp, qNormalize,
+  qRotate, qSlerp,
 } from '../../src/math/quat';
 import { cross, len, norm, sub, v3 } from '../../src/math/vec3';
 
 export function register(): void {
+  test('quat: finiteQuat は NaN / Infinity を含む成分を落とす', () => {
+    assert.equal(finiteQuat({ x: 0, y: 0, z: 0, w: 1 }), true);
+    assert.equal(finiteQuat({ x: Number.NaN, y: 0, z: 0, w: 1 }), false);
+    assert.equal(finiteQuat({ x: 0, y: 0, z: 0, w: Number.POSITIVE_INFINITY }), false);
+  });
+
   test('quat: qFromBasis は fwd を +Z、up を +Y へ写す', () => {
     const fwd = norm(v3(1, 2, 3));
     const up = norm(cross(cross(fwd, v3(0, 1, 0)), fwd));

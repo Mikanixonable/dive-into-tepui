@@ -4,7 +4,7 @@
 import { distributeFixedContact } from '../../physics/collision-response';
 import { firstSurfaceContact } from '../../physics/surface-contact';
 import { kinematicState, type KinematicState } from '../../physics/kinematic-state';
-import { add, sameVec, scale } from '../../math/vec3';
+import { add, finiteVec, sameVec, scale } from '../../math/vec3';
 import type { DynamicReactionServices, SurfaceContactParticipant } from './dynamic-simulation-participant';
 import { contactTime, isFiniteSurfaceParticipant } from './contact-participant';
 import { SurfaceCandidates } from './surface-candidates';
@@ -24,9 +24,7 @@ function isParticipant(e: SurfaceContactParticipant): boolean {
 // 位置・速度・半径が有限か。
 function isFiniteCelestialBody(a: CelestialBody, pivot: number): boolean {
   const { r, v } = a.stateAt(pivot);
-  return Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.z)
-    && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)
-    && Number.isFinite(a.def.radius);
+  return finiteVec(r) && finiteVec(v) && Number.isFinite(a.def.radius);
 }
 
 export class SurfaceContactPhysics {

@@ -19,6 +19,12 @@ export interface Quat {
 // 回さない回転。
 export const Q_IDENTITY: Quat = { x: 0, y: 0, z: 0, w: 1 };
 
+// 全成分が有限値(NaN / ±Infinity でない)か。
+export function finiteQuat(q: Quat): boolean {
+  return Number.isFinite(q.x) && Number.isFinite(q.y)
+    && Number.isFinite(q.z) && Number.isFinite(q.w);
+}
+
 // クォータニオンの積 a ⊗ b を返す。
 export function qMul(a: Quat, b: Quat): Quat {
   return {

@@ -1,6 +1,6 @@
 // 船体 assembly から COM 基準の compound shape と質量特性を同時に導出する。
-import { qNormalize, qRotate, type Quat } from '../../math/quat';
-import { add, v3, type Vec3 } from '../../math/vec3';
+import { finiteQuat, qNormalize, qRotate, type Quat } from '../../math/quat';
+import { add, finiteVec, v3, type Vec3 } from '../../math/vec3';
 import type {
   CompoundCylinderPrimitive,
   CompoundCylinderShape,
@@ -97,9 +97,9 @@ function expandModule(
   definition: ShipModuleDefinition,
   transform: { readonly position: Vec3; readonly rotation: Quat },
 ): readonly ExpandedPrimitive[] | null {
-  if (!finiteVec(transform.position) || !finiteQuat(transform.rotation)) return null;
+  if (!finiteVec(transform.position) || !finiteNonzeroQuat(transform.rotation)) return null;
   const rotation = qNormalize(transform.rotation);
-  if (!finiteQuat(rotation)) return null;
+  if (!finiteNonzeroQuat(rotation)) return null;
 
   const totalVolume = definition.solidPrimitives.reduce((total, primitive) => {
     const volume = cylinderVolume(primitive.halfLength, primitive.radius);
@@ -154,12 +154,8 @@ function resourceMass(instance: ShipModuleInstance, definition: ShipModuleDefini
   return Number.isFinite(result) && result >= 0 ? result : null;
 }
 
-function finiteVec(value: Vec3): boolean {
-  return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
-}
-
-function finiteQuat(value: Quat): boolean {
-  return Number.isFinite(value.x) && Number.isFinite(value.y)
-    && Number.isFinite(value.z) && Number.isFinite(value.w)
+// 有限で、かつ長さがゼロでない回転か。
+function finiteNonzeroQuat(value: Quat): boolean {
+  return finiteQuat(value)
     && Math.hypot(value.x, value.y, value.z, value.w) > 1e-12;
 }

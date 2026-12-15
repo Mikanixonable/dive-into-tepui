@@ -1,4 +1,4 @@
-import { len, type Vec3, v3 } from '../../math/vec3';
+import { finiteVec, len, type Vec3, v3 } from '../../math/vec3';
 import type { CompoundCylinderShape } from '../../physics/compound-cylinder-contact';
 import type { CompoundSphereShape } from '../../physics/compound-sphere-contact';
 
@@ -23,9 +23,9 @@ function frozenVec(value: Vec3): Vec3 {
   return Object.freeze(v3(value.x, value.y, value.z));
 }
 
-function finiteVec(value: Vec3): boolean {
-  return value !== null && value !== undefined
-    && Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
+// 型の外から null / undefined が紛れ込んでも有限でないものとして落とす。
+function presentFiniteVec(value: Vec3): boolean {
+  return value !== null && value !== undefined && finiteVec(value);
 }
 
 function validateMass(value: number): number {
@@ -39,7 +39,7 @@ function validateRadius(value: number): number {
 }
 
 function validateVec(value: Vec3, name: string): Vec3 {
-  if (!finiteVec(value)) throw new Error(`dynamic ${name} must be finite`);
+  if (!presentFiniteVec(value)) throw new Error(`dynamic ${name} must be finite`);
   return value;
 }
 

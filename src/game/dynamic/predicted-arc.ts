@@ -8,7 +8,7 @@ import { keplerPeriod } from '../../physics/elements';
 import { ApsisTrack } from '../../physics/trajectory-features';
 import { ShadowCasters } from '../../physics/shadow';
 import { isStar } from '../../physics/celestial-body-def';
-import { dot, len, sub } from '../../math/vec3';
+import { dot, finiteVec, len, sub } from '../../math/vec3';
 import { ArcCelestialBodies, type ArcCelestialBodyWindow } from './arc-celestial-bodies';
 import { atmosphericMaxStep, SUBSTEP_MAX_DT, ARC_MIN_STEP_DT } from './time-step';
 import type { CelestialBody } from '../../physics/celestial-body';
@@ -163,8 +163,7 @@ export class PredictedArc {
     );
 
     const { r, v } = this._trajectory.state;
-    const finite = Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.z)
-      && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
+    const finite = finiteVec(r) && finiteVec(v);
     if (!finite) {
       this._truncated = true;
       return true;

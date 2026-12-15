@@ -46,6 +46,11 @@ export function sameVec(a: Vec3, b: Vec3): boolean {
   return a.x === b.x && a.y === b.y && a.z === b.z;
 }
 
+// 全成分が有限値(NaN / ±Infinity でない)か。
+export function finiteVec(a: Vec3): boolean {
+  return Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(a.z);
+}
+
 // 内積
 export function dot(a: Vec3, b: Vec3): number {
   return a.x * b.x + a.y * b.y + a.z * b.z;

@@ -1,7 +1,8 @@
 import {
-  LOCAL_FORWARD, Q_IDENTITY, qFromAxisAngle, qInvert, qMul, qNormalize, qRotate, type Quat,
+  finiteQuat, LOCAL_FORWARD, Q_IDENTITY, qFromAxisAngle, qInvert, qMul, qNormalize, qRotate,
+  type Quat,
 } from '../../math/quat';
-import { add, v3, type Vec3 } from '../../math/vec3';
+import { add, finiteVec, v3, type Vec3 } from '../../math/vec3';
 import type { ShipModuleDefinition } from './ship-module-definition';
 import type { ModuleTransform, SideSlot } from './ship-assembly-types';
 import type { ShipModuleInstance } from './ship-module-instance';
@@ -120,7 +121,7 @@ export function copyTransform(transform: ModuleTransform): ModuleTransform {
 
 // 変換の有限性を検査し、回転を正規化して返す。非有限・ゼロ回転は失敗にする。
 export function normalizedTransform(transform: ModuleTransform): ModuleTransform {
-  if (!finiteVector(transform.position) || !finiteQuaternion(transform.rotation)) {
+  if (!finiteVec(transform.position) || !finiteQuat(transform.rotation)) {
     throw new Error('module transform must be finite');
   }
   const length = Math.hypot(transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w);
@@ -129,15 +130,6 @@ export function normalizedTransform(transform: ModuleTransform): ModuleTransform
     position: v3(transform.position.x, transform.position.y, transform.position.z),
     rotation: qNormalize(transform.rotation),
   };
-}
-
-export function finiteVector(value: Vec3): boolean {
-  return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
-}
-
-export function finiteQuaternion(value: Quat): boolean {
-  return Number.isFinite(value.x) && Number.isFinite(value.y)
-    && Number.isFinite(value.z) && Number.isFinite(value.w);
 }
 
 export function isIdentityRotation(value: Quat): boolean {

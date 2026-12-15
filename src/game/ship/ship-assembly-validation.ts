@@ -1,7 +1,9 @@
 import type { ShipModuleCatalog } from './ship-module-catalog';
+import { finiteQuat } from '../../math/quat';
+import { finiteVec } from '../../math/vec3';
 import {
-  axialPlacementFromTransform, finiteQuaternion, finiteVector, inverseTransform, isSideChild,
-  isSideParent, sideRollFromTransform,
+  axialPlacementFromTransform, inverseTransform, isSideChild, isSideParent,
+  sideRollFromTransform,
 } from './ship-assembly-transform';
 import {
   isDockingModule, type ShipAssemblyNode, type ShipAssemblyValidation, type ShipConnection,
@@ -18,7 +20,7 @@ export function validateShipAssembly(
     const definition = catalog.get(node.instance.definitionId);
     if (definition === null) errors.push(`unknown definition: ${node.instance.definitionId}`);
     else if (definition.kind !== node.instance.kind) errors.push(`kind mismatch: ${id}`);
-    if (!finiteVector(node.transform.position) || !finiteQuaternion(node.transform.rotation)) {
+    if (!finiteVec(node.transform.position) || !finiteQuat(node.transform.rotation)) {
       errors.push(`non-finite transform: ${id}`);
     }
   }
@@ -29,7 +31,7 @@ export function validateShipAssembly(
     childIds.add(connection.childId);
     if (parentIds.has(connection.id)) errors.push(`duplicate connection: ${connection.id}`);
     parentIds.add(connection.id);
-    if (!finiteVector(connection.childTransform.position) || !finiteQuaternion(connection.childTransform.rotation)) {
+    if (!finiteVec(connection.childTransform.position) || !finiteQuat(connection.childTransform.rotation)) {
       errors.push(`non-finite connection transform: ${connection.id}`);
     }
     const parent = nodes.get(connection.parentId);

@@ -3,7 +3,7 @@
 // ある区間だけを選ぶための純粋な幾何を担当する。
 import type { KinematicState } from './kinematic-state';
 import { linearSphereContact, sweptSphereContact } from './sphere-contact';
-import { len, type Vec3 } from '../math/vec3';
+import { finiteVec, len, type Vec3 } from '../math/vec3';
 
 export interface CompoundSpherePrimitive {
   readonly moduleId: string;
@@ -19,10 +19,6 @@ export interface CompoundSphereShape {
 interface SweptCompoundSphereContact {
   readonly toi: number;
   readonly moduleIdA: string;
-}
-
-function finiteVec(value: Vec3): boolean {
-  return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
 }
 
 function finitePrimitive(primitive: CompoundSpherePrimitive): boolean {

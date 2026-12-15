@@ -1,9 +1,9 @@
 // 船体モジュールの木構造、接続変換、可変状態と分割・統合操作を所有する。
 import { mulberry32 } from '../../math/random';
 import {
-  LOCAL_UP, Q_IDENTITY, qFromAxisAngle, qMul,
+  finiteQuat, LOCAL_UP, Q_IDENTITY, qFromAxisAngle, qMul,
 } from '../../math/quat';
-import { v3 } from '../../math/vec3';
+import { finiteVec, v3 } from '../../math/vec3';
 import {
   SHIP_MODULE_CATALOG, type ShipModuleCatalog,
 } from './ship-module-catalog';
@@ -26,8 +26,8 @@ import { shipAssemblyTotals } from './ship-assembly-totals';
 import { validateShipAssembly } from './ship-assembly-validation';
 import { graftEdgesInOrder, pieceOfModule, reachableModuleIds, rerootedAssembly } from './ship-assembly-graft';
 import {
-  applyTransformToPoint, copyTransform, finiteQuaternion, finiteVector, isIdentityRotation,
-  normalizedTransform, sideMountTransform, sideSlotFromTransform,
+  applyTransformToPoint, copyTransform, isIdentityRotation, normalizedTransform,
+  sideMountTransform, sideSlotFromTransform,
 } from './ship-assembly-transform';
 
 export { isDockingModule, SIDE_SLOTS } from './ship-assembly-types';
@@ -546,7 +546,7 @@ export class ShipAssembly {
       if (this.connections.some(connection => connection.id === edge.id)) {
         throw new Error(`duplicate connection: ${edge.id}`);
       }
-      if (!finiteVector(edge.childTransform.position) || !finiteQuaternion(edge.childTransform.rotation)) {
+      if (!finiteVec(edge.childTransform.position) || !finiteQuat(edge.childTransform.rotation)) {
         throw new Error(`non-finite connection transform: ${edge.id}`);
       }
     }

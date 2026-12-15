@@ -1,5 +1,6 @@
 // 接触の参加者としての個体の、区間 [prevState, state] の読み方。表面接触と物体どうしの接触は
 // 共有するものをほとんど持たないが、この2つだけは同じ規則で読まなければならない。
+import { finiteVec } from '../../math/vec3';
 import type {
   EntityContactParticipant, KinematicParticipant, SurfaceContactParticipant,
 } from './dynamic-simulation-participant';
@@ -11,10 +12,7 @@ import type {
 function hasFiniteKinematics(e: KinematicParticipant): boolean {
   const { r, v } = e.state;
   const p = e.prevState.r;
-  return Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.z)
-    && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)
-    && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)
-    && Number.isFinite(e.radius);
+  return finiteVec(r) && finiteVec(v) && finiteVec(p) && Number.isFinite(e.radius);
 }
 
 export function isFiniteParticipant(e: EntityContactParticipant): boolean {

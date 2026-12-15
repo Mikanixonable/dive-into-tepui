@@ -1,5 +1,5 @@
 // 船体モジュールの不変な寸法・質量・能力・衝突プリミティブを定義する。
-import { v3, type Vec3 } from '../../math/vec3';
+import { finiteVec, v3, type Vec3 } from '../../math/vec3';
 
 // 建造可能な部品の種別。表示・物理・保存はこのタグを共有するが、振る舞いは instance の状態を読む。
 export type ShipModuleKind =
@@ -127,13 +127,12 @@ export function defineShipModule(
   for (const primitive of definition.solidPrimitives) {
     finitePositive(primitive.halfLength, 'primitive halfLength');
     finitePositive(primitive.radius, 'primitive radius');
-    if (!Number.isFinite(primitive.center.x) || !Number.isFinite(primitive.center.y)
-      || !Number.isFinite(primitive.center.z)) throw new Error('primitive center must be finite');
+    if (!finiteVec(primitive.center)) throw new Error('primitive center must be finite');
     const axisLength = Math.hypot(primitive.axis.x, primitive.axis.y, primitive.axis.z);
     if (!(axisLength > 1e-12) || !Number.isFinite(axisLength)) throw new Error('primitive axis must be nonzero');
   }
   for (const muzzle of definition.muzzles) {
-    if (!Number.isFinite(muzzle.x) || !Number.isFinite(muzzle.y) || !Number.isFinite(muzzle.z)) {
+    if (!finiteVec(muzzle)) {
       throw new Error('muzzle position must be finite');
     }
   }
@@ -142,7 +141,7 @@ export function defineShipModule(
     ['ejection port', definition.ejectionPort],
     ['link exit port', definition.linkExitPort],
   ] as const) {
-    if (!Number.isFinite(port.x) || !Number.isFinite(port.y) || !Number.isFinite(port.z)) {
+    if (!finiteVec(port)) {
       throw new Error(`${label} must be finite`);
     }
   }

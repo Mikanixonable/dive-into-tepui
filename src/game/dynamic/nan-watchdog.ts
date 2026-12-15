@@ -3,12 +3,8 @@
 // 表面化するので、最初に壊れたフェーズと対象をその場で記録する。一度検出したら以後の検査を止める。
 import type { SimulationControlled, SimulationState } from './dynamic-simulation-participant';
 import type { RunEventBody, RunEventSink } from '../run-events';
-import type { Vec3 } from '../../math/vec3';
-
-// 全成分が有限値かどうかを返す。
-function finiteVec(v: Vec3): boolean {
-  return Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
-}
+import { finiteVec } from '../../math/vec3';
+import { finiteQuat } from '../../math/quat';
 
 export class NanWatchdog {
   // 壊れた値を報告済みか。
@@ -25,8 +21,7 @@ export class NanWatchdog {
     // 位置・速度・姿勢・角速度と時刻がすべて有限か
     const { q, w } = controlled.att;
     const ok = finiteVec(controlled.state.r) && finiteVec(controlled.state.v)
-      && Number.isFinite(q.x) && Number.isFinite(q.y) && Number.isFinite(q.z) && Number.isFinite(q.w)
-      && finiteVec(w)
+      && finiteQuat(q) && finiteVec(w)
       && Number.isFinite(simTime);
     if (ok) return;
     this.report({

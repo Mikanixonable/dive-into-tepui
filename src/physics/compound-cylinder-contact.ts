@@ -4,8 +4,8 @@ import {
   cappedCylinderCylinderContact, cappedCylinderRaycast, cappedCylinderSphereContact,
   type CappedCylinder,
 } from './capped-cylinder-contact';
-import { add, addScaled, dot, len, lenSq, sub, v3, type Vec3 } from '../math/vec3';
-import { qNormalize, qRotate, qSlerp, type Quat } from '../math/quat';
+import { add, addScaled, dot, finiteVec, len, lenSq, sub, v3, type Vec3 } from '../math/vec3';
+import { finiteQuat, qNormalize, qRotate, qSlerp, type Quat } from '../math/quat';
 
 export interface CompoundCylinderPrimitive extends CappedCylinder {
   readonly moduleId: string;
@@ -48,15 +48,6 @@ const IDENTITY_POSE: RigidPose = { position: v3(), rotation: { x: 0, y: 0, z: 0,
 
 const sortedPrimitiveCache = new WeakMap<CompoundCylinderShape, readonly CompoundCylinderPrimitive[] | null>();
 const shapeMetricsCache = new WeakMap<CompoundCylinderShape, { readonly bound: number; readonly minFeature: number } | null>();
-
-function finiteVec(value: Vec3): boolean {
-  return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
-}
-
-function finiteQuat(value: Quat): boolean {
-  return Number.isFinite(value.x) && Number.isFinite(value.y)
-    && Number.isFinite(value.z) && Number.isFinite(value.w);
-}
 
 function preparePose(pose: RigidPose): RigidPose | null {
   if (!finiteVec(pose.position) || !finiteQuat(pose.rotation)) return null;
