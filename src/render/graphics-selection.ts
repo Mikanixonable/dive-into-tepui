@@ -2,6 +2,7 @@
 // それを描画側が読む平らな値一式へ解く純関数とその逆(平らな値一式と同じ絵になる選び方を当てる純関数)、
 // 層ごとの選択を移す操作、値を 1 つ書き換える操作、保存文字列との変換を持つ。
 
+import { isRecord } from '../math/record';
 import {
   GRAPHICS_ELEMENTS, GRAPHICS_FIELDS, GRAPHICS_PREFERENCES, OVERALL_FIELD_PRESETS,
   elementPresetValues, fieldKnob, fieldKnobKeys, fieldPresetValues, fieldTiers, graphicsElementKeys,
@@ -276,11 +277,6 @@ export function selectionOfGraphics(
 // 選び方を保存へ載せる文字列にする。
 export function formatGraphicsSelection(selection: GraphicsSelection): string {
   return JSON.stringify(selection);
-}
-
-// value が保存値として重ねられるオブジェクトか。
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 // value がプリセットの名前か。

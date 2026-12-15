@@ -35,6 +35,7 @@
  * CLI verifies this field.
  */
 
+import { isRecord } from '../../math/record';
 import type { EphemerisPointKind } from './point';
 import type { ChebyshevPack } from './pack-types';
 
@@ -94,10 +95,6 @@ export class PackFormatError extends Error {
     super(message);
     this.name = 'PackFormatError';
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function requireString(value: unknown, field: string): string {

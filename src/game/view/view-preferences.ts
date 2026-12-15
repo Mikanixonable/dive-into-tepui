@@ -1,5 +1,6 @@
 // セーブを跨いで共通の HUD の選択(パネルの折りたたみ、パネル内のタブ、読み値の表記)の値と、
 // 保存文字列との変換。
+import { isRecord } from '../../math/record';
 import { GUIDE_GROUPS } from '../celestial/orbit-guide/orbit-guide-groups';
 import type { GuideGroupId } from '../celestial/orbit-guide/orbit-guide-groups';
 import type { ViewMode } from './view-mode';
@@ -27,7 +28,7 @@ const MISSION_TIME_FORMATS: readonly MissionTimeFormat[] = ['elapsed', 'absolute
 
 // 保存値のうち真偽値だけを畳み状態として採る。
 function parseBucket(parsed: unknown): PanelCollapsedBucket | null {
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+  if (!isRecord(parsed)) return null;
   const bucket: PanelCollapsedBucket = {};
   for (const [id, value] of Object.entries(parsed)) {
     if (typeof value === 'boolean') bucket[id] = value;
@@ -51,8 +52,8 @@ export function parsePanelCollapsed(text: string | null, legacy: string | null):
   if (text !== null && text !== '') {
     try {
       const parsed: unknown = JSON.parse(text);
-      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-        const source = parsed as Record<string, unknown>;
+      if (isRecord(parsed)) {
+        const source = parsed;
         return { combat: parseBucket(source['combat']) ?? {}, map: parseBucket(source['map']) ?? {} };
       }
     } catch {

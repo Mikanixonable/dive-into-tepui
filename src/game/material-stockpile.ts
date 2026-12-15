@@ -1,5 +1,5 @@
 // 備蓄 — 拠点(基地)ごとの素材の蓄え。スロット単位の記録の形と、ラン内の作業写し。
-// import を持たない葉モジュール。
+import { isRecord } from '../math/record';
 
 // スロット単位の備蓄の記録。拠点 id → 備蓄量 [kg]。
 export type StockpileRecord = Readonly<Record<string, number>>;
@@ -17,9 +17,9 @@ export interface MaterialStockpiles {
 
 // 備蓄の記録の形を検証する。拠点 id ごとの、有限な非負数だけを通し、壊れた項目は外す。
 export function sanitizeStockpileRecord(value: unknown): StockpileRecord {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
+  if (!isRecord(value)) return {};
   const record: Record<string, number> = {};
-  for (const [baseId, amount] of Object.entries(value as Record<string, unknown>)) {
+  for (const [baseId, amount] of Object.entries(value)) {
     if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) continue;
     record[baseId] = amount;
   }

@@ -1,3 +1,4 @@
+import { isRecord } from '../../math/record';
 import { EPHEMERIS_PACK_VERSION } from './pack-format';
 import { profileAtOrNull } from './profile';
 import { createJulianDate, type TdbJulianDate } from '../time';
@@ -47,8 +48,8 @@ function isProfileRef(value: unknown): value is string | null {
 
 // 保存された値が暦情報の形を満たしているか。欠けや型違いがあれば偽。
 function isValidContext(value: unknown): value is EphemerisContext {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const context = value as Record<string, unknown>;
+  if (!isRecord(value)) return false;
+  const context = value;
   return isFiniteNumber(context.epochJdTdb) &&
     isProfileRef(context.profileId) &&
     isProfileRef(context.packId) &&

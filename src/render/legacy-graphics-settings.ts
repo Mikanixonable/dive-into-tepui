@@ -2,6 +2,7 @@
 // ここで凍結する — 既定・受け入れる候補・段の表はこのモジュールが写しとして持ち、本番の値が後で変わっても
 // 読み替えた絵は変わらない。
 
+import { isRecord } from '../math/record';
 import { FILM_LUT_ITEMS, FILM_LUT_NONE } from './pipeline/film-lut';
 import {
   DEFAULT_GRAPHICS_SELECTION, firstRunGraphicsSelection, resolveGraphics, selectionOfGraphics,
@@ -75,11 +76,6 @@ const ATMOSPHERE_OFF = 0;
 
 // この形式が値を持たない分野。読み替えでは比べず、既定の全体のプリセットが選ぶものにする。
 const UNKNOWN_FIELDS = ['screenSpace', 'reflection'] as const;
-
-// value が保存値として重ねられるオブジェクトか。
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 // 保存された値一式 saved を既定の上へ重ねる。表に無いキーは読まず、候補外の値は既定にする。積雲の精細さに
 // オフがあり、積雲の表示を別に持たなかった形式は、積雲を消したものとして読む。LegacyValues は表から導いた型で、
