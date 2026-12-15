@@ -7,6 +7,7 @@ import { injectOnce } from '../../../hud-kit/inject-style';
 import { DEBUG_TARGETS, type DebugTargetId } from '../../../render/pipeline/debug-target';
 import type { RenderStyle } from '../../../render/render-style';
 import { fmtDuration } from '../../../hud-kit/format';
+import { percentile } from '../../../math/sample-distribution';
 import {
   type FrameSections, SECTION_COUNT, SECTION_LABELS, type SectionId,
   SYNC_SECTION_COUNT, SYNC_SECTION_LABELS, type SyncSectionId,
@@ -85,12 +86,6 @@ const STYLE = `
 function barText(ms: number): string {
   const filled = Math.max(0, Math.min(BAR_CELLS, Math.round((ms / BUDGET_MS) * BAR_CELLS)));
   return `${'█'.repeat(filled)}${'░'.repeat(BAR_CELLS - filled)} ${ms.toFixed(1)}ms`;
-}
-
-// 昇順に並べた標本から百分位値を取る。標本が空なら 0。
-function percentile(sorted: readonly number[], ratio: number): number {
-  const i = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * ratio) - 1));
-  return sorted[i] ?? 0;
 }
 
 // 実効の値を決めた上限の表示名。

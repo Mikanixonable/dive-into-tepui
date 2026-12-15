@@ -8,7 +8,7 @@ export interface SampleDistribution {
 }
 
 // 昇順に並んだ sorted の、割合 ratio(0..1)の位置にある値(最近傍順位法)。空なら 0。
-function percentile(sorted: readonly number[], ratio: number): number {
+export function percentile(sorted: readonly number[], ratio: number): number {
   if (sorted.length === 0) return 0;
   const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * ratio) - 1));
   return sorted[index] ?? 0;
