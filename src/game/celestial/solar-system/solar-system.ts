@@ -40,11 +40,6 @@ const SOLAR_SYSTEM_BODY_NAMES: Record<SolarSystemId, string> = {
   ...SMALL_BODY_NAMES,
 };
 
-// 天体 id の表示名。星系を組まずに引ける静的な引き先で、太陽系に無い id はそのまま返す。
-export function solarSystemBodyName(id: string): string {
-  return SOLAR_SYSTEM_BODY_NAMES[id as SolarSystemId] ?? id;
-}
-
 // 太陽系の CelestialSystem を組む。originId は ECI の中心天体(ステージの選択)、epoch は
 // simTime=0 が指す絶対時刻。
 // ephemerisPoints を渡すと、そこに載っている天体がその有効期間で数値暦経路を通る。
