@@ -1,8 +1,8 @@
 // 建造部品のカテゴリとカード表示を同期し、部品を選ぶ操作と、カードを画面へ
 // 持ち上げるドラッグを通知する。設計図カテゴリは棚の一覧から組む。
-import { Button, buildSpan, TabBar, ValueInput } from '../../../hud/widgets';
-import { CLICK_MOVE_THRESHOLD } from '../../../input/input';
-import { KEY_MAPPING as K } from '../../../input/key-mapping';
+import { Button, buildSpan, TabBar, ValueInput } from '../../../hud-kit/widgets';
+import { CLICK_MOVE_THRESHOLD } from '../../../input-devices/input';
+import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
 import { SHIP_MODULE_CATALOG } from '../../ship/ship-module-catalog';
 import { formatConstructionMetric, formatConstructionNumber } from './ship-construction-format';
 import { moduleThumbnailUrl } from './ship-module-thumbnails';
@@ -32,7 +32,7 @@ const CATEGORY_BY_KIND: Readonly<Record<ShipModuleDefinition['kind'], ShipModule
 };
 
 // カードの通知先。tap は押しただけ(動かさず離す)で手に取る操作。
-export interface ShipConstructionCatalogCallbacks {
+interface ShipConstructionCatalogCallbacks {
   readonly onSelectModule: (definitionId: string) => void;
   readonly onSelectBlueprint: (blueprintId: string) => void;
   readonly onRenameBlueprint: (id: string, name: string) => void;

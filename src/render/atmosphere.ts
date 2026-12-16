@@ -6,11 +6,17 @@
 import type * as THREE from 'three/webgpu';
 import { apparentSizePx } from '../math/projection';
 import { airglowCutoffAltitude, type AirglowOptics } from './airglow';
-import type { CloudRenderInput } from './cloud/cloud-render-input';
+import type { CloudRenderInput } from './earth-weather/cloud/cloud-render-input';
+import type { GraphicsSettingsData } from './graphics-settings';
 
-// 大気描画品質の階層。品質を上げるほどサンプリング密度が増加する。
-export const ATMOSPHERE_QUALITY = { off: 0, low: 1, medium: 2, high: 3 } as const;
-type AtmosphereQuality = (typeof ATMOSPHERE_QUALITY)[keyof typeof ATMOSPHERE_QUALITY];
+// オゾン層の吸収。密度は高度 centerAltitude を中心とする底 halfThickness ・高さ 1 の
+// 三角テントとし、absorption は層のピーク密度での RGB 吸収係数 [1/m]。散乱を足さない
+// 純粋な吸収なので、直射光・視線の消散と内部散乱の暗くなる割合の両方に効く。
+export interface OzoneOptics {
+  readonly absorption: THREE.Vector3;
+  readonly centerAltitude: number; // [m]
+  readonly halfThickness: number; // [m]
+}
 
 // 大気 1 つぶんの光学パラメータ。散乱係数はいずれも基準球面(天体半径)での値 [1/m]。
 export interface AtmosphereOptics {
@@ -22,6 +28,8 @@ export interface AtmosphereOptics {
   readonly mieScaleHeight: number; // [m]
   // ミー散乱の非対称因子（0..1）。値が大きいほど前方散乱が強まり、光源周囲のグレアが収束する。
   readonly mieAnisotropy: number;
+  // オゾン層の吸収。未指定なら大気は吸収を持たない。
+  readonly ozone?: OzoneOptics;
   // 大気自身の発光層。未指定なら大気は反射・散乱だけを持つ。
   readonly airglow?: AirglowOptics;
 }
@@ -29,16 +37,7 @@ export interface AtmosphereOptics {
 // 同時描画可能な大気天体の最大数。描画負荷の上限を制御する。
 export const MAX_ATMOSPHERE_BODIES = 4;
 
-// 品質の段ごとの、大気ぜんぶへ配れるサンプル点の合計。**段が現れるのはこの表だけで、配分は
-// 予算だけを受け取る。** オフの予算 0 は「1 体も描かない」に落ちる。
-const TOTAL_SAMPLES_OF_QUALITY: Readonly<Record<AtmosphereQuality, number>> = {
-  [ATMOSPHERE_QUALITY.off]: 0,
-  [ATMOSPHERE_QUALITY.low]: 8,
-  [ATMOSPHERE_QUALITY.medium]: 16,
-  [ATMOSPHERE_QUALITY.high]: 24,
-};
-
-// 描画対象に決定した天体へ最低限割り当てるサンプル点の数。
+// 描くと決めた天体へ必ず配るサンプル点の数。
 const MIN_SAMPLES = 2;
 
 // 1 天体あたりに割り当てるサンプル点の上限。ここを超えても絵はほとんど変わらないので、支配的な 1 体が予算を
@@ -104,6 +103,8 @@ function screenImpact(optics: AtmosphereOptics, surfaceRadius: number, metersPer
 export interface AtmosphereClouds {
   readonly cloud: CloudRenderInput;
   readonly bodyFromWorld: THREE.Matrix4;
+  readonly cumulusVisible: boolean;
+  readonly cirrusVisible: boolean;
 }
 
 // 大気を持つ天体 1 体。中心は描画座標、半径は [m]。**地表も大気の等密度面も、自転軸まわりの
@@ -162,16 +163,17 @@ function allocateSamples(
 }
 
 // このフレームに大気を描く天体を、**視点に近い順**に、それぞれのサンプル点の数を添えて返す。
-// 品質の段は、大気ぜんぶへ配れるサンプル点の合計だけを決める。
+// 描画設定 graphics からは、大気ぜんぶへ配れるサンプル点の合計だけを読む。大気がオフなら予算 0 で
+// 1 体も描かない。
 export function atmosphereDraws(
   candidates: readonly AtmosphereCandidate[],
-  quality: AtmosphereQuality,
+  graphics: GraphicsSettingsData,
 ): readonly AtmosphereDraw[] {
   return allocateSamples(
     candidates.map((candidate) => ({
       ...candidate,
       score: screenImpact(candidate.body.optics, candidate.body.surfaceRadius, candidate.metersPerPixel),
     })),
-    TOTAL_SAMPLES_OF_QUALITY[quality],
+    graphics.atmosphere ? graphics.atmosphereSampleBudget : 0,
   );
 }

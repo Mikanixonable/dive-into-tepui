@@ -8,18 +8,33 @@ import type { ConstructionTrial } from '../../src/game/ship/ship-construction-pr
 import {
   shipConstructionPanelModel, type ShipConstructionPanelSource,
 } from '../../src/game/ship/ship-construction-panel-model';
+import {
+  constructionTargetId, enumerateConstructionTargets,
+} from '../../src/game/ship/ship-construction-rules';
 import { deltaVBudget, effectiveExhaustVelocity } from '../../src/physics/rocket';
 import { test } from '../harness';
 
 // 表示モデルの材料のうち、性能の読み取りに関係しない欄は空で埋める。
-function panelSource(assembly: ShipAssembly, trial: ConstructionTrial | null): ShipConstructionPanelSource {
+function panelSource(
+  assembly: ShipAssembly, trial: ConstructionTrial | null,
+  options: {
+    availableMaterialKg?: number;
+    freeConstruction?: boolean;
+    effective?: ShipConstructionPanelSource['effective'];
+    startModuleIds?: ReadonlySet<string>;
+  } = {},
+): ShipConstructionPanelSource {
   return {
     shipName: '試験船', assembly, anchorId: 'cockpit',
     held: null, heldBlueprintId: null, selection: null,
     orientation: { roll: 0, face: 'back' }, symmetry: 1,
-    effective: null, pointedTargetId: null, trial,
-    targets: [], history: { names: [], position: 0, canUndo: false, canRedo: false },
+    effective: options.effective ?? null, pointedTargetId: null, trial,
+    targets: enumerateConstructionTargets(assembly, 'cockpit'),
+    history: { names: [], position: 0, canUndo: false, canRedo: false },
     blueprints: [],
+    startModuleIds: options.startModuleIds ?? new Set(assembly.moduleIds),
+    availableMaterialKg: options.availableMaterialKg ?? 0,
+    freeConstruction: options.freeConstruction ?? false,
   };
 }
 
@@ -54,6 +69,54 @@ export function register(): void {
     assert.ok(preview.acceleration !== null && model.capabilities.acceleration !== null);
     assert.ok(preview.deltaV > model.capabilities.deltaV);
     assert.ok(preview.acceleration < model.capabilities.acceleration);
+  });
+
+  test('construction panel model: 見積もりは開始時に無かったモジュールの費用と組立時間', () => {
+    const assembly = createBasePreset();
+    const withTank = assembly.clone();
+    withTank.append(
+      createShipModuleInstance(SHIP_MODULE_CATALOG.require('tank-3-main'), 'extra-tank'),
+    );
+    const model = shipConstructionPanelModel(panelSource(withTank, null, {
+      availableMaterialKg: 1000, startModuleIds: new Set(assembly.moduleIds),
+    }));
+    assert.deepEqual(model.estimate, { cost: 250, seconds: 25, available: 1000 });
+  });
+
+  test('construction panel model: 無料なら見積もりの費用と時間は 0', () => {
+    const assembly = createBasePreset();
+    const withTank = assembly.clone();
+    withTank.append(
+      createShipModuleInstance(SHIP_MODULE_CATALOG.require('tank-3-main'), 'extra-tank'),
+    );
+    const model = shipConstructionPanelModel(panelSource(withTank, null, {
+      availableMaterialKg: 1000, freeConstruction: true,
+      startModuleIds: new Set(assembly.moduleIds),
+    }));
+    assert.deepEqual(model.estimate, { cost: 0, seconds: 0, available: 1000 });
+  });
+
+  test('construction panel model: 素材でまかなえない候補は置けない候補として示す', () => {
+    const assembly = createBasePreset();
+    const effective = {
+      held: { kind: 'catalog', definitionId: 'solar-panel-standard' },
+      orientation: { roll: 0, face: 'back' },
+      symmetry: 1,
+    } as const;
+    const slotId = constructionTargetId({
+      kind: 'side-slot', parentId: 'main-tank', slot: 'side:+y',
+    });
+    const poor = shipConstructionPanelModel(panelSource(assembly, null, {
+      availableMaterialKg: 4, effective,
+    }));
+    const slot = poor.targets.find(entry => entry.id === slotId);
+    assert.ok(slot !== undefined);
+    assert.equal(slot.valid, false);
+    assert.equal(slot.reason, '素材が足りません');
+    const rich = shipConstructionPanelModel(panelSource(assembly, null, {
+      availableMaterialKg: 5, effective,
+    }));
+    assert.equal(rich.targets.find(entry => entry.id === slotId)?.valid, true);
   });
 
   // 建造の性能表示は、航法の計画が艦の Δv を出す式へ満載の値を入れた結果と一致する

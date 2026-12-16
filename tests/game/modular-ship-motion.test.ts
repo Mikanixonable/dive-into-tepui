@@ -84,6 +84,55 @@ export function register(): void {
     assert.ok(Math.abs(motion.state.v.z - oldVelocity.z - expectedVelocityDelta.z) < 1e-9);
   });
 
+  test('modular ship motion: 積載した素材は船の質量に加わり、下ろすと元に戻る', () => {
+    const ship = assembly();
+    const motion = new ModularShipMotion(
+      ship, kinematicState<'eci'>(0, v3(), v3()), attitude(),
+    );
+    assert.equal(motion.carriedMaterialKg, 0);
+    motion.stowMaterial(120);
+    assert.equal(motion.carriedMaterialKg, 120);
+    assert.equal(motion.mass, ship.totalMass + 120);
+    motion.stowMaterial(30);
+    assert.equal(motion.mass, ship.totalMass + 150);
+    motion.clearCarriedMaterial();
+    assert.equal(motion.carriedMaterialKg, 0);
+    assert.equal(motion.mass, ship.totalMass);
+  });
+
+  test('modular ship motion: 積載した素材は燃料消費後の物性再計算でも質量に残る', () => {
+    const ship = assembly();
+    const motion = new ModularShipMotion(
+      ship, kinematicState<'eci'>(0, v3(), v3()), attitude(),
+    );
+    motion.stowMaterial(120);
+    ship.consumeFuel('main', 80);
+    motion.synchronizeAssembly();
+    assert.equal(motion.carriedMaterialKg, 120);
+    assert.equal(motion.mass, ship.totalMass + 120);
+  });
+
+  test('modular ship motion: 記録から復元した積載量は初期質量に加わる', () => {
+    const ship = assembly();
+    const motion = new ModularShipMotion(
+      ship, kinematicState<'eci'>(0, v3(), v3()), attitude(), {}, { carriedMaterialKg: 50 },
+    );
+    assert.equal(motion.carriedMaterialKg, 50);
+    assert.equal(motion.mass, ship.totalMass + 50);
+  });
+
+  test('modular ship motion: 有限の正の数でない積載は無視する', () => {
+    const ship = assembly();
+    const motion = new ModularShipMotion(
+      ship, kinematicState<'eci'>(0, v3(), v3()), attitude(),
+    );
+    motion.stowMaterial(0);
+    motion.stowMaterial(-5);
+    motion.stowMaterial(Number.NaN);
+    assert.equal(motion.carriedMaterialKg, 0);
+    assert.equal(motion.mass, ship.totalMass);
+  });
+
   test('modular ship motion: 給弾ベルトは weapon module の semantic anchor から始まる', () => {
     const ship = createDefaultCombatPreset();
     const motion = new ModularShipMotion(ship, kinematicState<'eci'>(0, v3(), v3()), attitude());

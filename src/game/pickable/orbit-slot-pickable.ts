@@ -1,24 +1,25 @@
-// 軌道標識の位相点の被選択物。マップ上の ⌾ 記号と軌道物体一覧の行、右クリックの
+// 軌道標識の位相点の被選択物。マップ上の ⌾ 記号と軌道物体パネル、右クリックの
 // プロパティウィンドウの裏側を提供する。実体を持たず、位置は標識の参照軌道から時刻で引く。
 import { len, sub, type Vec3 } from '../../math/vec3';
 import type { KinematicState } from '../../physics/kinematic-state';
 import { strongestAttractor } from '../../physics/attractor';
-import { fmtDist, fmtTime } from '../../hud/utils';
+import { fmtDist, fmtTime } from '../../hud-kit/format';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import type { ControlSelection } from '../control-selection';
-import type { OrbitingObject } from '../dynamic/dynamic-entity/orbiting-object';
+import type { OrbitingObject } from '../dynamic/entity/orbiting-object';
 import { ORBIT_POINT_GLYPH } from '../marker/marker-identity';
-import type { MarkerVisibility } from '../../marker/marker-visibility';
-import type { MenuItem } from '../hud/windows/context-menu';
-import { MenuCommon, type MenuAction } from '../hud/windows/menu-actions';
-import type { PropertyRow } from '../../hud/windows/property-window-content';
+import type { MarkerVisibility } from '../../marker-kit/marker-sink';
+import type { MenuItem } from '../../hud-kit/windows/context-menu';
+import { MenuCommon, type MenuAction } from '../menu-actions';
+import type { PropertyRow } from '../../hud-kit/windows/property-window-content';
 import type { MapVisibility, MapVisibilityPolicy } from '../map/visibility-policy';
 import type { OrbitSlot } from '../navigation/orbit-slot';
 import type { OrbitSlotRegistry } from '../navigation/orbit-slot-registry';
 import type { OrbitSlotCatalogAccess } from '../navigation/orbit-slot-family';
 import { orbitSlotPeriod, orbitSlotStateAt } from '../navigation/orbit-slot-state';
-import type { PlanEditor } from '../plan/plan-editor';
-import type { ObjectAuthoring } from './inspected-object';
+import type {
+  PresentationPlanEditor, PresentationStageAuthoring,
+} from '../presentation-ports';
 import type { ObjectPickable } from './object-pickable';
 import type { PropertyWindowOpener } from './property-window-opener';
 
@@ -50,6 +51,7 @@ export class OrbitSlotPickable implements ObjectPickable {
   }
 
   public readonly rename = (name: string): void => { this.registry.rename(this.slot.id, name); };
+  // マップ上の選択位置にプロパティ窓を開く。
   public readonly onMapSelect = (windows: PropertyWindowOpener, x: number, y: number): void => {
     windows.openProperties(this, x, y);
   };
@@ -78,8 +80,8 @@ export class OrbitSlotPickable implements ObjectPickable {
 
   // 標識固有の操作。「削除」は台帳から外す。
   public runMenu(
-    act: MenuAction, _selection: ControlSelection, _authoring: ObjectAuthoring | null,
-    _planEditor: PlanEditor | null,
+    act: MenuAction, _selection: ControlSelection, _authoring: PresentationStageAuthoring | null,
+    _planEditor: PresentationPlanEditor | null,
   ): void {
     if (act === 'delete') this.registry.remove(this.slot.id);
   }
@@ -90,6 +92,7 @@ export class OrbitSlotPickable implements ObjectPickable {
   ): readonly PropertyRow[] {
     const orbit = this.slot.orbit;
     const period = orbitSlotPeriod(this.slot, this.celestialBodies, this.catalog);
+    // 軌道形式に応じて、基準天体または系を表示する。
     const rows: PropertyRow[] = [
       {
         key: 'kind', label: '種別',
@@ -102,6 +105,7 @@ export class OrbitSlotPickable implements ObjectPickable {
           value: `${bodies.nameOf(orbit.primaryId)} - ${bodies.nameOf(orbit.secondaryId)}`,
         },
     ];
+    // 得られた周期と、比較に使える相手がいる場合の距離を添える。
     if (period !== null) rows.push({ key: 'period', label: '周期', value: fmtTime(period) });
     const pos = this.posAt(simTime);
     if (pos !== null && viewer !== null) {
@@ -110,16 +114,16 @@ export class OrbitSlotPickable implements ObjectPickable {
     return rows;
   }
 
-  // 一覧の行へ添える補助表示。基準天体と周期。
+  // 札と検索の行へ添える補助表示。基準天体と周期。
   public listDetail(bodies: CelestialBodies, _viewer: OrbitingObject | null, displayTime: number): string {
     const pos = this.posAt(displayTime);
     const center = pos === null
       ? null : strongestAttractor(pos, bodies.celestialMotions, displayTime).id;
     return center === null ? '' : bodies.nameOf(center);
   }
+  // 標識名と表示時刻における中心天体名を検索語へ含める。
   public listSearchText(bodies: CelestialBodies, viewer: OrbitingObject | null, displayTime: number): string {
     return `${this.slot.name} ${this.listDetail(bodies, viewer, displayTime)}`;
   }
   public listCounted(): boolean { return false; }
-  public listPriority(): number { return 0; }
 }

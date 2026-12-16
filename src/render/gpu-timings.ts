@@ -4,21 +4,36 @@ import { InspectorBase, TimestampQuery, type WebGPURenderer } from 'three/webgpu
 
 // パスの識別子。並びは描画フェーズでの実行順。
 export const GPU_PASS = {
-  shadowMap: 0,
-  gbuffer: 1,
-  shadow: 2,
-  lighting: 3,
-  material: 4,
-  atmosphere: 5,
-  world: 6,
-  lens: 7,
-  composite: 8,
-  overlay: 9,
-  antialias: 10,
-  cloudBake: 11,
-  cloudSurface: 12,
-  cloudAtmosphere: 13,
-  cloudShadow: 14,
+  cloudBake: 0,
+  shadowMap: 1,
+  nearbyDiffuseHistoryCopy: 2,
+  gbuffer: 3,
+  cloudSurface: 4,
+  shadow: 5,
+  cloudShadow: 6,
+  lighting: 7,
+  nearbyDiffuseScanSurface: 8,
+  nearbyDiffuseScan: 9,
+  nearbyDiffuseInputPyramid: 10,
+  nearbyDiffuseBandReduce: 11,
+  nearbyDiffuseMerge: 12,
+  nearbyDiffuseDenoise: 13,
+  nearbyDiffuseUpsample: 14,
+  nearbyDiffuseAccumulation: 15,
+  nearbyDiffuseAverage: 16,
+  reflectionSource: 17,
+  reflection: 18,
+  reflectionReduction: 19,
+  reflectionMerge: 20,
+  reflectionDenoise: 21,
+  material: 22,
+  atmosphere: 23,
+  cloudAtmosphere: 24,
+  world: 25,
+  lens: 26,
+  composite: 27,
+  overlay: 28,
+  antialias: 29,
 } as const;
 
 export type GpuPassId = (typeof GPU_PASS)[keyof typeof GPU_PASS];
@@ -29,8 +44,11 @@ export interface GpuTimingSink {
 
 // 表示名。並びは GPU_PASS の値の順。
 export const GPU_PASS_LABELS: readonly string[] = [
-  '影マップ', 'Gバッファ', '影', 'ライティング', 'マテリアル', '大気', 'ワールド', 'レンズ', '合成',
-  '3D UI', 'アンチエイリアス', '雲の生成', '表面雲', '大気(雲あり)', '雲影',
+  '雲の生成', '影マップ', '近傍拡散履歴写し', 'Gバッファ', '表面雲', '影', '雲影',
+  'ライティング', '近傍拡散写しと源', '近傍拡散走査', '近傍拡散代表縮小', '近傍拡散帯縮小', '近傍拡散合流',
+  '近傍拡散 joint-bilateral 均し', '近傍拡散拡大', '近傍拡散蓄積', '近傍拡散パス平均',
+  '映り込みの像の元', '映り込み', '映り込みの縮小', '映り込みの合流', '映り込みの均し', 'マテリアル', '大気', '大気(雲あり)', 'ワールド', 'レンズ', '合成',
+  '3D UI', 'アンチエイリアス',
 ];
 
 export const GPU_PASS_COUNT = GPU_PASS_LABELS.length;
@@ -46,6 +64,12 @@ export const CLOUD_GPU_MEASUREMENTS = {
   shadow: { pass: GPU_PASS.cloudShadow, scope: 'exact' },
   surface: { pass: GPU_PASS.cloudSurface, scope: 'exact' },
 } as const;
+
+// enabled が偽でも帰属・積算を続けるパスの集合。雲の品質適応がデバッグ窓を開かなくても
+// 判定材料を読むため、雲 4 パスだけは常時計測する。他パスの宣言は enabled が偽の間捨てる。
+export const CLOUD_GPU_PASSES: ReadonlySet<GpuPassId> = new Set(
+  Object.values(CLOUD_GPU_MEASUREMENTS).map((m) => m.pass),
+);
 
 interface GpuTimingSnapshot {
   readonly supported: boolean;
@@ -110,7 +134,7 @@ class PassInspector extends InspectorBase {
 }
 
 export class GpuTimings {
-  // 集計の可否。偽の間は届いた値を捨てる。
+  // 集計の可否。偽の間は届いた値のうち雲パス(CLOUD_GPU_PASSES)以外を捨てる。
   public enabled = false;
   private readonly elapsedMs = new Float64Array(GPU_PASS_COUNT);
   // 解決は非同期なので、前回の解決が返る前に次を積まない。
@@ -146,9 +170,9 @@ export class GpuTimings {
   public get supported(): boolean { return this.available; }
 
   // このあと最初に来る renderer.render() 呼び出しが id の描画パスであることを宣言する。パスを
-  // 発行する直前に毎回呼ぶ。enabled が偽の間は宣言を捨てる。
+  // 発行する直前に毎回呼ぶ。enabled が偽の間は雲パス以外の宣言を捨てる。
   public beginPass(id: GpuPassId): void {
-    if (!this.enabled) return;
+    if (!this.enabled && !CLOUD_GPU_PASSES.has(id)) return;
     this.pendingPass = id;
   }
 
@@ -191,7 +215,9 @@ export class GpuTimings {
     if (this.renderDepth === 0) this.outerPass = this.pendingPass;
     this.renderDepth++;
     this.pendingPass = null;
-    if (this.enabled && this.outerPass !== null) this.passByUid.set(uid, this.outerPass);
+    if (this.outerPass !== null && (this.enabled || CLOUD_GPU_PASSES.has(this.outerPass))) {
+      this.passByUid.set(uid, this.outerPass);
+    }
     if (this.enabled && this.activeFrameId !== null) {
       this.renderFrameByUid.set(uid, this.activeFrameId);
       const frame = this.observedFrames.get(this.activeFrameId);
@@ -305,8 +331,10 @@ export class GpuTimings {
           this.passByUid.delete(uid);
         }
       }
-      if (this.enabled && matches.length > 0) {
-        this.elapsedMs.fill(0);
+      if (matches.length > 0) {
+        // enabled なら全パスを、偽なら雲パスの欄だけを今フレームの値へ更新する。
+        if (this.enabled) this.elapsedMs.fill(0);
+        else for (const pass of CLOUD_GPU_PASSES) this.elapsedMs[pass] = 0;
         for (const [pass, duration] of matches) this.elapsedMs[pass]! += duration;
       }
     } else {

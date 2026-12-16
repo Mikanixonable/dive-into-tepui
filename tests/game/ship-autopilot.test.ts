@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from '../harness';
 import { solarSystemParts } from '../physics/test-helpers';
 import { ShipAutopilot, type AutopilotHost } from '../../src/game/ship/ship-autopilot';
-import { Plan } from '../../src/game/plan/plan';
+import { Plan, type NavigationCommandGoal } from '../../src/game/plan/plan';
 import { kinematicState, type KinematicState } from '../../src/physics/kinematic-state';
 import { Q_IDENTITY } from '../../src/math/quat';
 import { add, v3, type Vec3 } from '../../src/math/vec3';
@@ -14,6 +14,8 @@ import type { PlanExecutionMode } from '../../src/game/plan/plan';
 
 const SYSTEM = solarSystemParts().system;
 
+const COMMAND_GOAL: NavigationCommandGoal = { targetId: 'earth', maxDeltaV: 500 };
+
 // 擬似の運動器。state.t はテストが進め、thrust/torque は最後に指令された値を記録する。
 class MockMotion {
   public thrust: Vec3 | null = null;
@@ -23,6 +25,8 @@ class MockMotion {
     public readonly att: Attitude,
     public readonly mass: number,
   ) {}
+  // 周回の局所系がないモックでは、制御の姿勢は慣性系の姿勢そのもの。
+  public get controlAttitude(): Attitude { return this.att; }
   public setThrust(thrust: Vec3 | null): void { this.thrust = thrust; }
   public setTorque(torque: Vec3): void { this.torque = torque; }
 }
@@ -132,7 +136,7 @@ export function register(): void {
     const last = motion.thrust;
     assert.ok(last !== null || host.fuelUsed > 0);
     // ノードは消化され、計画は空。
-    assert.equal(host.plan.firstNode(), undefined);
+    assert.equal(host.plan.firstNode(), null);
     assert.equal(autopilot.phaseName, 'idle');
   });
 
@@ -155,5 +159,29 @@ export function register(): void {
     // 同じノードが先頭に居るあいだ予定を立て直さない。
     autopilot.updateFrame(0, SYSTEM, true, null);
     assert.equal(autopilot.nextEventTime(0), null);
+  });
+
+  test('ship-autopilot: 手動中断は航行指令の到着の記録も消す', () => {
+    const { host, autopilot } = fixture(1000, 50);
+    const first = host.plan.nodes[0]!;
+    const second = kinematicState<'eci'>(2000, first.r, first.v);
+    host.plan.applyNavigationCommand(host.motion.state, [first, second], COMMAND_GOAL);
+    assert.equal(host.plan.navigationCommandArrival, 2000);
+
+    // 予定が立つ前の中断でも、記録は消える。ノード列そのものは残る。
+    autopilot.interrupt();
+    assert.equal(host.plan.navigationCommandArrival, null);
+    assert.equal(host.plan.nodes.length, 2);
+    // 目標と制約は、解き直しの問いかけのために残る。
+    assert.deepEqual(host.plan.interruptedNavigationCommand, COMMAND_GOAL);
+
+    // 予定が立った後の中断でも、記録は消える。
+    host.plan.applyNavigationCommand(host.motion.state, [first, second], COMMAND_GOAL);
+    autopilot.updateFrame(0, SYSTEM, true, null);
+    assert.ok(autopilot.nextEventTime(0) !== null);
+    autopilot.interrupt();
+    assert.equal(host.plan.navigationCommandArrival, null);
+    assert.equal(host.plan.nodes.length, 2);
+    assert.deepEqual(host.plan.interruptedNavigationCommand, COMMAND_GOAL);
   });
 }

@@ -1,8 +1,10 @@
 // 建造パネルへ渡す表示モデルの組み立て。建造セッションの読み取り面から集めた値だけで
 // ShipConstructionPanelModel を組む純粋な関数を持つ。
 import {
-  constructionModuleLabel, constructionTargetId, placementFor, type ConstructionTargetInfo,
+  constructionModuleLabel, constructionTargetId, newModulesMaterialCost, placementFor,
+  type ConstructionTargetInfo,
 } from './ship-construction-rules';
+import { constructionEstimate } from './ship-material-pricing';
 import { deltaVBudget, effectiveExhaustVelocity } from '../../physics/rocket';
 import { SHIP_MODULE_CATALOG } from './ship-module-catalog';
 import type { ShipAssembly } from './ship-assembly';
@@ -41,6 +43,12 @@ export interface ShipConstructionPanelSource {
   readonly targets: readonly ConstructionTargetInfo[];
   readonly history: ConstructionHistoryView;
   readonly blueprints: readonly ShipBlueprint[];
+  // 建造開始時のモジュール id の集合。見積もりが数える新品の起点。
+  readonly startModuleIds: ReadonlySet<string>;
+  // 修理・建造の支払いに使える素材量 [kg]。
+  readonly availableMaterialKg: number;
+  // 修理・建造に素材も時間も要らないか。
+  readonly freeConstruction: boolean;
 }
 
 // 集計から主推進の満載性能を求める。推力か燃料消費率が無ければ、どちらも null。
@@ -79,6 +87,11 @@ export function shipConstructionPanelModel(
   } : null;
   const pointedTarget = source.pointedTargetId === null ? null
     : source.targets.find(info => constructionTargetId(info.target) === source.pointedTargetId) ?? null;
+  // 閉じるときに確定する建造費と組立時間の見込み。無料のステージでは費用も時間も 0。
+  const rawEstimate = constructionEstimate(assembly, source.startModuleIds);
+  const estimate = source.freeConstruction
+    ? { cost: 0, seconds: 0, available: source.availableMaterialKg }
+    : { cost: rawEstimate.cost, seconds: rawEstimate.seconds, available: source.availableMaterialKg };
   return {
     visible: true, shipName: source.shipName,
     held: source.held === null ? null : {
@@ -94,6 +107,7 @@ export function shipConstructionPanelModel(
     },
     moduleCount: assembly.size, totalMass: totals.mass,
     hp: totals.hp, maxHp: totals.maxHp, capabilities, preview,
+    estimate,
     role: assembly.role,
     placeBlockReason: source.held === null && source.selection === null ? null
       : pointedTarget === null ? '取り付け先を指してください'
@@ -106,9 +120,21 @@ export function shipConstructionPanelModel(
         assembly, source.anchorId, source.effective.held, info.target,
         source.effective.orientation, source.effective.symmetry,
       );
+      // 置けるが支払いに使える素材でまかなえなければ、置けない候補として示す。
+      let valid = placement?.valid ?? true;
+      let reason = placement?.reason ?? null;
+      if (valid && placement !== null && source.effective !== null && !source.freeConstruction) {
+        const cost = newModulesMaterialCost(
+          assembly, source.effective.held, placement.attachments.length,
+        );
+        if (cost > estimate.available - estimate.cost + 1e-9) {
+          valid = false;
+          reason = '素材が足りません';
+        }
+      }
       return {
         id: constructionTargetId(info.target), label: info.label,
-        valid: placement?.valid ?? true, reason: placement?.reason ?? null,
+        valid, reason,
       };
     }),
     history: source.history,
@@ -129,6 +155,5 @@ export function shipConstructionPanelModel(
     }),
     canPlace: (source.held !== null || source.selection !== null)
       && pointedTarget !== null && (trial?.valid ?? false),
-    canRemove: source.selection !== null && source.selection.editable,
   };
 }

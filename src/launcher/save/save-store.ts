@@ -1,4 +1,5 @@
 import { isShipBlueprint } from '../../game/ship/ship-blueprint';
+import { sanitizeStockpileRecord, type StockpileRecord } from '../../game/material-stockpile';
 import type { SerializedGame } from '../../game/game';
 import type { ShipBlueprint } from '../../game/ship/ship-blueprint';
 import type { SaveIndex } from './slot-data';
@@ -15,6 +16,28 @@ export const SAVED_GAME_VERSION = 4;
 
 // 設計図一覧の本体の形式バージョン。記録本体と同じく、互換を切る構造の変更でだけ上げる。
 export const BLUEPRINT_LIST_VERSION = 1;
+
+// 備蓄一覧の本体の形式バージョン。記録本体と同じく、互換を切る構造の変更でだけ上げる。
+export const STOCKPILE_LIST_VERSION = 1;
+
+// 保存した備蓄一覧の本体の形。
+interface StoredStockpileList {
+  readonly version: number;
+  readonly stockpiles: StockpileRecord;
+}
+
+// 備蓄一覧の本体の文字列を読み戻す。未保存・破損・版の違う本体は空として、
+// 壊れた項目は1件ずつ外す。
+export function parseStockpileList(raw: string | null): StockpileRecord {
+  if (raw === null) return {};
+  try {
+    const stored = JSON.parse(raw) as StoredStockpileList;
+    if (stored?.version !== STOCKPILE_LIST_VERSION) return {};
+    return sanitizeStockpileRecord(stored.stockpiles);
+  } catch {
+    return {};
+  }
+}
 
 // 保存した設計図一覧の本体の形。
 interface StoredBlueprintList {
@@ -46,8 +69,9 @@ export interface SavedGame extends SerializedGame {
 const INDEX_KEY = 'tepui.saveIndex';
 const SNAPSHOT_KEY_PREFIX = 'tepui.snapshot.';
 const BLUEPRINTS_KEY_PREFIX = 'tepui.blueprints.';
+const STOCKPILES_KEY_PREFIX = 'tepui.stockpiles.';
 
-// 索引・スナップショット本体・設計図一覧の読み書き。
+// 索引・スナップショット本体・設計図一覧・備蓄一覧の読み書き。
 export interface SaveStore {
   readIndex(): SaveIndex | null;
   writeIndex(index: SaveIndex): void;
@@ -58,6 +82,9 @@ export interface SaveStore {
   readBlueprints(slotId: string): readonly ShipBlueprint[];
   writeBlueprints(slotId: string, blueprints: readonly ShipBlueprint[]): void;
   deleteBlueprints(slotId: string): void;
+  readStockpiles(slotId: string): StockpileRecord;
+  writeStockpiles(slotId: string, stockpiles: StockpileRecord): void;
+  deleteStockpiles(slotId: string): void;
 }
 
 export class LocalStorageSaveStore implements SaveStore {
@@ -157,6 +184,33 @@ export class LocalStorageSaveStore implements SaveStore {
   public deleteBlueprints(slotId: string): void {
     try {
       localStorage.removeItem(BLUEPRINTS_KEY_PREFIX + slotId);
+    } catch {
+      // 消せなくても、参照されない本体が残るだけ。
+    }
+  }
+
+  // slotId の備蓄一覧。読めない本体は空として扱う。
+  public readStockpiles(slotId: string): StockpileRecord {
+    let raw: string | null;
+    try {
+      raw = localStorage.getItem(STOCKPILES_KEY_PREFIX + slotId);
+    } catch {
+      return {};
+    }
+    return parseStockpileList(raw);
+  }
+
+  // slotId の備蓄一覧を本体ごと書き換える。localStorage が使えない・容量を超えたときは、
+  // その例外を素通しする。
+  public writeStockpiles(slotId: string, stockpiles: StockpileRecord): void {
+    const stored: StoredStockpileList = { version: STOCKPILE_LIST_VERSION, stockpiles };
+    localStorage.setItem(STOCKPILES_KEY_PREFIX + slotId, JSON.stringify(stored));
+  }
+
+  // slotId の備蓄一覧を消す。対象キーが無くても何もしない。
+  public deleteStockpiles(slotId: string): void {
+    try {
+      localStorage.removeItem(STOCKPILES_KEY_PREFIX + slotId);
     } catch {
       // 消せなくても、参照されない本体が残るだけ。
     }

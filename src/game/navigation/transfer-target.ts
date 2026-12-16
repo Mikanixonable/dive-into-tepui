@@ -4,12 +4,26 @@
 import { orbitalElementsOf } from '../../physics/elements';
 import { strongestAttractor } from '../../physics/attractor';
 import type { TransferPlannerTarget } from '../../physics/transfer-planner';
-import { aliveCombatTarget } from '../dynamic/dynamic-entity/combat-target';
-import type { DynamicEntity } from '../dynamic/dynamic-entity/dynamic-entity';
+import { aliveCombatTarget } from '../dynamic/entity/combat-target';
+import type { DynamicEntity } from '../dynamic/entity/dynamic-entity';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import type { OrbitSlotRegistry } from './orbit-slot-registry';
 import type { OrbitSlotCatalogAccess } from './orbit-slot-family';
 import { orbitSlotTarget } from './transfer-command';
+
+// id が指す目標の表示名。目標になれない id は null。
+export function navigationTargetNameOf(
+  id: string,
+  env: CelestialBodies,
+  entities: readonly DynamicEntity[],
+  slots: OrbitSlotRegistry,
+): string | null {
+  if (env.findMotion(id) !== null) return env.nameOf(id);
+  const slot = slots.find(id);
+  if (slot !== null) return slot.name;
+  const entity = aliveCombatTarget(entities, id);
+  return entity === null ? null : entity.name;
+}
 
 // id が指す目標を TransferPlannerTarget へ解決する。目標になれない id
 // (未登録・ラグランジュ点・消滅した個体)は null。

@@ -1,14 +1,17 @@
 // 船体モジュールの木構造、接続変換、可変状態と分割・統合操作を所有する。
 import { mulberry32 } from '../../math/random';
 import {
-  LOCAL_UP, Q_IDENTITY, qFromAxisAngle, qMul, qRotate,
+  LOCAL_UP, Q_IDENTITY, qFromAxisAngle, qMul,
 } from '../../math/quat';
-import { add, v3 } from '../../math/vec3';
+import { v3 } from '../../math/vec3';
 import {
   SHIP_MODULE_CATALOG, type ShipModuleCatalog,
 } from './ship-module-catalog';
 import type { ShipModuleDefinition } from './ship-module-definition';
-import { cloneShipModuleInstance, createShipModuleInstance, type ShipModuleInstance } from './ship-module-instance';
+import {
+  cloneShipModuleInstance, createShipModuleInstance, type ShipModuleInstance, type ShipModuleState,
+} from './ship-module-instance';
+import { MAG_ROUNDS } from '../player/ammo-spec';
 export type {
   ConnectionKind, DockingMergeResult, ModuleTransform, ShipAssemblyNode as AssemblyNode, ShipAssemblyTotals,
   ShipAssemblyValidation, ShipConnection, ShipRole, SideSlot,
@@ -21,10 +24,10 @@ import {
 import type { ShipAssemblyNode as AssemblyNode } from './ship-assembly-types';
 import { shipAssemblyTotals } from './ship-assembly-totals';
 import { validateShipAssembly } from './ship-assembly-validation';
-import { pieceOfModule, rerootedAssembly } from './ship-assembly-graft';
+import { graftEdgesInOrder, pieceOfModule, reachableModuleIds, rerootedAssembly } from './ship-assembly-graft';
 import {
-  copyTransform, finiteQuaternion, finiteVector, isIdentityRotation, normalizedTransform,
-  sideMountTransform, sideSlotFromTransform,
+  applyTransformToPoint, copyTransform, finiteQuaternion, finiteVector, isIdentityRotation,
+  normalizedTransform, sideMountTransform, sideSlotFromTransform,
 } from './ship-assembly-transform';
 
 export { isDockingModule, SIDE_SLOTS } from './ship-assembly-types';
@@ -228,11 +231,9 @@ export class ShipAssembly {
       rotation: dockRotation,
     }, 'docking', dockingConnectionId);
     const grafted = new Set([otherPortId]);
-    const pending = [...rerooted.connections];
-    while (pending.length > 0) {
-      const index = pending.findIndex(edge => grafted.has(edge.parentId));
-      if (index < 0) throw new Error('docked assembly graph is disconnected');
-      const edge = pending.splice(index, 1)[0]!;
+    for (const edge of graftEdgesInOrder(
+      rerooted.connections, id => grafted.has(id), 'docked assembly graph is disconnected',
+    )) {
       const sourceInstance = other.module(edge.childId);
       const mappedId = moduleIds.get(edge.childId);
       const mappedParentId = moduleIds.get(edge.parentId);
@@ -328,11 +329,6 @@ export class ShipAssembly {
   public get maxHp(): number { return this.totals().maxHp; }
   public get totalThrust(): number { return this.totals().thrust; }
   public get totalTorque(): number { return this.totals().torque; }
-  // 主・RCS・ブースター燃料の残量の合計 [unit]。
-  public get totalFuel(): number {
-    const t = this.totals();
-    return t.mainFuel + t.rcsFuel + t.boosterFuel;
-  }
   public get totalMass(): number { return this.totals().mass; }
   public get totalPower(): number { return this.totals().power; }
   public get totalRadiation(): number { return this.totals().radiation; }
@@ -399,6 +395,15 @@ export class ShipAssembly {
     }
     if (!Number.isFinite(deployed)) throw new Error(`deployment must be finite: ${id}`);
     node.instance.deployed = Math.max(0, Math.min(1, deployed));
+  }
+
+  // 機関砲 id の弾薬を ammo へ置き換える。装填中の残弾は装弾数まで、予備は 0 以上の整数へ収める。
+  public setAmmo(id: string, ammo: { readonly rounds: number; readonly mags: number }): void {
+    const node = this.nodes.get(id);
+    if (node === undefined || node.instance.kind !== 'weapon') throw new Error(`unknown weapon module: ${id}`);
+    if (!Number.isFinite(ammo.rounds) || !Number.isFinite(ammo.mags)) throw new Error(`ammo must be finite: ${id}`);
+    node.instance.rounds = Math.max(0, Math.min(MAG_ROUNDS, Math.floor(ammo.rounds)));
+    node.instance.mags = Math.max(0, Math.floor(ammo.mags));
   }
 
   // 修理・復元・構造操作が module の耐久値を明示的に揃える入口。
@@ -552,11 +557,9 @@ export class ShipAssembly {
     if (pieceRoot === undefined) throw new Error('assembly piece is missing its root');
     this.addModule(pieceRoot.instance, parentId, transform, kind, connectionId, sideSlot, sideReversed);
     // piece は木なので、親が先に入った接続から順に取り込む。
-    const pending = [...piece.connections];
-    while (pending.length > 0) {
-      const index = pending.findIndex(edge => this.nodes.has(edge.parentId));
-      if (index < 0) throw new Error('assembly piece is disconnected');
-      const edge = pending.splice(index, 1)[0]!;
+    for (const edge of graftEdgesInOrder(
+      piece.connections, id => this.nodes.has(id), 'assembly piece is disconnected',
+    )) {
       const child = piece.nodes.get(edge.childId);
       if (child === undefined) throw new Error(`assembly piece is missing module: ${edge.childId}`);
       this.addModule(
@@ -567,8 +570,8 @@ export class ShipAssembly {
     piece.connections.length = 0;
   }
 
-  // 新しい識別子と新品状態(HP・燃料・展開の初期値)の写しを返す。
-  public copiedAsNew(prefix: string): ShipAssembly {
+  // 新しい識別子と新品状態(HP・燃料・展開の初期値)の写しを返す。state は全モジュールへ与える初期状態。
+  public copiedAsNew(prefix: string, state: ShipModuleState = {}): ShipAssembly {
     const copy = new ShipAssembly(this.catalog, this.playerOwned);
     const childIds = new Set(this.connections.map(edge => edge.childId));
     const rootId = [...this.nodes.keys()].find(id => !childIds.has(id));
@@ -580,7 +583,7 @@ export class ShipAssembly {
     const fresh = (id: string): ShipModuleInstance => {
       const node = this.nodes.get(id);
       if (node === undefined) throw new Error(`missing module: ${id}`);
-      return createShipModuleInstance(this.catalog.require(node.instance.definitionId), `${prefix}:${id}`);
+      return createShipModuleInstance(this.catalog.require(node.instance.definitionId), `${prefix}:${id}`, state);
     };
     // 根から接続を順に取り込み、各 edge にも prefix を付ける。
     copy.addRoot(fresh(rootId));
@@ -601,20 +604,7 @@ export class ShipAssembly {
 
   // excludedEdge を渡らずに start から辿れる module id の集合(連結成分)。
   private component(start: string, excludedEdge: string): Set<string> {
-    const result = new Set<string>(), pending = [start];
-    // 接続を無向に辿る深さ優先の走査。
-    while (pending.length > 0) {
-      const id = pending.pop();
-      if (id === undefined) break;
-      if (result.has(id)) continue;
-      result.add(id);
-      for (const edge of this.connections) {
-        if (edge.id === excludedEdge) continue;
-        if (edge.parentId === id) pending.push(edge.childId);
-        else if (edge.childId === id) pending.push(edge.parentId);
-      }
-    }
-    return result;
+    return reachableModuleIds(this.connections, start, excludedEdge);
   }
 
   // ids の module とその間の接続を、根を単位変換にした新しい assembly へ移す。
@@ -668,7 +658,7 @@ export class ShipAssembly {
     if (parent === null) return null;
     const local = node.transform;
     return {
-      position: add(parent.position, qRotate(parent.rotation, local.position)),
+      position: applyTransformToPoint(parent, local.position),
       rotation: qMul(parent.rotation, local.rotation),
     };
   }

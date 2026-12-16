@@ -1,20 +1,21 @@
 // 常設 ORBIT パネル(#hud-orbit)の同期: 自艦の基準・高度・速度・遠地点/近地点・傾斜角・
 // 周期・動圧・機体温度、および基準切替のセグメントコントロール。戦闘/マップ共通。
-import { fmtDistParts, fmtSpeedParts, fmtTime, type ValueParts } from '../../../hud/utils';
-import { setReadout } from '../../../hud/readout';
-import { SyncThrottle } from '../sync-throttle';
+import { fmtDistParts, fmtSpeedParts, fmtTime, type ValueParts } from '../../../hud-kit/format';
+import { setReadout } from '../../../hud-kit/dom-elements';
+import { SyncThrottle } from '../../../hud-kit/sync-throttle';
+import type { PanelChrome } from '../panel-chrome';
 import type { HudEls, HudElId } from '../hud-els';
 import type { OrbitReferenceMode } from '../../viewer/orbit-reference-selection';
-import { Button, Meter, SegmentedControl } from '../../../hud/widgets';
-import { applyAlarmLevel, worstAlarmLevel, type AlarmLevel } from '../../../hud/alarm-level';
+import { Button, Meter, SegmentedControl } from '../../../hud-kit/widgets';
+import { applyAlarmLevel, worstAlarmLevel, type AlarmLevel } from '../../../hud-kit/alarm-level-ui';
 import {
   DYNAMIC_PRESSURE_CAUTION_RATIO, DYNAMIC_PRESSURE_WARNING_RATIO,
   TEMPERATURE_CAUTION_RATIO, TEMPERATURE_WARNING_RATIO,
   dynamicPressureAlarmLevel, temperatureAlarmLevel,
-} from '../../alarm/alarm-level';
+} from '../../alarm-level';
 
 import { getApsisLabelSpec } from './orbit-labels';
-import { MAX_HULL_TEMP } from '../../dynamic/dynamic-entity/combat-ship-entity';
+import { MAX_HULL_TEMP } from '../../dynamic/entity/combat-ship-entity';
 import { MAX_DYN_PRESSURE } from '../../player/aero-load';
 
 const SYNC_INTERVAL_MS = 100;
@@ -57,8 +58,10 @@ export class OrbitPanel {
 
   // 基準切替のセグメントコントロール・環境負荷のメーター・軌道分析ボタンを els が指す DOM へ組み込む。
   // openAnalysis は軌道分析ボタンが押されたときに呼ぶコールバック。
+  // chrome はパネル外枠で、表示/非表示はその setHidden だけが決める。
   public constructor(
     private readonly els: HudEls,
+    private readonly chrome: PanelChrome,
     private readonly openAnalysis: () => void,
   ) {
     this.referenceControl = new SegmentedControl('基準', REFERENCE_ITEMS, (mode) => {
@@ -94,12 +97,11 @@ export class OrbitPanel {
   // view が null(操作対象が無い)ならパネルごと隠す。
   public sync(view: OrbitPanelViewModel | null, nowMs: number): void {
     this.view = view;
-    const el = this.els.get('hud-orbit');
     if (!view) {
-      el.classList.add('hidden');
+      this.chrome.setHidden(true);
       return;
     }
-    el.classList.remove('hidden');
+    this.chrome.setHidden(false);
 
     if (!this.throttle.due(nowMs)) return;
 
@@ -142,7 +144,7 @@ export class OrbitPanel {
       { value: view.temperatureK.toFixed(0), unit: 'K' },
     );
 
-    // 畳んだ見出しには高度を出し、高度・動圧・船体温度のうち最も重い段を色と記号で残す。
+    // 畳んだ見出しには高度を出し、高度・動圧・機体温度のうち最も重い段を色と記号で残す。
     const altitude = fmtDistParts(view.altitudeM);
     this.els.setText('hud-orbit-summary', `${altitude.value} ${altitude.unit}`.trim());
     applyAlarmLevel(this.els.get('hud-orbit-summary'), worstAlarmLevel(altitudeLevel, qdynLevel, tempLevel));

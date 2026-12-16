@@ -1,11 +1,12 @@
 // 常設 TARGET パネル(#hud-target)の同期。ロック中ターゲットの名前・距離・接近速度・相対速度・
 // 装甲を、ターゲットの固定中に表示する。距離と接近速度が答えで、残りは行に出す。
-import { fmtDist, fmtDistParts, fmtSpeedParts } from '../../../hud/utils';
-import { setReadout } from '../../../hud/readout';
-import { SyncThrottle } from '../sync-throttle';
+import { fmtDist, fmtDistParts, fmtSpeedParts } from '../../../hud-kit/format';
+import { setReadout } from '../../../hud-kit/dom-elements';
+import { SyncThrottle } from '../../../hud-kit/sync-throttle';
+import type { PanelChrome } from '../panel-chrome';
 import type { HudEls } from '../hud-els';
-import { Meter } from '../../../hud/widgets';
-import { applyAlarmLevel } from '../../../hud/alarm-level';
+import { DomLongPress, Meter } from '../../../hud-kit/widgets';
+import { applyAlarmLevel } from '../../../hud-kit/alarm-level-ui';
 
 const SYNC_INTERVAL_MS = 100;
 
@@ -28,12 +29,21 @@ export class TargetPanel {
   private view: TargetPanelViewModel | null = null;
 
   // els を保持し、装甲バーを Meter ウィジェットで組み込み、パネル本体の
-  // 右クリックイベントを最新のコールバックへ中継する。
-  public constructor(private readonly els: HudEls) {
+  // 右クリックイベントを最新のコールバックへ中継する。chrome はパネル外枠で、
+  // 表示/非表示はその setHidden だけが決める。
+  public constructor(private readonly els: HudEls, private readonly chrome: PanelChrome) {
     this.armorMeter = new Meter('ターゲットの装甲');
     els.get('tgt-armor-meter').appendChild(this.armorMeter.element);
-    this.els.get('tgtbody').addEventListener('contextmenu', (e) => {
+    // タッチの長押しは右クリック相当で同じプロパティを開く。ブラウザが合成する
+    // contextmenu との二重開きは、発火の前後どちらで届いてもここで防ぐ。
+    const tgtbody = this.els.get('tgtbody');
+    const longPress = new DomLongPress(tgtbody, (x, y) => {
+      this.view?.onSelectRight(x, y);
+    });
+    tgtbody.addEventListener('contextmenu', (e) => {
       e.preventDefault();
+      if (longPress.hasFired()) return;
+      longPress.cancel();
       this.view?.onSelectRight(e.clientX, e.clientY);
     });
   }
@@ -42,7 +52,7 @@ export class TargetPanel {
   public sync(view: TargetPanelViewModel | null, nowMs: number): void {
     this.view = view;
     // 表示/非表示はターゲット固定の有無に直結するので、更新間隔とは別に毎フレーム反映する。
-    this.els.get('hud-target').classList.toggle('hidden', view === null);
+    this.chrome.setHidden(view === null);
 
     if (!this.throttle.due(nowMs)) return;
     this.syncTarget(view);

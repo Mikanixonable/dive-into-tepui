@@ -151,6 +151,8 @@ export const AXIS_NORMAL = '#10b981';
 export const AXIS_RADIAL = '#ef4444';
 
 // 文字サイズ。8段。マーカーのグリフサイズ(GLYPH_*)はこれとは別スケール。
+// 3D 空間へ重ねる DOM ラベル(縮尺・天球の方角)の小さな注記書体も別スケール。
+export const FONT_SCENE_LABEL = '10px monospace';
 export const FONT_XXS = '11px';
 export const FONT_XS = '12px';
 const FONT_S = '13px';
@@ -165,11 +167,12 @@ const GLYPH_BASE = '22px'; // .mk .sym の基準
 const GLYPH_POI = '5px'; // 天体ラベルの点(.mk-poi)
 const GLYPH_BORESIGHT = '36px'; // .mk-boresight
 
-// 角丸。役割ごとの4段。
+// 角丸。役割ごとの段。
 export const RADIUS_MICRO = '8px';
 export const RADIUS_CONTROL = '11px';
 const RADIUS_PANEL = '16px';
 export const RADIUS_WINDOW = '22px';
+export const RADIUS_HERO = '30px'; // 画面の大半を占める面(ランチャの 3D 窓)の角丸
 const RADIUS_PILL = '999px'; // トラックなど、完全な角丸ピル
 
 // 余白。6段。
@@ -186,8 +189,14 @@ export const TRANSITION_SLOW = '0.24s';
 
 const HIT_TARGET_MIN = '44px'; // タップ最小寸法
 
+// 収納グリップ(画面の縁の面を畳む開閉トグル)。棒の長さ・太った操作面の太さ・平常時の棒の太さ。
+const EDGE_GRIP_LENGTH = '64px';
+const EDGE_GRIP_THICK = '18px';
+const EDGE_GRIP_BAR = '6px';
+
 // ページ直下(body の子)の要素間の重なり順。#hud の内部は別のスタッキング文脈なので、
 // #hud 内部の z-index とは比べない。
+export const Z_SCENE_LABEL = 8; // 3D 空間へ重ねる DOM ラベル。タッチ UI と HUD の下
 export const Z_TOUCH_UI = 9;
 const Z_HUD = 10;
 export const Z_HUD_NODE_GIZMO = 5; // #hud 内部で、HUD の層の外に置く要素
@@ -260,6 +269,9 @@ const FIXED_CSS_VARIABLES: Readonly<Record<string, string>> = {
   '--transition-fast': TRANSITION_FAST,
   '--transition-slow': TRANSITION_SLOW,
   '--hit-target-min': HIT_TARGET_MIN,
+  '--edge-grip-length': EDGE_GRIP_LENGTH,
+  '--edge-grip-thick': EDGE_GRIP_THICK,
+  '--edge-grip-bar': EDGE_GRIP_BAR,
   '--z-hud': String(Z_HUD),
   '--z-hud-title-menu': String(Z_HUD_TITLE_MENU),
   '--z-hud-rail-toggle': String(Z_HUD_RAIL_TOGGLE),

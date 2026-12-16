@@ -4,12 +4,13 @@ import type { Attitude } from '../../physics/attitude';
 import type { CelestialBody } from '../../physics/celestial-body';
 import type { DynamicTrajectory } from '../../physics/dynamic-trajectory';
 import type { KinematicState } from '../../physics/kinematic-state';
+import type { ShadowCasters } from '../../physics/shadow';
 import type { SphereHit } from '../../math/triangle-mesh';
 import type { ContactGeometry } from '../../physics/collision-response';
 import type { CompoundCylinderShape } from '../../physics/compound-cylinder-contact';
 import type { CompoundSphereShape } from '../../physics/compound-sphere-contact';
 import type { StageOutcome } from '../stages/stage-outcome';
-import type { Contact } from './dynamic-entity/contact';
+import type { Contact } from './entity/contact';
 import type { ContactKind } from './dynamic-motion';
 import type { EngagementParticipant, EngagementZone } from './engagement-zone';
 import type { EntityRegistry } from './entity-registry';
@@ -106,10 +107,10 @@ export interface DynamicSimulationParticipant extends EntityContactParticipant, 
   placeContactProxies(simTime: number, dt: number): void;
   contactProxies(): readonly EntityContactParticipant[];
   applyContactProxies(dt: number): void;
-  outpacedByDrag(dt: number, atmosphereBodies: readonly CelestialBody[], pivot: number): boolean;
-  substepDivisions(dt: number, atmosphereBodies: readonly CelestialBody[], pivot: number): number;
+  outpacedByDrag(dt: number, atmosphereBody: CelestialBody | null, pivot: number): boolean;
+  substepDivisions(dt: number, atmosphereBody: CelestialBody | null, pivot: number): number;
   stepSimulation(
-    dt: number, celestialBodies: readonly CelestialBody[], occluders: readonly CelestialBody[],
+    dt: number, celestialBodies: readonly CelestialBody[], occluders: ShadowCasters,
     atmosphereBody: CelestialBody | null, star: CelestialBody | null, pivot: number,
     services: DynamicReactionServices,
   ): boolean;

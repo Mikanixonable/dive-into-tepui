@@ -12,7 +12,7 @@ import type { CelestialBodyDef, StarDef } from '../../src/physics/celestial-body
 import type { BodyOrientation, CelestialKind, FrameRotation, Degree2Gravity } from '../../src/physics/celestial-body';
 import { EciTransform } from '../../src/physics/eci-transform';
 import type { Atmosphere } from '../../src/physics/atmosphere';
-import type { ReferenceFrames } from '../../src/game/celestial/reference-frames';
+import type { ReferenceFrames } from '../../src/physics/reference-frames';
 // 回帰テストが simTime = 0 に置く瞬間の、J2000 からの秒数。地球から見て太陽が +X 方向
 // (昼側)にある — すなわち地球の日心黄経が π になる — 瞬間へ合わせてある。
 // 導出: 地球の平均黄経 L(t) = l0 + L̇·t を L = 180° と置いて解く。
@@ -25,6 +25,9 @@ import { solarSystem } from '../../src/game/celestial/solar-system/solar-system'
 import { createJulianDate, J2000_JULIAN_DATE, SECONDS_PER_DAY, type TdbJulianDate } from '../../src/physics/time';
 import { type Vec3, addScaled, cross, len, scale, sub, v3 } from '../../src/math/vec3';
 import { qRotate } from '../../src/math/quat';
+import { ShadowCasters } from '../../src/physics/shadow';
+import { isStar } from '../../src/physics/celestial-body-def';
+import type { CelestialBody } from '../../src/physics/celestial-body';
 
 // 地球原点で組んだ現実の太陽系。天体は宣言順(重力源配列・一覧の順序もこの並び)に並び、
 // 1体ずつは id で引く。同一時刻の集合を答える系と、座標系も一緒に持つ。
@@ -39,11 +42,33 @@ export interface SolarSystemParts {
 export const TEST_EPOCH: TdbJulianDate =
   createJulianDate('TDB', J2000_JULIAN_DATE + TEST_SIM_ZERO_ET / SECONDS_PER_DAY);
 
-// 現実の太陽系を地球原点で組む。epoch は simTime=0 が指す絶対時刻。ephemerisPoints を渡すと、
-// そこに載っている天体だけがその有効期間で数値暦経路を通る。
+// 現実の太陽系を地球原点で組む。1回の構築に秒単位の費用が掛かるため、既定の元期・暦なしの
+// 呼び出しでは同じ parts を使い回す — 検査は値を読むだけなので分けなくてよい。別系を組み直して
+// 値が同じことを見る検査は、キャッシュを通さない freshSolarSystemParts で組む。
+let cachedDefaultParts: SolarSystemParts | null = null;
+
 export function solarSystemParts(
   epoch: TdbJulianDate = TEST_EPOCH,
   ephemerisPoints: EphemerisPoints | null = null,
+): SolarSystemParts {
+  if (epoch === TEST_EPOCH && ephemerisPoints === null) {
+    return (cachedDefaultParts ??= buildSolarSystemParts(epoch, ephemerisPoints));
+  }
+  return buildSolarSystemParts(epoch, ephemerisPoints);
+}
+
+// キャッシュを通さず必ず新しい太陽系を組む。「同じ元期で組み直せば同じ値になる」ように、
+// 独立した構築そのものを検査するテストのための口。
+export function freshSolarSystemParts(
+  epoch: TdbJulianDate = TEST_EPOCH,
+  ephemerisPoints: EphemerisPoints | null = null,
+): SolarSystemParts {
+  return buildSolarSystemParts(epoch, ephemerisPoints);
+}
+
+function buildSolarSystemParts(
+  epoch: TdbJulianDate,
+  ephemerisPoints: EphemerisPoints | null,
 ): SolarSystemParts {
   const system = solarSystem('earth', ephemerisPoints, epoch);
   return { bodies: system.celestialMotions, system, referenceFrames: system.frames };
@@ -200,4 +225,12 @@ export function fixedMotion(spec: {
   );
   motion.bindEciTransform(FIXED_ECI);
   return motion;
+}
+
+// 積分の重力源 attractors の中の恒星が照らし、bodies が影を落とす遮蔽体の候補。テストの積分が日照率を
+// 引く時刻を限らないので、区間は十分に広く取る(絞り込みは移動しない天体にしか効かない)。
+export function occludersOf(
+  attractors: readonly CelestialBody[], bodies: readonly CelestialBody[],
+): ShadowCasters {
+  return ShadowCasters.classify(attractors.find(isStar) ?? null, bodies, 0, -1e15, 1e15);
 }

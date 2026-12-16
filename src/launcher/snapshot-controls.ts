@@ -1,6 +1,6 @@
-import { KEY_MAPPING as K } from '../input/key-mapping';
-import type { Notifier } from '../hud/notifier';
-import type { PauseMenu } from '../hud/windows/pause-menu';
+import { KEY_MAPPING as K } from '../input-devices/key-mapping';
+import type { Notifier } from '../hud-kit/notifier';
+import type { PauseMenu } from '../hud-kit/windows/pause-menu';
 import type { SaveBrowser } from './save-browser/save-browser';
 import type { SnapshotService, SnapshotSource } from './save/snapshot-service';
 
@@ -14,8 +14,9 @@ export class SnapshotControls {
     private readonly service: SnapshotService,
   ) {}
 
-  // router から手動セーブのキーと一覧の開閉キーを受け取る。source は記録を残すときに読む今の周回。
-  public handleCommand(commandId: string, source: SnapshotSource): void {
+  // router から手動セーブのキーと一覧の開閉キーを受け取る。source は記録を残すときに読む今の周回で、
+  // 同じフレームの入力で周回が畳まれていれば null。
+  public handleCommand(commandId: string, source: SnapshotSource | null): void {
     if (commandId === K.manualSave.code) this.saveManually(source);
 
     if (commandId === K.openSaveBrowser.code) {

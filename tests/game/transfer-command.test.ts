@@ -2,21 +2,23 @@
 import assert from 'node:assert/strict';
 import { test } from '../harness';
 import { solarSystemParts, stateOf } from '../physics/test-helpers';
-import { transferTargetOf } from '../../src/game/navigation/transfer-target';
+import { transferTargetOf, navigationTargetNameOf } from '../../src/game/navigation/transfer-target';
 import {
   applyTransferCandidate, commitTransferCandidate, type TransferCommandHost,
 } from '../../src/game/navigation/transfer-command';
 import { OrbitSlotRegistry } from '../../src/game/navigation/orbit-slot-registry';
 import { planTransfers, type TransferCandidate } from '../../src/physics/transfer-planner';
 import { keplerPeriod } from '../../src/physics/elements';
-import { Plan, type PlanExecutionMode } from '../../src/game/plan/plan';
+import { Plan, type NavigationCommandGoal, type PlanExecutionMode } from '../../src/game/plan/plan';
 import { kinematicState, type KinematicState } from '../../src/physics/kinematic-state';
 import { add, sub, len, v3 } from '../../src/math/vec3';
 import { R_EARTH, MU_EARTH } from '../../src/game/celestial/solar-system/earth-system';
-import type { DynamicEntity } from '../../src/game/dynamic/dynamic-entity/dynamic-entity';
+import type { DynamicEntity } from '../../src/game/dynamic/entity/dynamic-entity';
 
 const SYSTEM = solarSystemParts().system;
 const EMPTY_SLOTS = OrbitSlotRegistry.create();
+
+const COMMAND_GOAL: NavigationCommandGoal = { targetId: 'earth', maxDeltaV: null };
 
 const LEO_ORBIT = {
   kind: 'elements' as const,
@@ -28,6 +30,7 @@ const LEO_ORBIT = {
 function fakeTarget(id: string, state: KinematicState): DynamicEntity {
   return {
     id,
+    name: id,
     combatTarget: true,
     motion: { alive: true, state, stateAt: () => state },
   } as unknown as DynamicEntity;
@@ -100,17 +103,31 @@ export function register(): void {
     assert.equal(transferTargetOf('enemy-2', SYSTEM, [dead as unknown as DynamicEntity], EMPTY_SLOTS, null, 0), null);
   });
 
+  test('transfer-target: 目標の表示名は天体・個体・標識から引く', () => {
+    const { ship } = leoShipAndTarget();
+    assert.equal(navigationTargetNameOf('earth', SYSTEM, [], EMPTY_SLOTS), '地球');
+    const entities = [fakeTarget('enemy-1', ship)];
+    assert.equal(navigationTargetNameOf('enemy-1', SYSTEM, entities, EMPTY_SLOTS), 'enemy-1');
+    assert.equal(navigationTargetNameOf('unknown-id', SYSTEM, entities, EMPTY_SLOTS), null);
+  });
+
   test('transfer-command: 候補の適用で計画に2ノードが書かれ、実行モードが自動操縦になる', () => {
     const { ship, candidates } = leoShipAndTarget();
     assert.ok(candidates.length > 0, '候補が1件も無い');
     const host = fakeHost(ship);
-    commitTransferCandidate(host, candidates[0]!);
+    commitTransferCandidate(host, candidates[0]!, COMMAND_GOAL);
     assert.equal(host.plan.nodes.length, 2);
     assert.equal(host.mode, 'autopilot');
     // 起点は適用時点の実状態、ノードは実行時刻順に出発→到着。
     assert.equal(host.plan.anchorOr(ship).t, ship.t);
     assert.equal(host.plan.nodes[0]!.t, candidates[0]!.departAt);
     assert.equal(host.plan.nodes[1]!.t, candidates[0]!.arriveAt);
+    // 到着予定時刻は、書き込まれた末尾ノードの実行時刻として記録される。
+    assert.equal(host.plan.navigationCommandArrival, candidates[0]!.arriveAt);
+    // 目標と制約も計画へ残り、中断からの解き直しに備える。
+    assert.deepEqual(host.plan.serialize()!.navigationCommandGoal, COMMAND_GOAL);
+    // 進行中の指令は問いかけの対象にならない。
+    assert.equal(host.plan.interruptedNavigationCommand, null);
   });
 
   test('transfer-command: applyTransferCandidate は起点以前のノードを除き時刻順に置き直す', () => {
@@ -118,8 +135,18 @@ export function register(): void {
     assert.ok(candidates.length > 0);
     const plan = Plan.create();
     const later = kinematicState<'eci'>(ship.t + 10, ship.r, ship.v);
-    applyTransferCandidate(plan, later, candidates[0]!);
+    applyTransferCandidate(plan, later, candidates[0]!, COMMAND_GOAL);
     // anchor が解決時より後でも、anchor より後のノードだけが残る。
     for (const node of plan.nodes) assert.ok(node.t > later.t);
+  });
+
+  test('transfer-command: ノードが1件も残らなければ到着の記録も無い', () => {
+    const { ship, candidates } = leoShipAndTarget();
+    assert.ok(candidates.length > 0);
+    const plan = Plan.create();
+    const past = kinematicState<'eci'>(ship.t + 365 * 86400, ship.r, ship.v);
+    applyTransferCandidate(plan, past, candidates[0]!, COMMAND_GOAL);
+    assert.equal(plan.nodes.length, 0);
+    assert.equal(plan.navigationCommandArrival, null);
   });
 }

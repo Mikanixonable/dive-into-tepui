@@ -53,6 +53,11 @@ export class SimSpeedManager {
     return this.autoWarpUntil !== null;
   }
 
+  // 自動ワープが時刻 time を目指しているかどうか。目指す時刻は開始時に渡した値そのものと比べる。
+  public isAutoWarpingTo(time: number): boolean {
+    return this.autoWarpUntil === time;
+  }
+
   // 自動ワープの到達時刻までの残りシミュレーション時間 [s]。自動ワープ中でなければ null。
   public remainingSimulationSeconds(simTime: number): number | null {
     if (this.autoWarpUntil === null) return null;
@@ -70,7 +75,7 @@ export class SimSpeedManager {
   }
 
   // 現在のワープ倍率で補給を投入してよいかどうか。等倍のときだけ投入する根拠は SPEC/GAME.md「8. 補給」。
-  public get canResupplyAmmo(): boolean {
+  public get canResupply(): boolean {
     return this.simSpeed === 1;
   }
 
@@ -107,21 +112,37 @@ export class SimSpeedManager {
     this.autoWarpUntil = null;
   }
 
-  // 直近ノードの実行時刻までの自動ワープをトグルする。
-  public toggleAutoWarpToFirstNode(firstNode: KinematicState | undefined, simTime: number): void {
-    // ノードがなければ、起こせなかったこととその理由だけを記録する
-    if (!firstNode) {
-      this.events.record({ kind: 'autoWarpUnavailable', reason: 'noNode' });
-      return;
-    }
-    // 自動ワープ中なら解除、そうでなければノードの時刻まで開始する
+  // 直近の出来事(マニューバノードか襲撃・増援の到達か航行指令の到着)までの自動ワープをトグルする。
+  // 直近の出来事が無ければ、起こせなかったこととその理由だけを記録する。
+  public toggleAutoWarpToNextEvent(
+    firstNode: KinematicState | null, stageEventTime: number | null,
+    navigationCommandTime: number | null, simTime: number,
+  ): void {
+    // 自動ワープ中なら解除する。解除は出来事が無くても行う
     if (this.isAutoWarping) {
       this.cancelAutoWarp();
       this.events.record({ kind: 'autoWarpCancelled' });
-    } else if (this.startAutoWarpTo(firstNode.t, simTime)) {
-      this.events.record({ kind: 'autoWarpStarted' });
+      return;
+    }
+    const candidates: { readonly time: number; readonly target: 'node' | 'nextEvent' | 'navigationCommand' }[] = [];
+    const nodeTime = firstNode?.t ?? null;
+    if (nodeTime !== null) candidates.push({ time: nodeTime, target: 'node' });
+    if (stageEventTime !== null) candidates.push({ time: stageEventTime, target: 'nextEvent' });
+    if (navigationCommandTime !== null) candidates.push({ time: navigationCommandTime, target: 'navigationCommand' });
+    let earliest: (typeof candidates)[number] | null = null;
+    for (const candidate of candidates) {
+      if (earliest === null || candidate.time < earliest.time) earliest = candidate;
+    }
+    if (earliest === null) {
+      this.events.record({ kind: 'autoWarpUnavailable', reason: 'noEvent' });
+      return;
+    }
+    if (this.startAutoWarpTo(earliest.time, simTime)) {
+      this.events.record({ kind: 'autoWarpStarted', target: earliest.target });
     } else {
-      this.events.record({ kind: 'autoWarpUnavailable', reason: 'nodePassed' });
+      this.events.record({
+        kind: 'autoWarpUnavailable', reason: earliest.target === 'node' ? 'nodePassed' : 'eventPassed',
+      });
     }
   }
 

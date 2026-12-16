@@ -1,5 +1,5 @@
 // 軌道計画(ノード列)とその起点アンカー。ノードは噴射直後の絶対 KinematicState として凍結し、
-// Δv は導出値。上流ノードを編集すると下流を破棄する。
+// Δv は導出値。上流ノードを編集すると下流を破棄する。航行指令の到着予定時刻も持つ。
 import {
   deserializeKinematicState, serializeKinematicState, type KinematicState, type SerializedKinematicState,
 } from '../../physics/kinematic-state';
@@ -15,6 +15,17 @@ export type PlanExecutionMode = 'none' | 'autopilot' | 'instant';
 export interface SerializedPlan {
   readonly anchor: SerializedKinematicState;
   readonly nodes: readonly SerializedKinematicState[];
+  // 航行指令の到着予定時刻 [simTime s]。指令が無ければ null。古い記録には無い。
+  readonly navigationCommandArrival?: number | null;
+  // 航行指令の目標と制約。中断からの解き直しのために残す。古い記録には無い。
+  readonly navigationCommandGoal?: NavigationCommandGoal | null;
+}
+
+// 航行指令の目標と制約。目標は求解のたびに個体・天体・軌道標識へ解決する id、
+// 制約は Δv の上限 [m/s](無ければ null)。
+export interface NavigationCommandGoal {
+  readonly targetId: string;
+  readonly maxDeltaV: number | null;
 }
 
 // ノード実行時刻の何秒前から「実行の窓」とみなすか [s]。
@@ -67,6 +78,12 @@ export class Plan {
   // 変えるときは新しい値へ差し替える。
   private constructor(private data: PlanData | null = null) {}
 
+  // 航行指令の到着予定時刻 [simTime s]。指令が無ければ null。
+  private commandArrival: number | null = null;
+
+  // 航行指令の目標と制約。中断しても解き直しのために残し、取り消し・完了で消える。
+  private commandGoal: NavigationCommandGoal | null = null;
+
   // ノードが1件も無い計画を作る。
   public static create(): Plan {
     return new Plan();
@@ -82,7 +99,16 @@ export class Plan {
       nodes.length = nodes.filter((kept) => kept.t < node.t).length;
       nodes.push(deserializeKinematicState(node));
     }
-    return new Plan(nodes.length > 0 ? { anchor, nodes } : null);
+    const plan = new Plan(nodes.length > 0 ? { anchor, nodes } : null);
+    // 指令の記録は、末尾ノードの時刻と一致するときだけ引き継ぐ。古い記録には無く、
+    // 末尾が落ちた記録は到着が過ぎているので、どちらも無しとして始める。
+    // 中断したまま保存された目標と制約も、問いかけが開いていない状態では引き継がない。
+    plan.commandArrival = nodes.length > 0
+      && serialized.navigationCommandArrival === nodes[nodes.length - 1]!.t
+      ? serialized.navigationCommandArrival
+      : null;
+    plan.commandGoal = plan.commandArrival === null ? null : serialized.navigationCommandGoal ?? null;
+    return plan;
   }
 
   // 直列化した計画のうち、起点の時刻以前にあって deserialize が捨てるノードの数。
@@ -98,6 +124,8 @@ export class Plan {
     return {
       anchor: serializeKinematicState(anchor),
       nodes: nodes.map(serializeKinematicState),
+      navigationCommandArrival: this.navigationCommandArrival,
+      navigationCommandGoal: this.commandGoal,
     };
   }
 
@@ -117,9 +145,45 @@ export class Plan {
     return this.data ?? { anchor: shipState, nodes: NO_NODES };
   }
 
-  // 最初に実行されるノードを返す。ノードが無ければ undefined。
-  public firstNode(): KinematicState | undefined {
-    return this.data?.nodes[0];
+  // 最初に実行されるノードを返す。ノードが無ければ null。
+  public firstNode(): KinematicState | null {
+    return this.data?.nodes[0] ?? null;
+  }
+
+  // 航行指令の到着予定時刻 [simTime s]。指令が無ければ null。記録は、計画の末尾ノードが
+  // その指令の到着ノードであるあいだだけ有効 — 末尾が変われば、記録は古いものとして消える。
+  public get navigationCommandArrival(): number | null {
+    const nodes = this.data?.nodes;
+    if (this.commandArrival === null || !nodes || nodes.length === 0) return null;
+    return nodes[nodes.length - 1]!.t === this.commandArrival ? this.commandArrival : null;
+  }
+
+  // 中断した航行指令の目標と制約。進行中の指令があるあいだは null で、解き直しの問いかけは
+  // 中断した指令にだけ出す。取り消し・完了・復元で消える。
+  public get interruptedNavigationCommand(): NavigationCommandGoal | null {
+    return this.commandGoal !== null && this.navigationCommandArrival === null ? this.commandGoal : null;
+  }
+
+  // 進行中の航行指令の目標と制約。到着の記録があるあいだだけ有効で、中断・取り消し・完了で消える。
+  public get activeNavigationCommand(): NavigationCommandGoal | null {
+    return this.navigationCommandArrival === null ? null : this.commandGoal;
+  }
+
+  // 航行指令の中断。到着の記録だけを消し、目標と制約は解き直しの問いかけのために残す。
+  // ノード列は残る。
+  public interruptNavigationCommand(): void {
+    this.interruptCommand();
+  }
+
+  // 航行指令の取り消し。到着の記録と目標・制約を消す。ノード列は残る。
+  public cancelNavigationCommand(): void {
+    this.commandArrival = null;
+    this.commandGoal = null;
+  }
+
+  // 到着の記録だけを消す。手編集・手動入力による中断は、どれもこの1口を通る。
+  private interruptCommand(): void {
+    this.commandArrival = null;
   }
 
   // 起点を anchor とする計画で、実行時刻 t のノードが実行時刻順で何番目になるか。起点の時刻以前は
@@ -137,6 +201,8 @@ export class Plan {
     const data = this.data;
     const idx = this.nodeIndexFor(postState.t, this.anchorOr(from));
     if (idx < 0) return;
+    // ノードを足すと指令の末尾が変わるので、到着の記録は消える。目標と制約は残る。
+    this.interruptCommand();
     // 1件目は起点の凍結を伴う。2件目以降は挿入位置から先を捨てて積み直す。
     this.data = data
       ? { anchor: data.anchor, nodes: [...data.nodes.slice(0, idx), postState] }
@@ -148,6 +214,8 @@ export class Plan {
   public removeNode(idx: number): void {
     const data = this.data;
     if (!data?.nodes[idx]) return;
+    // ノードを消すと指令の末尾が変わるので、到着の記録は消える。目標と制約は残る。
+    this.interruptCommand();
     this.data = idx === 0 ? null : { anchor: data.anchor, nodes: data.nodes.slice(0, idx) };
   }
 
@@ -165,19 +233,35 @@ export class Plan {
     // 破れ、先頭区間が負の長さになるので、それらも消化済みとして扱う。
     while (nodes[dropped] && nodes[dropped]!.t <= actualState.t) dropped++;
     const remaining = nodes.slice(dropped);
+    // 計画が空になれば指令の到着ノードも消化されたので、目標と制約も消える。
+    if (remaining.length === 0) this.commandGoal = null;
     this.data = remaining.length > 0 ? { anchor: actualState, nodes: remaining } : null;
   }
 
   // 全ノードを削除する。
   public clear(): void {
+    // 計画を破棄すると指令の到着の記録も消える。目標と制約は残る。
+    this.interruptCommand();
     this.data = null;
   }
 
   // 計画を起点 anchor とノード列 nodes へ丸ごと差し替える。ソルバが組んだノード列を
   // 一括で書き込むための命令。起点以前のノードは除き、実行時刻順に整列して持つ。
+  // 指令の記録は、末尾ノードが変わらなければ有効なまま残る。
   public replaceAll(anchor: KinematicState, nodes: readonly KinematicState[]): void {
     const kept = nodes.filter((node) => node.t > anchor.t).sort((a, b) => a.t - b.t);
     this.data = kept.length > 0 ? { anchor, nodes: kept } : null;
+  }
+
+  // 選ばれた遷移候補のノード列を計画へ書き込み、その到着予定時刻と目標・制約を記録する。
+  // 到着予定時刻は、書き込まれた末尾ノードの実行時刻。ノードが1件も残らなければ記録は無い。
+  public applyNavigationCommand(
+    anchor: KinematicState, nodes: readonly KinematicState[], goal: NavigationCommandGoal,
+  ): void {
+    this.replaceAll(anchor, nodes);
+    const kept = this.data?.nodes;
+    this.commandArrival = kept !== undefined && kept.length > 0 ? kept[kept.length - 1]!.t : null;
+    this.commandGoal = this.commandArrival === null ? null : goal;
   }
 
   // idx 番目のノードを置ける実行時刻の範囲。直前の状態(前のノード、無ければ起点)の時刻から、
@@ -195,6 +279,8 @@ export class Plan {
   public replaceNode(idx: number, postState: KinematicState): void {
     const data = this.data;
     if (!data?.nodes[idx]) return;
+    // ノードを差し替えると指令の末尾が変わるので、到着の記録は消える。目標と制約は残る。
+    this.interruptCommand();
     // 下流ノードは上流ノードの実行後状態を起点に凍結した絶対状態なので、上流が動いた時点で
     // 意味を失う。
     this.data = { anchor: data.anchor, nodes: [...data.nodes.slice(0, idx), postState] };

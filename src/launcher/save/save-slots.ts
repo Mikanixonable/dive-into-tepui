@@ -10,6 +10,8 @@ import {
 } from './slot-data';
 import { type SaveStore, SAVE_INDEX_VERSION, type SavedGame } from './save-store';
 import type { ShipBlueprint } from '../../game/ship/ship-blueprint';
+import type { StockpileRecord } from '../../game/material-stockpile';
+import { normalizeStageId } from '../../game/stages/stage-dictionary';
 
 // 履歴ごとに持てる手動セーブの件数の上限。
 export const MANUAL_SAVE_LIMIT = 30;
@@ -20,8 +22,15 @@ export class SaveSlots {
   private readonly index: SaveIndex;
 
   // store の索引を読む。索引が無ければ空の索引から始める。
+  // 索引内のステージ id は、番号の付け替え以前に保存された旧番号も新番号へ読み替える。
   private constructor(private readonly store: SaveStore) {
     this.index = store.readIndex() ?? { version: SAVE_INDEX_VERSION, slots: [], activeSlotId: null };
+    for (const slot of this.index.slots) {
+      if (slot.lastRun !== null) {
+        slot.lastRun = { ...slot.lastRun, stageId: normalizeStageId(slot.lastRun.stageId) };
+      }
+      for (const history of slot.stages) history.stageId = normalizeStageId(history.stageId);
+    }
   }
 
   // store から索引を開く。参照されない本体を掃除し、遊ぶ先のスロットが必ず1つある状態で返す。
@@ -90,6 +99,22 @@ export class SaveSlots {
     this.persist();
   }
 
+  // スロットで解放された天体を置き換える。無い id なら何もしない。
+  public setRevealedBodies(slotId: string, revealedBodies: readonly string[]): void {
+    const slot = this.index.slots.find((s) => s.id === slotId);
+    if (!slot) return;
+    slot.revealedBodies = [...revealedBodies];
+    this.persist();
+  }
+
+  // スロットで発見した遺物を置き換える。無い id なら何もしない。
+  public setDiscoveredRelics(slotId: string, discoveredRelics: readonly string[]): void {
+    const slot = this.index.slots.find((s) => s.id === slotId);
+    if (!slot) return;
+    slot.discoveredRelics = [...discoveredRelics];
+    this.persist();
+  }
+
   // スロットの表示名を変える。無い id なら何もしない。
   public renameSlot(id: string, name: string): void {
     const slot = this.index.slots.find((s) => s.id === id);
@@ -103,12 +128,13 @@ export class SaveSlots {
   public deleteSlot(id: string): void {
     const slot = this.index.slots.find((s) => s.id === id);
     if (!slot) return;
-    // スロットが参照する本体(手動セーブ・自動セーブ・設計図)を先に消す。
+    // スロットが参照する本体(手動セーブ・自動セーブ・設計図・備蓄)を先に消す。
     for (const history of slot.stages) {
       for (const meta of history.snapshots) this.store.deleteSnapshot(meta.id);
       if (history.autoSaveId) this.store.deleteSnapshot(history.autoSaveId);
     }
     this.store.deleteBlueprints(id);
+    this.store.deleteStockpiles(id);
     this.index.slots = this.index.slots.filter((s) => s.id !== id);
     if (this.index.activeSlotId === id) this.index.activeSlotId = this.index.slots[0]?.id ?? null;
     this.persist();
@@ -132,14 +158,9 @@ export class SaveSlots {
     }
 
     // 書き出しと同じ形へ、本体が読めた手動セーブを詰めてから取り込む。
-    const copied: SlotExport = {
-      format: SLOT_EXPORT_FORMAT,
-      formatVersion: SLOT_EXPORT_VERSION,
-      exportedAtReal: Date.now(),
-      slot: { ...source, name: `${source.name} のコピー`, stages: [] },
-      snapshots: {},
-      blueprints: this.store.readBlueprints(id),
-    };
+    const copied = this.slotExport(
+      { ...source, name: `${source.name} のコピー`, stages: [] }, {}, this.store.readBlueprints(id),
+      this.store.readStockpiles(id));
     // 複製先の自動セーブにする本体(ステージ履歴ごとに1つ)。分岐ならその時点、全体複製なら複製元の自動セーブ。
     const autoSaveSources = new Map<string, string>();
     for (const history of source.stages) {
@@ -298,6 +319,23 @@ export class SaveSlots {
     return true;
   }
 
+  // slotId の備蓄一覧。無ければ空。
+  public stockpiles(slotId: string): StockpileRecord {
+    return this.store.readStockpiles(slotId);
+  }
+
+  // slotId の備蓄一覧を置き換える。スロットが無い、または書き込みに失敗したとき false。
+  public writeStockpiles(slotId: string, stockpiles: StockpileRecord): boolean {
+    if (!this.index.slots.some((s) => s.id === slotId)) return false;
+    try {
+      this.store.writeStockpiles(slotId, stockpiles);
+    } catch (e) {
+      console.error('SaveSlots.writeStockpiles: 備蓄を書き込めませんでした', e);
+      return false;
+    }
+    return true;
+  }
+
   // スロットを書き出しの形にする。含めるのは手動セーブで、本体が読めなかった件は
   // メタからも落とす。無い slotId では null。
   public exportSlot(slotId: string): SlotExport | null {
@@ -318,13 +356,21 @@ export class SaveSlots {
       exportedSlot.stages.push({ ...history, snapshots: keptMetas, autoSaveId: null });
     }
 
+    return this.slotExport(
+      exportedSlot, snapshots, this.store.readBlueprints(slotId), this.store.readStockpiles(slotId),
+    );
+  }
+
+  // 書き出しファイルの封筒を組む。識別子・形式バージョン・書き出し時刻はここでのみ埋める。
+  private slotExport(
+    slot: SaveSlotMeta, snapshots: Record<string, SavedGame>, blueprints: readonly ShipBlueprint[],
+    stockpiles: StockpileRecord = {},
+  ): SlotExport {
     return {
       format: SLOT_EXPORT_FORMAT,
       formatVersion: SLOT_EXPORT_VERSION,
       exportedAtReal: Date.now(),
-      slot: exportedSlot,
-      snapshots,
-      blueprints: this.store.readBlueprints(slotId),
+      slot, snapshots, blueprints, stockpiles,
     };
   }
 
@@ -336,14 +382,17 @@ export class SaveSlots {
       ...exp.slot,
       id: newSaveId(),
       name: this.uniqueName(exp.slot.name),
-      lastRun: exp.slot.lastRun === null ? null : { stageId: exp.slot.lastRun.stageId, ended: true },
+      lastRun: exp.slot.lastRun === null ? null
+        : { stageId: normalizeStageId(exp.slot.lastRun.stageId), ended: true },
       stages: [],
     };
 
     // 手動セーブも id を振り直して本体を書く。
     const written: string[] = [];
     for (const history of exp.slot.stages) {
-      const newHistory: StageHistoryMeta = { ...history, snapshots: [], autoSaveId: null };
+      const newHistory: StageHistoryMeta = {
+        ...history, stageId: normalizeStageId(history.stageId), snapshots: [], autoSaveId: null,
+      };
       for (const meta of history.snapshots) {
         const data = exp.snapshots[meta.id];
         if (!data) continue;
@@ -369,6 +418,19 @@ export class SaveSlots {
         console.error('SaveSlots.importSlot: 書き込みに失敗しました', e);
         for (const id of written) this.store.deleteSnapshot(id);
         this.store.deleteBlueprints(newSlot.id);
+        return null;
+      }
+    }
+
+    // 備蓄も新しいスロット id ぶんの本体として書く。書き込みに失敗したら書いた分を消して null。
+    if (exp.stockpiles !== undefined && Object.keys(exp.stockpiles).length > 0) {
+      try {
+        this.store.writeStockpiles(newSlot.id, exp.stockpiles);
+      } catch (e) {
+        console.error('SaveSlots.importSlot: 書き込みに失敗しました', e);
+        for (const id of written) this.store.deleteSnapshot(id);
+        this.store.deleteBlueprints(newSlot.id);
+        this.store.deleteStockpiles(newSlot.id);
         return null;
       }
     }

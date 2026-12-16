@@ -16,10 +16,18 @@ export interface ConstructionCapabilities {
   readonly acceleration: number | null; // m/s²
 }
 
-export interface ConstructionPreview {
+interface ConstructionPreview {
   readonly mass: number;
   readonly maxHp: number;
   readonly capabilities: ConstructionCapabilities;
+}
+
+// 建造の費用と時間の見込みの表示用の写し。cost は新しく加わるモジュールの価格の合計 [素材]、
+// seconds は組立時間 [秒]、available は支払いに使える素材量 [kg]。
+export interface ConstructionEstimateView {
+  readonly cost: number;
+  readonly seconds: number;
+  readonly available: number;
 }
 
 // 建造で手持ちのものを置ける取り付け先。空いている軸方向の面、空いている側面スロット、
@@ -40,7 +48,7 @@ export type ConstructionHeld =
 export type ConstructionSymmetry = 1 | 2 | 4;
 
 // 取り付け先一覧の1行。内部識別子は表示に出さず、説明はラベルと理由だけで組む。
-export interface ConstructionTargetState {
+interface ConstructionTargetState {
   readonly id: string;
   readonly label: string;
   readonly valid: boolean;
@@ -48,7 +56,7 @@ export interface ConstructionTargetState {
 }
 
 // 直近に成功した編集の記録。操作音と差し込みの動きが読む。通し番号は単調増加。
-export type ConstructionOperationKind = 'place' | 'move' | 'remove' | 'rotate' | 'restore';
+type ConstructionOperationKind = 'place' | 'move' | 'remove' | 'rotate' | 'restore';
 
 export interface ConstructionOperationRecord {
   readonly kind: ConstructionOperationKind;
@@ -72,7 +80,7 @@ export interface ConstructionHistoryView {
 
 // 手に持っているものの表示用の写し。catalogId はカタログ由来のときだけ定義 id を、
 // blueprintId は設計図由来のときだけ設計図 id を持つ。
-export interface ShipConstructionHeldView {
+interface ShipConstructionHeldView {
   readonly name: string;
   readonly catalogId: string | null;
   readonly blueprintId: string | null;
@@ -82,7 +90,7 @@ export interface ShipConstructionHeldView {
 
 // 選択中の配置済みモジュールの表示用の写し。canEdit は撤去・付け替え・回転を受け付けるか。
 // orientation はそのモジュールの現在の取り付け向き。
-export interface ShipConstructionSelectionView {
+interface ShipConstructionSelectionView {
   readonly name: string;
   readonly canEdit: boolean;
   readonly orientation: ModuleOrientation;
@@ -131,6 +139,8 @@ export interface ShipConstructionPanelModel {
   readonly capabilities: ConstructionCapabilities;
   // 指している取り付け先へ手持ちを置いたときの適用後の見積り。無ければ null。
   readonly preview: ConstructionPreview | null;
+  // 閉じるときに確定する建造費と組立時間の見込み。無料のステージでは費用も時間も 0。
+  readonly estimate: ConstructionEstimateView;
   readonly role: ConstructionRole;
   // 「置く」「付け替える」が押せない理由。押せるとき、確定ボタン自体を出さない状態では null。
   readonly placeBlockReason: string | null;
@@ -139,10 +149,9 @@ export interface ShipConstructionPanelModel {
   readonly history: ConstructionHistoryView;
   readonly blueprints: readonly ShipBlueprintCardView[];
   readonly canPlace: boolean;
-  readonly canRemove: boolean;
 }
 
-export interface ConstructionConfirmationRequest {
+interface ConstructionConfirmationRequest {
   readonly title: string;
   readonly message: string;
   readonly confirmLabel: string;
@@ -150,7 +159,7 @@ export interface ConstructionConfirmationRequest {
 }
 
 export interface ConstructionConfirmationPort {
-  request(request: ConstructionConfirmationRequest, onResult: (confirmed: boolean) => void): void;
+  open(request: ConstructionConfirmationRequest, onResult: (confirmed: boolean) => void): void;
   close(): void;
 }
 
@@ -163,9 +172,10 @@ export function hiddenShipConstructionModel(): ShipConstructionPanelModel {
       thrust: 0, mainFuel: 0, rcsFuel: 0, power: 0, radiation: 0,
       deltaV: null, acceleration: null,
     }, preview: null,
+    estimate: { cost: 0, seconds: 0, available: 0 },
     role: 'material', placeBlockReason: null, pointedTargetId: null, targets: [],
     history: { names: [], position: 0, canUndo: false, canRedo: false },
     blueprints: [],
-    canPlace: false, canRemove: false,
+    canPlace: false,
   };
 }

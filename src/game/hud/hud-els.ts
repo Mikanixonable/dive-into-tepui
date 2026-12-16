@@ -3,9 +3,10 @@
 // どちらか片方だけの改名は構築時点のエラーになる。
 
 // HUD の静的 DOM が data-id で公開する要素の id 一覧。
-export const HUD_ELEMENT_IDS = [
+const HUD_ELEMENT_IDS = [
+  'alarm-band',
+  'alarm-lamp',
   'alt',
-  'ammo',
   'ap',
   'ap-label',
   'burn-active-fuel-meter',
@@ -15,7 +16,6 @@ export const HUD_ELEMENT_IDS = [
   'burn-stage-count',
   'burn-state',
   'burn-total-mass',
-  'camfollow',
   'chase-reset',
   'construction-acceleration',
   'construction-acceleration-preview',
@@ -24,6 +24,9 @@ export const HUD_ELEMENT_IDS = [
   'construction-count',
   'construction-delta-v',
   'construction-delta-v-preview',
+  'construction-estimate-available',
+  'construction-estimate-cost',
+  'construction-estimate-time',
   'construction-hand',
   'construction-hand-actions',
   'construction-hand-name',
@@ -71,6 +74,8 @@ export const HUD_ELEMENT_IDS = [
   'hud-vessel-status',
   'hud-vessel-status-summary',
   'inc',
+  'main-fuel-meter',
+  'main-fuel-value',
   'map-scale',
   'map-scale-ruler',
   'map-scale-value',

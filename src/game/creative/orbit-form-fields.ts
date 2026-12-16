@@ -3,9 +3,8 @@
 import { OrbitingMotion } from '../../physics/celestial-motion';
 import { EARTH, J2_EARTH, MU_EARTH, R_EARTH } from '../celestial/solar-system/earth-system';
 import { LAGRANGE_MIN_CLEARANCE_RATIO } from '../celestial/lagrange-id';
-import type { CelestialClass } from '../celestial/celestial-entity/celestial-entity-def';
-import type { ObjectPickerGroup } from '../hud/windows/object-picker';
-import type { CelestialBodyDef } from '../../physics/celestial-body-def';
+import type { CelestialClass } from '../celestial/entity/celestial-class';
+import type { ObjectPickerGroup } from '../../hud-kit/windows/object-picker';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 
 // ラグランジュ系の副天体・軌道要素の基準天体になれる天体(= 公転しているもの)を列挙する。
@@ -46,10 +45,16 @@ export function lagrangeSystemItemsOf(
   });
 }
 
-// 副天体とその主天体の距離 [km](= 副天体の軌道長半径)。恒星を渡すと例外になる。
-export function primaryDistanceKm(def: CelestialBodyDef): number {
-  if (!('orbit' in def)) throw new Error(`primaryDistanceKm: ${def.id} は恒星なので公転していない`);
-  return ('kepler' in def.orbit ? def.orbit.kepler.a : def.orbit.a) / 1e3;
+// 副天体とその主天体の距離 [km](= 副天体の軌道長半径)。orbit を持たない定義を渡すと例外になる。
+export function primaryDistanceKm(def: {
+  readonly id: string;
+  readonly orbit?: { readonly kepler?: { readonly a: number }; readonly a?: number };
+}): number {
+  const orbit = def.orbit;
+  if (orbit === undefined) throw new Error(`primaryDistanceKm: ${def.id} は恒星なので公転していない`);
+  if (orbit.kepler !== undefined) return orbit.kepler.a / 1e3;
+  if (orbit.a === undefined) throw new Error(`primaryDistanceKm: ${def.id} の軌道に長半径がない`);
+  return orbit.a / 1e3;
 }
 
 const DEG = Math.PI / 180;

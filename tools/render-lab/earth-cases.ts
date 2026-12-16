@@ -7,8 +7,7 @@ import { Curve } from '../../src/render/curve';
 import { markLitOpaque } from '../../src/render/pipeline/lit-layer';
 import { sphereShadowBody } from '../../src/render/pipeline/shadow/body-shadow';
 import { MARS, MARS_ATMOSPHERE_OPTICS, MARS_TEXTURE } from '../../src/game/celestial/solar-system/mars-system';
-import { LINE_RENDER_ORDER, type LineStyle } from '../../src/render/line-style';
-import { ATMOSPHERE_QUALITY } from '../../src/render/atmosphere';
+import { LINE_RENDER_ORDER, type LineStyle } from '../../src/render/lines/line-style';
 import { anglesFromDirection, directionFromAngles, type EarthAngleKey, type LabViewAngles } from './view-angles';
 import { earthCenterOf } from './lab-earth';
 import {
@@ -135,7 +134,7 @@ function leo(): LabCase {
       // 描画設定で構図から外す。
       'planetshine-far': {
         view: PLANETSHINE_VIEW,
-        graphics: { atmosphere: ATMOSPHERE_QUALITY.off, clouds: false },
+        graphics: { atmosphere: false, clouds: false },
       },
     },
   };
@@ -257,6 +256,12 @@ function earth(): LabCase {
       'earth-terminator': { view: EARTH_TERMINATOR_SUN },
       'earth-twilight': { view: EARTH_TERMINATOR_SUN },
       'earth-low-sun': { view: EARTH_LOW_SUN },
+      // 巻雲だけの空(積雲オフ)を低い太陽で照らす。巻雲の影は積雲の立体を描かない設定でも
+      // 落ちなければならない — 巻雲の筋の下の地表が暗くなるかを見る。
+      'earth-cirrus-shadow': {
+        view: EARTH_LOW_SUN,
+        graphics: { cumulus: false },
+      },
       // 日食。**大気の明暗は入射角だけでなく影の濃さにも比例する**ので、リムともやの両方へ影の落ちた
       // 斑が出る。斑は本影(半径 60km)を半影(340km)が縁取る。
       'earth-eclipse': { view: EARTH_ECLIPSE_SUN },
@@ -275,6 +280,17 @@ function earth(): LabCase {
       // ここで読む。
       'earth-polar-terminator': {
         view: { ...EARTH_POLAR_PLACEMENT, ...sunAnglesOf(new THREE.Vector3(1, 0, 0)) },
+      },
+      // 夜側。恒星を地球の向こう側へ置いた、夜を向く円盤。地表と雲は環境光と地球照のわずかな
+      // 明るさしか持たず、形はほぼ読めない — 「夜側の観察」との差で、強化が届く範囲と強さを読む。
+      'earth-night': {
+        view: { ...EARTH_POLAR_PLACEMENT, ...sunAnglesOf(new THREE.Vector3(0, 0, -1)) },
+      },
+      // 夜側の観察。同じ夜の構図へ設定をオンにして撮る — 球の内側の地表と雲は形が読める明るさへ
+      // 持ち上がり、球の外にある物(星・大気の輝きそのもの)は変わらないはず。
+      'earth-night-observation': {
+        view: { ...EARTH_POLAR_PLACEMENT, ...sunAnglesOf(new THREE.Vector3(0, 0, -1)) },
+        graphics: { nightObservation: true },
       },
     },
   };
@@ -299,7 +315,7 @@ const EARTH_MARS_PLACEMENT = placementBelowHorizon(
 function earthMars(): LabCase {
   const marsCenter = new THREE.Vector3(0, 0, -EARTH_MARS_DISTANCE);
   const mars = texturedBody(MARS_TEXTURE, MARS, marsCenter, CLOSE_UP_DIAMETER_PX);
-  const marsRadii = shapeSpheroidRadii(MARS.radius, MARS.shape);
+  const marsRadii = shapeSpheroidRadii(MARS.radius, MARS.shape ?? null);
   return {
     objects: [mars.object],
     camera: labCamera(),

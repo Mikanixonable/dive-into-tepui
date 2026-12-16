@@ -176,22 +176,22 @@ export class Simulator {
     this.sharedIntervalScratch.length = 0;
     for (const e of this.roster.allMotions()) {
       if (!e.alive) continue;
-      // 抗力をもう積めない個体は、進める前に失う — 積んでも正確な軌道は得られない。
-      if (e.outpacedByDrag(dt, this.bodies.atmosphere, this.bodies.pivot)) {
-        e.kill();
-        continue;
-      }
       // 重力源と大気天体の選択は個体ごとに1回 — 対象天体セットはサブステップの中で変わらない。
       const near = this.bodies.attractorsNear(e.state.r);
       const atmosphereBody = this.bodies.atmosphereBodyNear(e.state.r);
-      const divisions = e.substepDivisions(dt, this.bodies.atmosphere, this.bodies.pivot);
+      // 抗力をもう積めない個体は、進める前に失う — 積んでも正確な軌道は得られない。
+      if (e.outpacedByDrag(dt, atmosphereBody, this.bodies.pivot)) {
+        e.kill();
+        continue;
+      }
+      const divisions = e.substepDivisions(dt, atmosphereBody, this.bodies.pivot);
       const step = dt / divisions;
       for (let i = 0; i < divisions && e.alive; i++) {
         // 最後の1歩は endTime までの残りを刻みに採る — 足し込むと丸めで endTime から外れ、先端1件しか
         // 残さない弾・薬莢が表示時刻の状態を答えられなくなる。
         const integrated = e.stepSimulation(
           i === divisions - 1 ? endTime - e.state.t : step,
-          near, this.bodies.surface, atmosphereBody, this.bodies.star,
+          near, this.bodies.occluders, atmosphereBody, this.bodies.star,
           this.bodies.pivot, services);
         if (integrated) this.lastIntegratedSteps++;
         else this.lastFollowedSteps++;

@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { access, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { releaseConfigFromEnvironment } from './earth-surface/release-config.mjs';
 
@@ -7,6 +7,18 @@ const conflictPattern = /^(<<<<<<<|=======|>>>>>>>)(?: .*)?$/m;
 const sourceRoots = ['src', 'public'];
 const sourceFiles = ['package.json', 'webpack.config.js', 'tsconfig.json'];
 const sourceOnly = process.argv.includes('--source-only');
+// ビルド生成物。fresh clone では存在しない。
+const generatedArtifact = 'docs/index.html';
+
+// ファイルの有無だけを調べる。生成物の不在は呼び出し側が扱う。
+async function exists(relativePath) {
+  try {
+    await access(path.join(root, relativePath));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function argumentValue(name) {
   const index = process.argv.indexOf(name);
@@ -42,7 +54,8 @@ async function collectFiles(relativePath) {
 
 const checkedFiles = [...sourceFiles];
 for (const sourceRoot of sourceRoots) checkedFiles.push(...await collectFiles(sourceRoot));
-checkedFiles.push('docs/index.html');
+const generatedArtifactExists = await exists(generatedArtifact);
+if (generatedArtifactExists) checkedFiles.push(generatedArtifact);
 
 const conflicted = [];
 for (const file of checkedFiles) {
@@ -66,11 +79,20 @@ if (earthSurfaceBaseUrl !== undefined) {
 }
 
 if (sourceOnly) {
-  console.log(`Source verification passed: ${checkedFiles.length} files have no conflict markers.`);
+  const skipped = generatedArtifactExists
+    ? ''
+    : ` Generated artifact ${generatedArtifact} is missing; skipped from the conflict scan.`;
+  console.log(`Source verification passed: ${checkedFiles.length} files have no conflict markers.${skipped}`);
   process.exit(0);
 }
 
-const html = await readFile(path.join(root, 'docs/index.html'), 'utf8');
+if (!generatedArtifactExists) {
+  throw new Error(
+    `Generated artifact ${generatedArtifact} is missing; run \`npm run build\` first and then verify the release.`,
+  );
+}
+
+const html = await readFile(path.join(root, generatedArtifact), 'utf8');
 const scripts = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)].map((match) => match[1]);
 const entryScripts = scripts.filter((src) => /(?:^|\/)main\.[a-f0-9]+\.js(?:[?#].*)?$/i.test(src));
 if (scripts.length !== 1 || entryScripts.length !== 1) {

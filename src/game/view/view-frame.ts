@@ -1,5 +1,5 @@
 // ビュー(戦闘/マップ)固有のフレーム処理と遷移フックのインターフェース。
-import type { DisplayWindow } from '../display-window-manager';
+import type { DisplayWindow } from '../display-window-controller';
 import type { CameraFrame } from '../../render/camera/camera-frame';
 import type { ObjectPickable } from '../pickable/object-pickable';
 import type { MapVisibilityPolicy } from '../map/visibility-policy';
@@ -14,7 +14,7 @@ export interface ViewFrame {
   // 軌道計画を編集できるビューだけが持つ編集インターフェース。持たないビューは null。
   readonly planEditor: PlanEditor | null;
   // このビューの候補列/ラベル数。
-  perfCounts(): Pick<PerfCounts, 'mapMode' | 'mapItems' | 'mapLabels'>;
+  perfCounts(): Pick<PerfCounts, 'view' | 'mapItems' | 'mapLabels'>;
 
   // このビューへ入るときの支度。
   onEnter(): void;

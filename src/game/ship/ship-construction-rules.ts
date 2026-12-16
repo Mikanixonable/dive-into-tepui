@@ -1,6 +1,7 @@
 // 建造の取り付け先と、手持ちをその取り付け先へ置けるかを判定する純粋な規則。
 // 取り付け先は船体全体から列挙する: 空いている軸方向の面・空いている側面スロット・軸方向の継ぎ目。
 import type { ShipAssembly, ModuleTransform } from './ship-assembly';
+import { moduleMaterialPrice } from './ship-material-pricing';
 import { pieceOfModule } from './ship-assembly-graft';
 import {
   axialMountTransform, axialPlacementFromTransform, inverseTransform, isSideChild, isSideParent,
@@ -36,7 +37,7 @@ export interface ConstructionTargetInfo {
 }
 
 // 1つの接ぎ木の内容。対称配置では同じ形が対称の位置の数だけ並ぶ。
-export interface ConstructionAttachPlan {
+interface ConstructionAttachPlan {
   readonly parentId: string;
   readonly transform: ModuleTransform;
   readonly connectionKind: ConnectionKind;
@@ -45,7 +46,7 @@ export interface ConstructionAttachPlan {
 
 // 継ぎ目への割り込みで、継ぎ目の先の部分を置いたモジュールへ付き直す内容。
 // transform は置いたモジュールのローカルでの先端部の根の取り付け変換。
-export interface ConstructionReattachPlan {
+interface ConstructionReattachPlan {
   readonly connectionId: string;
   readonly farModuleId: string;
   readonly transform: ModuleTransform;
@@ -102,7 +103,7 @@ function anchorDistances(assembly: ShipAssembly, anchorId: string): ReadonlyMap<
 
 // 軸方向の継ぎ目の、起点ドックに近い側と遠い側。nearFace は近い側の継ぎ目の面、
 // farOrientation は遠い側が近い側へ向けていた端と回し。接続でなければ null。
-export interface JointEnds {
+interface JointEnds {
   readonly nearId: string;
   readonly farId: string;
   readonly nearFace: AxialFace;
@@ -220,6 +221,26 @@ export function heldRootDefinition(
       return rootId === null ? null : held.piece.definition(rootId);
     }
   }
+}
+
+// 手持ちを attachments の数だけ置いたとき、新しく加わるモジュールの価格の合計 [素材]。
+// 付け替えは既存モジュールの移動なので 0、カタログは根の定義の価格 × 接ぎ木の数、
+// 写しは先端部すべてのモジュールの価格の合計 × 接ぎ木の数。
+export function newModulesMaterialCost(
+  assembly: ShipAssembly, held: ConstructionHeld, attachmentCount: number,
+): number {
+  if (held.kind === 'piece') return 0;
+  if (held.kind === 'catalog') {
+    const definition = assembly.catalog.get(held.definitionId);
+    return definition === null ? 0 : moduleMaterialPrice(definition) * attachmentCount;
+  }
+  let cost = 0;
+  for (const module of held.piece.modules) {
+    const definition = held.piece.definition(module.id);
+    if (definition === null) continue;
+    cost += moduleMaterialPrice(definition);
+  }
+  return cost * attachmentCount;
 }
 
 // 置けない判定の結果。reason が拒否理由になる。

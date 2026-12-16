@@ -1,9 +1,9 @@
 // トップバー1行目のコンテキスト表示: 現在のモード・ビュー切替と、注視/操作/ターゲットの対象名。
 import type { ViewMode } from '../view/view-mode';
 import type { ViewCommands } from '../viewer/view-commands';
-import { ContextMenu, type MenuItem } from './windows/context-menu';
-import type { OverlayManager } from '../../hud/overlay-manager';
-import { Button } from '../../hud/widgets';
+import { ContextMenu, type MenuItem } from '../../hud-kit/windows/context-menu';
+import type { OverlayManager } from '../../hud-kit/overlay-manager';
+import { Button } from '../../hud-kit/widgets';
 
 const VIEW_LABELS: Record<ViewMode, string> = { combat: 'Combat', map: 'Map' };
 
@@ -47,7 +47,7 @@ function setFieldValue(el: HTMLElement, value: string | null): void {
 }
 
 // ビューバッジが1フレームに映す値。名前の欄は、対象が定まっていなければ null。
-export interface ViewBadgeViewModel {
+interface ViewBadgeViewModel {
   readonly modeLabel: string;
   readonly view: ViewMode;
   // 遷移メニューに並べるビュー。いま入れるものだけが入る。
@@ -64,7 +64,7 @@ export class ViewBadge {
   private readonly focusEl: HTMLElement;
   private readonly controlEl: HTMLElement;
   private readonly targetEl: HTMLElement;
-  // ビュー遷移メニューは特定の対象を持たないので、target には固定で true を使う。
+  // ビュー遷移メニューは特定の対象を持たないので、target には固定値 true を使う。
   private readonly menu: ContextMenu<true, ViewMode>;
   private readonly stopPointerDown = (e: Event): void => e.stopPropagation();
   // 直近の sync が受けた値。遷移メニューはフレームの外で開くので、遷移先をここから引く。

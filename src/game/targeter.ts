@@ -1,12 +1,13 @@
-// 戦闘ターゲットの選定と、戦闘対象・弾薬・燃料の画面マーカーの同期。ターゲットに紐づく
+// 戦闘ターゲットの選定と、戦闘対象・弾薬・燃料・素材の画面マーカーの同期。ターゲットに紐づく
 // 表示(方位マーカー・見越し点・的通過マーク)もここが受け持つ。
 import type { Vec3 } from '../math/vec3';
 import { add, len, norm, scale, sub } from '../math/vec3';
-import { Enemy } from './dynamic/dynamic-entity/enemy';
-import { isAmmoPickup, isRcsFuelPickup } from './dynamic/dynamic-entity/pickup';
-import type { EntityRoster } from './dynamic/entity-roster';
+import { Enemy } from './dynamic/entity/enemy';
+import { isAmmoPickup, isMaterialPickup, isRcsFuelPickup, type Pickup } from './dynamic/entity/pickup';
+import type { DynamicEntityKind } from './dynamic/entity/entity-kind';
+import type { EntityRoster } from './dynamic/entity-registry';
 import { ModularShip } from './ship/modular-ship';
-import { aliveCombatTarget, isCombatTarget, type CombatTarget } from './dynamic/dynamic-entity/combat-target';
+import { aliveCombatTarget, isCombatTarget, type CombatTarget } from './dynamic/entity/combat-target';
 import type { CameraFrame } from '../render/camera/camera-frame';
 import type { Viewport } from '../render/viewport';
 import { GroupedMarkers, withHitFlash, withTargetRole, type GroupedMarkerItem } from './marker/grouped-markers';
@@ -15,17 +16,17 @@ import { LeadMarkers } from './marker/lead-markers';
 import type { ActiveCelestialLabel } from './marker/celestial-markers';
 import { MARKER_PRIORITY } from './marker/marker-priority';
 import { directionPlacement, pointPlacement } from './marker/marker-placement';
-import type { MarkerDeclaration } from '../marker/marker-declaration';
-import type { MarkerDevice } from '../marker/marker-device';
-import type { MarkerSink } from '../marker/marker-sink';
+import type { MarkerDeclaration } from '../marker-kit/marker-declaration';
+import type { MarkerDevice } from '../marker-kit/marker-device';
+import type { MarkerSink } from '../marker-kit/marker-sink';
 import { DIRECTION_GLYPH } from './marker/marker-identity';
 import { pickNearest } from './pickable/object-pickable';
-import { fmtMarkerDist } from '../hud/utils';
+import { fmtMarkerDist } from '../hud-kit/format';
 import type { MapVisibility, MapVisibilityPolicy } from './map/visibility-policy';
-import { mapPlanetFadeOpacity, nearestPlanetDistance } from './celestial/planet-distance';
+import { mapPlanetFadeOpacity, nearestPlanetDistance } from './map/planet-distance';
 import { isOccluded } from '../physics/occlusion';
 import type { CelestialBody } from '../physics/celestial-body';
-import type { OrbitingObject } from './dynamic/dynamic-entity/orbiting-object';
+import type { OrbitingObject } from './dynamic/entity/orbiting-object';
 import type { ProjectFn } from '../math/projection';
 import type { RunEvent } from './run-events';
 import type { NavTargetSource } from './viewer/nav-target-selection';
@@ -36,12 +37,12 @@ import type { ViewMode } from './view/view-mode';
 const BOARD_MARK_LIFETIME = 5.0; // 表示時間 [s]
 const MAX_BOARD_MARKS = 1; // 同時に出す通過点の数。増やすと照準の目安として紛らわしい
 
-// マップ上の弾薬・燃料マーカーが薄れ始める/消える、視点からの距離 [m]。
+// マップ上の弾薬・燃料・素材マーカーが薄れ始める/消える、視点からの距離 [m]。
 const MAP_AMMO_FADE_START = 5e7;
 const MAP_AMMO_FADE_END = 1e8;
 
 
-// マップ上の弾薬・燃料マーカーの不透明度。視点から MAP_AMMO_FADE_START で薄れ始め、MAP_AMMO_FADE_END で消える。
+// マップ上の弾薬・燃料・素材マーカーの不透明度。視点から MAP_AMMO_FADE_START で薄れ始め、MAP_AMMO_FADE_END で消える。
 function ammoFadeOpacity(pos: Vec3, viewerPos: Vec3 | null): number {
   if (!viewerPos) return 0;
   const distance = len(sub(pos, viewerPos));
@@ -169,6 +170,7 @@ export class Targeter {
     const targets = this.roster.all().filter(isCombatTarget);
     const ammoPickups = this.roster.all().filter(isAmmoPickup);
     const fuelPickups = this.roster.all().filter(isRcsFuelPickup);
+    const materialPickups = this.roster.all().filter(isMaterialPickup);
     const mapView = view === 'map';
     const project = camera.project;
     // 視点が居なければ、どの対象も視点から等しく遠く、距離で決まる範囲の外にあるものとして表示する。
@@ -180,7 +182,7 @@ export class Targeter {
       this.aliveScratch.push(tgt);
       const ds = tgt.motion.stateAt(displayTime);
       if (!ds) continue;
-      const visibility = visibilityPolicy?.entity(tgt.mapKind, tgt === viewer);
+      const visibility = visibilityPolicy?.entity(tgt.mapKind, tgt === viewer) ?? null;
       if (visibility && !visibility.pickable) continue;
       // 戦闘ビューのカメラ直下にいる自機は、マーカーを重ねると視界を遮るため除外する。
       if (!mapView && tgt === viewer) continue;
@@ -196,31 +198,16 @@ export class Targeter {
         tgt === this.aliveTarget ? withTargetRole(item, palette) : item,
         viewerPos, mapView, visibility, mapOpacity, mapOccluded);
     }
-    // 弾薬・燃料のマーカー。マップでは視点から遠いほど薄れる。
-    for (const ammo of ammoPickups) {
-      if (!ammo.motion.alive) continue;
-      const visibility = visibilityPolicy?.entity('ammo');
-      if (visibility && !visibility.pickable) continue;
-      const mapOccluded = mapView && isOccluded(
-        camera.position, ammo.motion.state.r, this.celestialBodies, displayTime,
-      );
-      const mapOpacity = mapOccluded
-        ? 0
-        : mapView ? ammoFadeOpacity(ammo.motion.state.r, viewerPos) : 1;
-      this.pushMarkerItem(ammo.markerItem(), viewerPos, mapView, visibility, mapOpacity, mapOccluded);
-    }
-    for (const fuel of fuelPickups) {
-      if (!fuel.motion.alive) continue;
-      const visibility = visibilityPolicy?.entity('fuel');
-      if (visibility && !visibility.pickable) continue;
-      const mapOccluded = mapView && isOccluded(
-        camera.position, fuel.motion.state.r, this.celestialBodies, displayTime,
-      );
-      const mapOpacity = mapOccluded
-        ? 0
-        : mapView ? ammoFadeOpacity(fuel.motion.state.r, viewerPos) : 1;
-      this.pushMarkerItem(fuel.markerItem(), viewerPos, mapView, visibility, mapOpacity, mapOccluded);
-    }
+    // 弾薬・燃料・素材のマーカー。マップでは視点から遠いほど薄れる。
+    this.pushPickupMarkers(
+      ammoPickups, 'ammo', viewerPos, mapView, camera, visibilityPolicy, displayTime,
+    );
+    this.pushPickupMarkers(
+      fuelPickups, 'fuel', viewerPos, mapView, camera, visibilityPolicy, displayTime,
+    );
+    this.pushPickupMarkers(
+      materialPickups, 'material', viewerPos, mapView, camera, visibilityPolicy, displayTime,
+    );
     this.combatMarkers.sync(
       this.markerItemScratch, camera, view, nowMs, celestialLabels, this.celestialBodies,
     );
@@ -231,11 +218,30 @@ export class Targeter {
     this.leadMarkers.sync(shooter, this.aliveScratch, this.aliveTarget, view, project, nowMs);
   }
 
+  // 弾薬・燃料・素材の補給マーカーを積む。マップでは視点から遠いほど薄れる。
+  private pushPickupMarkers(
+    pickups: readonly Pickup[], kind: DynamicEntityKind, viewerPos: Vec3 | null, mapView: boolean,
+    camera: CameraFrame, visibilityPolicy: MapVisibilityPolicy | null, displayTime: number,
+  ): void {
+    for (const pickup of pickups) {
+      if (!pickup.motion.alive) continue;
+      const visibility = visibilityPolicy?.entity(kind) ?? null;
+      if (visibility && !visibility.pickable) continue;
+      const mapOccluded = mapView && isOccluded(
+        camera.position, pickup.motion.state.r, this.celestialBodies, displayTime,
+      );
+      const mapOpacity = mapOccluded
+        ? 0
+        : mapView ? ammoFadeOpacity(pickup.motion.state.r, viewerPos) : 1;
+      this.pushMarkerItem(pickup.markerItem(), viewerPos, mapView, visibility, mapOpacity, mapOccluded);
+    }
+  }
+
   // markerItemScratch へ、視点からの距離ラベル・可視性設定(アイコン/名前の個別トグル)・
   // マップ上のフェード/遮蔽を反映して積む。マップビュー中と視点が居ない間は距離ラベルを出さない。
   private pushMarkerItem(
     item: GroupedMarkerItem, viewerPos: Vec3 | null, mapView: boolean,
-    visibility: MapVisibility | undefined, opacity: number, occluded: boolean,
+    visibility: MapVisibility | null, opacity: number, occluded: boolean,
   ): void {
     const detail = mapView || !viewerPos ? '' : fmtMarkerDist(len(sub(item.pos, viewerPos)));
     this.markerItemScratch.push(visibility ? {

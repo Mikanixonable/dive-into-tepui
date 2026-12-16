@@ -1,31 +1,31 @@
 // 戦闘ビュー専用のフレーム処理と遷移フック(ViewFrame の具象)。
 import { pickCombatEntityAtPoint, pickShipModuleAtPoint } from '../pickable/combat-pick';
 import { isModularShip } from '../ship/modular-ship';
-import { isUsableConstructionDock, type ConstructionEntry } from '../ship/construction-entry';
+import { isUsableConstructionDock } from '../ship/construction-dock';
+import type { ConstructionEntry } from '../ship/ship-construction-entry';
 import type { PlanGuide } from '../plan/plan-guide';
-import type { Input } from '../../input/input';
+import type { Input } from '../../input-devices/input';
 import type { TouchControls } from '../hud/touch-controls';
-import type { EntityRoster } from '../dynamic/entity-roster';
+import type { EntityRoster } from '../dynamic/entity-registry';
 import type { ObjectWindows } from '../pickable/object-windows';
-import type { Targeter } from '../targeter';
+import type { PresentationCelestialLabels, PresentationTargetSelection } from '../presentation-ports';
 import type { ControlSelection } from '../control-selection';
 import type { PlanPath } from '../plan/plan-path';
 
-import type { DisplayWindow } from '../display-window-manager';
+import type { DisplayWindow } from '../display-window-controller';
 import type { CameraFrame } from '../../render/camera/camera-frame';
 import type { ViewFrame } from './view-frame';
 import type { ObjectPickable } from '../pickable/object-pickable';
 import { objectPickableOf } from '../pickable/object-pickable';
 import type { PerfCounts } from '../perf-counts';
-import type { CelestialMarkers } from '../marker/celestial-markers';
 
 export class CombatFrame implements ViewFrame {
   public constructor(
     private readonly input: Input,
-    private readonly targeter: Targeter,
+    private readonly targeter: PresentationTargetSelection,
     private readonly objectWindows: ObjectWindows,
     private readonly roster: EntityRoster,
-    private readonly celestialMarkers: CelestialMarkers,
+    private readonly celestialMarkers: PresentationCelestialLabels,
     private readonly touchControls: TouchControls | null,
     private readonly controlSelection: ControlSelection,
     private readonly planPath: PlanPath,
@@ -38,8 +38,8 @@ export class CombatFrame implements ViewFrame {
   public readonly planEditor = null;
 
   // マップの計測値は、戦闘ビューでは常に 0。
-  public perfCounts(): Pick<PerfCounts, 'mapMode' | 'mapItems' | 'mapLabels'> {
-    return { mapMode: false, mapItems: 0, mapLabels: 0 };
+  public perfCounts(): Pick<PerfCounts, 'view' | 'mapItems' | 'mapLabels'> {
+    return { view: 'combat', mapItems: 0, mapLabels: 0 };
   }
 
   public onEnter(): void {}

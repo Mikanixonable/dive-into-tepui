@@ -8,19 +8,21 @@ import { SHIP_MODULE_CATALOG } from './ship-module-catalog';
 import type { ShipModuleDefinition } from './ship-module-definition';
 import { createShipModuleInstance, type ShipModuleInstance } from './ship-module-instance';
 
-export type SerializedShipModule = {
+type SerializedShipModule = {
   readonly id: string;
   readonly definitionId: string;
   readonly hp: number;
   readonly temperature: number;
 } & (
-  | { readonly kind: 'cockpit' | 'thruster' | 'rcs' | 'weapon' | 'armor' | 'docking_port' | 'dock' | 'decoupler' }
+  | { readonly kind: 'cockpit' | 'thruster' | 'rcs' | 'armor' | 'docking_port' | 'dock' | 'decoupler' }
+  // 弾薬の項目が無い記録は、開始時の積載で読む。
+  | { readonly kind: 'weapon'; readonly rounds?: number; readonly mags?: number }
   | { readonly kind: 'tank'; readonly fuelKind: 'main' | 'rcs'; readonly fuel: number }
   | { readonly kind: 'radiator' | 'solar_panel'; readonly deployed: number }
   | { readonly kind: 'booster'; readonly fuel: number; readonly ignited: boolean }
 );
 
-export interface SerializedShipConnection {
+interface SerializedShipConnection {
   readonly id: string;
   readonly parentId: string;
   readonly childId: string;
@@ -43,6 +45,9 @@ export interface SerializedDockedVessel {
   readonly connectionId: string;
   readonly id: string;
   readonly name: string;
+  // この接舷で生き残る船の id の下へ寄せた備蓄の持ち主の id。寄せた備蓄が
+  // 無ければ無い。分離とラン決着で、寄せた備蓄を持ち主の id へ戻すためのもの。
+  readonly stockpileOwnerId?: string;
 }
 
 export interface SerializedCollisionGrace {
@@ -102,6 +107,13 @@ function moduleState(serialized: SerializedShipModule): ShipModuleInstance {
   if (serialized.kind === 'booster') {
     if (!finite(serialized.fuel) || typeof serialized.ignited !== 'boolean') {
       throw new Error(`invalid booster state: ${serialized.id}`);
+    }
+    return createShipModuleInstance(definition, serialized.id, serialized);
+  }
+  if (serialized.kind === 'weapon') {
+    const { rounds, mags } = serialized;
+    if ((rounds !== undefined && !finite(rounds)) || (mags !== undefined && !finite(mags))) {
+      throw new Error(`invalid weapon state: ${serialized.id}`);
     }
     return createShipModuleInstance(definition, serialized.id, serialized);
   }
@@ -246,7 +258,8 @@ export function deserializeDockedVessels(
   if (serialized.length !== connectionIds.size) throw new Error('docked vessel records do not match docking connections');
   const seen = new Set<string>();
   const vesselIds = new Set<string>();
-  // 各記録の connectionId・船 id・name を検査して写す。
+  // 各記録の connectionId・船 id・name を検査して写す。備蓄の持ち主は、文字列で
+  // なければ記録から外す(読み込みを止めない)。
   return serialized.map((record) => {
     if (record === null || typeof record !== 'object'
       || typeof record.connectionId !== 'string'
@@ -257,6 +270,11 @@ export function deserializeDockedVessels(
     }
     seen.add(record.connectionId);
     vesselIds.add(record.id);
-    return { ...record };
+    const { stockpileOwnerId, ...kept } = record;
+    return {
+      ...kept,
+      ...(typeof stockpileOwnerId === 'string' && stockpileOwnerId.length > 0
+        ? { stockpileOwnerId } : {}),
+    };
   });
 }

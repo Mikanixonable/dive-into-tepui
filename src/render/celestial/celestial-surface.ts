@@ -4,15 +4,16 @@ import * as THREE from 'three/webgpu';
 import {
   normalize, normalView, positionLocal, select, texture as textureNode, transformNormalToView, uv,
 } from 'three/tsl';
-import { DeferredTexture } from '../deferred-texture';
+import { DeferredTexture, type TextureResolution, type TextureUrlSource } from '../deferred-texture';
 import { markLitOpaque } from '../pipeline/lit-layer';
-import { rec709Luminance, scaledToBondAlbedo, type Albedo } from '../celestial-albedo';
+import { markMotionHistoryKey } from '../pipeline/motion-history';
+import { rec709Luminance, scaledToBondAlbedo, type Albedo } from './celestial-albedo';
 import { sphereLodLevel, SPHERE_LOD_LADDER, type SphereLodLevel } from './screen-lod';
 import {
   disposeCelestialSurfaceMaterialAttachment,
   type CelestialSurfaceMaterialAttachment,
 } from './celestial-surface-material';
-import type { CelestialTexture } from '../celestial-textures';
+import type { CelestialTexture } from './celestial-textures';
 import type { RenderStyle } from '../render-style';
 
 // 球の開始方位 [rad]。正距円筒図法のテクスチャは経度 0 を u=0.5 へ置くので、その経線が
@@ -66,6 +67,8 @@ export interface CelestialSurfaceFrame {
   readonly frame: number;
   readonly timeMs: number;
   readonly style: RenderStyle;
+  // 描画品質設定のテクスチャ解像度の段。面が持つ詳細量の上限はこの値から決める。
+  readonly textureResolution: TextureResolution;
 }
 
 // 表面の同期が使う描画先の大きさ [px]。
@@ -80,10 +83,7 @@ export function setCelestialSurfaceViewport(width: number, height: number): void
   surfaceViewport = { width, height };
 }
 
-// 最後に設定した描画先の大きさ [px]。未設定なら 1×1。
-export function celestialSurfaceViewport(): { readonly width: number; readonly height: number } {
-  return surfaceViewport;
-}
+
 
 const UNIT_SCALE = new THREE.Vector3(1, 1, 1);
 
@@ -92,6 +92,7 @@ const UNIT_SCALE = new THREE.Vector3(1, 1, 1);
 export function createCelestialSurfaceFrame(
   camera: THREE.Camera, position: THREE.Vector3, quaternion: THREE.Quaternion,
   axes: THREE.Vector3, frame: number, timeMs: number, style: RenderStyle,
+  textureResolution: TextureResolution,
   viewport = surfaceViewport,
 ): CelestialSurfaceFrame {
   // 渡された行列・ベクトルは複製し、このフレームの値として固定する。
@@ -104,6 +105,7 @@ export function createCelestialSurfaceFrame(
     frame,
     timeMs,
     style,
+    textureResolution,
   };
 }
 
@@ -137,12 +139,11 @@ export class CelestialSurface implements CelestialSurfaceLike {
   private activeLevel: SphereLodLevel | null = null;
   private activeAttachment: CelestialSurfaceMaterialAttachment;
 
-  // material と deferred のテクスチャは解放までこの表面が持つ。photometry / textureUrl は静的事実。
+  // material と deferred のテクスチャは解放までこの表面が持つ。photometry は静的事実。
   // lightSource は光源として焼くときに読むベース色で、単色の面では null。
   private constructor(
     private readonly fallbackAttachment: CelestialSurfaceMaterialAttachment,
     public readonly photometry: SurfacePhotometry | null,
-    public readonly textureUrl: string | null,
     private readonly lightSource: {
       readonly deferred: DeferredTexture;
       readonly map: LightSourceMap;
@@ -164,7 +165,7 @@ export class CelestialSurface implements CelestialSurfaceLike {
   // smoothnessUrl を渡すと、地表の滑らかさ(1 − 粗さ)を赤チャンネルに持つ地表と同じ正距円筒の
   // テクスチャが、粗さを場所ごとに決める。
   public static textured(
-    texture: CelestialTexture, smoothnessUrl: string | null = null,
+    texture: CelestialTexture, smoothnessUrl: TextureUrlSource | null = null,
   ): CelestialSurface {
     const baseMap = new DeferredTexture(texture.url, THREE.SRGBColorSpace);
     const smoothnessMap = smoothnessUrl === null
@@ -187,7 +188,7 @@ export class CelestialSurface implements CelestialSurfaceLike {
       {
         material,
         deferred: smoothnessMap === null ? [baseMap] : [baseMap, smoothnessMap],
-      }, photometryOf(texture), texture.url,
+      }, photometryOf(texture),
       { deferred: baseMap, map: { texture: baseMap.texture, albedoScale: texture.albedoScale } });
   }
 
@@ -198,7 +199,12 @@ export class CelestialSurface implements CelestialSurfaceLike {
       roughness: 1, metalness: 0,
     });
     return new CelestialSurface(
-      { material, deferred: [] }, { bondAlbedo: rec709Luminance(albedo), lightSourceAlbedo: albedo }, null);
+      { material, deferred: [] }, { bondAlbedo: rec709Luminance(albedo), lightSourceAlbedo: albedo });
+  }
+
+  // 現在の段で読む地表画像の URL。テクスチャを持たない面では null。
+  public get textureUrl(): string | null {
+    return this.lightSource?.deferred.resolvedUrl ?? null;
   }
 
   // ベース色の画像が GPU へ届いてから、構築時に組んだ1つの組を返す。届く前は null。
@@ -216,7 +222,11 @@ export class CelestialSurface implements CelestialSurfaceLike {
 
   // 全段のメッシュを parent の下へ置く。
   public addTo(parent: THREE.Object3D): void {
-    for (const mesh of this.meshes.values()) parent.add(mesh);
+    for (const mesh of this.meshes.values()) {
+      parent.add(mesh);
+      // 段を切り替えても動きベクトルの履歴が続くよう、全段で parent の履歴を共有する。
+      markMotionHistoryKey(mesh, parent);
+    }
   }
 
   // 全段のメッシュの材質を詳細材質へ差し替え、attachment の資源を解放まで持つ。初期の材質は

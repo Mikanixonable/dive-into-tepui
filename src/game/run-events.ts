@@ -1,9 +1,10 @@
 // 直近の進行で起きた一回きりの出来事の記録。進行の位相が起きたことを領域の言葉で積み、
 // 表示の導出が通し番号を鍵に読んで、音・通知・閃光の宣言へ写す(R7)。
 import type { CommandQueue } from './command-queue';
-import type { BulletType } from './dynamic/dynamic-entity/bullet-reaction';
-import type { DynamicEntityKind } from './dynamic/dynamic-entity/entity-kind';
+import type { BulletType } from './dynamic/entity/bullet-reaction';
+import type { DynamicEntityKind } from './dynamic/entity/entity-kind';
 import type { EnemyDeathCause } from './stages/stage-outcome';
+import type { RaidKind } from './raid-forecast';
 import type { Attitude } from '../physics/attitude';
 import type { KinematicState } from '../physics/kinematic-state';
 import type { Vec3 } from '../math/vec3';
@@ -15,13 +16,15 @@ export type ShipRequiredAction = 'addMagazine' | 'refillRcsFuel' | 'spawnEnemy';
 export type RunEventBody =
   // 時間加速の段が変わった。speed は変わったあとの倍率、shipActs はその倍率で自機が行動できるか。
   | { readonly kind: 'simSpeedChanged'; readonly speed: number; readonly shipActs: boolean }
-  // 直近ノードの実行時刻までの自動ワープが始まった。
-  | { readonly kind: 'autoWarpStarted' }
+  // 直近の出来事(マニューバノードか襲撃・増援の到達か航行指令の到着)までの自動ワープが始まった。
+  // target はノードか襲撃・増援の到達か航行指令の到着か。
+  | { readonly kind: 'autoWarpStarted'; readonly target: 'node' | 'nextEvent' | 'navigationCommand' }
   // 進行中の自動ワープが解除された。
   | { readonly kind: 'autoWarpCancelled' }
-  // 自動ワープを起こせなかった。理由は、計画にノードが1件も無い('noNode')か、
-  // 直近ノードの実行時刻を既に通過している('nodePassed')か。
-  | { readonly kind: 'autoWarpUnavailable'; readonly reason: 'noNode' | 'nodePassed' }
+  // 自動ワープを起こせなかった。理由は、次の出来事が1件も無い('noEvent')か、
+  // 直近ノードの実行時刻を既に通過している('nodePassed')か、
+  // 出来事の時刻を既に通過している('eventPassed')か。
+  | { readonly kind: 'autoWarpUnavailable'; readonly reason: 'noEvent' | 'nodePassed' | 'eventPassed' }
   // 操作対象の状態が非有限値に汚染された。
   | {
     readonly kind: 'controlledStateCorrupted';
@@ -85,10 +88,12 @@ export type RunEventBody =
   // 薬莢が船体か他の薬莢へ接触した。
   | { readonly kind: 'casingContacted' }
   // 艦が爆散した(自機・敵機とも)。modelScale は機体模型の倍率で、爆散の大きさを決める。
+  // owner は爆散した側の区別で、自機の喪失と敵機の撃破を演出が見分けるのに使う。
   | {
     readonly kind: 'shipExploded';
     readonly state: KinematicState;
     readonly modelScale: number;
+    readonly owner: 'player' | 'enemy';
   }
   // 組み立て型の敵が発射部から1発撃った。muzzleState は発射位置と機体の速度。
   | { readonly kind: 'assemblyEmitterFired'; readonly muzzleState: KinematicState }
@@ -146,12 +151,27 @@ export type RunEventBody =
   | { readonly kind: 'ammoPickedUp'; readonly mags: number }
   // RCS 燃料の補給を取り込んだ。fuel は増えた燃料 [kg]。
   | { readonly kind: 'rcsFuelPickedUp'; readonly fuel: number }
+  // 素材ピックアップを取り込んだ。amount は積載した素材量 [kg]。
+  | { readonly kind: 'materialPickedUp'; readonly amount: number }
+  // 素材を基地の備蓄へ移した。baseId は拠点の id、baseName は拠点の船名、amount は移した素材量 [kg]。
+  | { readonly kind: 'materialStockpiled'; readonly baseId: string; readonly baseName: string; readonly amount: number }
+  // 基地の備蓄から素材を支払った。baseId は拠点の id、baseName は拠点の船名、amount は支払った素材量 [kg]。
+  // 修理・建造の支払いをスロットの記録へ書き戻すためのもので、ヒントは出さない。
+  | { readonly kind: 'materialStockpileSpent'; readonly baseId: string; readonly baseName: string; readonly amount: number }
+  // 設定パネルの操作で、操作艦の弾薬チェーンへマガジンを1つ即時追加した。
+  | { readonly kind: 'magazineAdded' }
+  // 設定パネルの操作で、操作艦の RCS 燃料を満タンへ補充した。fuel は補充した量 [kg]。
+  | { readonly kind: 'rcsFuelRefilled'; readonly fuel: number }
+  // 設定パネルの操作で、すべての基地の燃料を満タンへ補充した。ships は補充した基地の数。
+  | { readonly kind: 'baseFuelRefilled'; readonly ships: number }
 
   // -------------------------------------------------------------------- 計画
   // 直近ノードの実行の窓に入った。
   | { readonly kind: 'maneuverNodeApproaching' }
   // 計画軌道へ到達してノードを消化した。remaining は消化後に残るノード数。
   | { readonly kind: 'maneuverNodeAchieved'; readonly remaining: number }
+  // 航行指令の到着ノードが 60 秒の猶予を過ぎて計画から落ち、指令が失効した。ship は失効した指令を持つ艦の表示名。
+  | { readonly kind: 'navigationCommandExpired'; readonly ship: string }
   // スナップショットの計画に、起点より前のノードが残っていて復元できなかった。
   | { readonly kind: 'planNodesDropped'; readonly ship: string; readonly count: number }
 
@@ -160,8 +180,8 @@ export type RunEventBody =
   | { readonly kind: 'combatViewUnavailable' }
   // 計画ノードを確定して戦闘ビューへ戻った。nodeCount は確定したノード数。
   | { readonly kind: 'maneuverPlanConfirmed'; readonly nodeCount: number }
-  // 軌道計画のためにマップビューへ入った。
-  | { readonly kind: 'orbitPlanningOpened' }
+  // 軌道計画のためにマップビューへ入った。shipId は入った瞬間の操作対象の船で、いなければ null。
+  | { readonly kind: 'orbitPlanningOpened'; readonly shipId: string | null }
 
   // ------------------------------------------------------------------ カメラ
   // ビューの視点をリセットした。
@@ -191,6 +211,24 @@ export type RunEventBody =
   // 次のウェーブが出撃した。
   | { readonly kind: 'waveSpawned'; readonly wave: number }
 
+  // ---------------------------------------------------------------- 襲撃予報
+  // 襲撃・増援の予報が出た。raidKind は一団の種別、targetName は標的の表示名、size は
+  // 一団の機数、leadSec は予報から到達までのシミュレーション時間 [s]。
+  | {
+    readonly kind: 'raidForecasted'; readonly raidKind: RaidKind; readonly targetName: string;
+    readonly size: number; readonly leadSec: number;
+  }
+  // 一団が到達時刻に標的の交戦圏内に入った。size は到達した時点の残存機数。
+  | {
+    readonly kind: 'raidArrived'; readonly raidKind: RaidKind; readonly targetName: string;
+    readonly size: number;
+  }
+  // 一団が到達時刻に標的の交戦圏の外にいた。size は到達した時点の残存機数。
+  | {
+    readonly kind: 'raidMissed'; readonly raidKind: RaidKind; readonly targetName: string;
+    readonly size: number;
+  }
+
   // -------------------------------------------------------- クリエイティブの配置
   // 物体を1つ配置した。
   | { readonly kind: 'objectPlaced'; readonly name: string }
@@ -213,7 +251,13 @@ export type RunEventBody =
   // 授与された鹵獲の積荷を載せた補給艇が、波間に自機の前方へ現れた。
   | { readonly kind: 'salvageTenderArrived' }
   // 授与された鹵獲のうち、設計図棚へ追加すべきもの。name は棚へ追加する設計図の名前。
-  | { readonly kind: 'salvageBlueprintGranted'; readonly name: string };
+  | { readonly kind: 'salvageBlueprintGranted'; readonly name: string }
+
+  // ------------------------------------------------------------------ 遺物
+  // 遺物の反射を検出した。distanceKm は操作艦から遺物までの距離。
+  | { readonly kind: 'relicReflection'; readonly distanceKm: number }
+  // 遺物を発見した。id は遺物の識別子、name は台帳へ加わる名前、origin は由来。
+  | { readonly kind: 'relicDiscovered'; readonly id: string; readonly name: string; readonly origin: string };
 
 // 記録された出来事1件。
 export interface RunEvent {

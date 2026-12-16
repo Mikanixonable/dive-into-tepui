@@ -1,7 +1,8 @@
 // 2台のカメラ視点を入力命令と表示用 Viewpoint へ結び、ガンサイトと画角遷移を重ねる。
-import type { Input } from '../../input/input';
-import { KEY_MAPPING as K } from '../../input/key-mapping';
-import type { Viewpoint } from '../../math/projection';
+import type { Input } from '../../input-devices/input';
+import { KEY_MAPPING as K } from '../../input-devices/key-mapping';
+import { rayThroughScreen, type Viewpoint } from '../../math/projection';
+import type { Quat } from '../../math/quat';
 import type { Vec3 } from '../../math/vec3';
 import { v3 } from '../../math/vec3';
 import { bodyAnchorSource } from '../../physics/attractor';
@@ -9,8 +10,7 @@ import type { FrameAnchorSource } from '../../physics/frame';
 import type { Viewport } from '../../render/viewport';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import type { AnchorEntities } from '../frame-anchors';
-import type { Controllable } from '../dynamic/dynamic-entity/controllable';
-import { screenRay } from './screen-ray';
+import type { Controllable } from '../dynamic/entity/controllable';
 import type { Ray } from '../../math/ray';
 import type { HudLayers } from '../hud/hud-layers';
 import type { ViewMode } from '../view/view-mode';
@@ -19,10 +19,12 @@ import { COMBAT_CAMERA_FOV, type CameraFrameSamples, type CameraSelectionSource 
 import type { CameraFrameSample, FocusCameraSource } from '../viewer/focus-camera-selection';
 import { focusPoint, focusTargetId, type FocusTarget } from '../viewer/focus-target';
 import type { ViewSelectionSource } from '../viewer/view-selection';
+import { cameraKeyOf } from './camera-key';
 import { cameraOperation } from './camera-operator';
 import { CameraRig } from './camera-rig';
 import type { FocusCandidate } from './focus-derivation';
 import { GunsightCamera } from './gunsight-camera';
+import { HitShake, shakenViewpoint } from './hit-shake';
 
 const ZOOM_LERP_RATE = 9; // ガンサイトとの画角遷移の追従速度 [1/s]
 
@@ -35,6 +37,11 @@ export class CameraSystem {
   private zoomRequested = false;
   private useGunsight = false;
   private combatViewpoint: Viewpoint;
+  // 被弾の瞬間に視点へ掛ける揺れ(SPEC CAMERA.md「6. 被弾の揺れ」)。
+  private readonly hitShake = new HitShake();
+  private lastShakeMs = 0;
+  // 「被弾で画面を揺らす」設定。表示導出の側がフレームごとに写す。
+  public hitShakeEnabled = true;
   private transitionStartFov = COMBAT_CAMERA_FOV;
   private transitionTargetFov = COMBAT_CAMERA_FOV;
   private transitionStartMs = 0;
@@ -42,6 +49,14 @@ export class CameraSystem {
   private get view(): ViewMode { return this.viewSelection.current; }
   private get activeSource(): FocusCameraSource { return this.cameraSelection.camera(this.view); }
   public get activeFocus(): FocusTarget { return this.activeSource.focus; }
+  // 表示中のビュー・照準・注視対象から作る、カメラの同一性の鍵。
+  public get cameraKey(): string {
+    return cameraKeyOf(
+      this.view, this.view === 'combat' && this.useGunsight, focusTargetId(this.activeSource.focus) ?? null,
+    );
+  }
+  // 表に出ているビューの注視の対象の姿勢(ECI)。姿勢を持たない対象(天体・固定点)では null。
+  public get focusAttitude(): Quat | null { return this.sample(this.view).attitude; }
   // 表に出ているビューの視点。
   public get activeViewpoint(): Viewpoint {
     return this.view === 'map' ? this.mapRig.viewpoint : this.combatViewpoint;
@@ -89,7 +104,7 @@ export class CameraSystem {
     this.gunsightCamera = new GunsightCamera(viewport);
     // HUD の視点リセットボタンを、表に出ているビューのリセットへ繋ぐ。
     this.viewResetButton = hud.root.querySelector('#hud-chase-reset') as HTMLElement | null;
-    this.viewResetButton?.addEventListener('pointerdown', this.handleViewReset);
+    this.viewResetButton?.addEventListener('click', this.handleViewReset);
   }
 
   // 現在の進行値から、命令と導出が共有する2台分のフレーム材料を作る。
@@ -100,7 +115,7 @@ export class CameraSystem {
       const base = { displayTime, frameAnchors };
       return {
         ...base,
-        attitude: id === undefined ? null : this.anchorEntities.attitudeOf(id, displayTime),
+        attitude: id === null ? null : this.anchorEntities.attitudeOf(id, displayTime),
         referenceUp: rig.referenceUp(base),
         lostFocus: rig.lostFocus,
       };
@@ -182,11 +197,23 @@ export class CameraSystem {
     if (this.useGunsight && controlled !== null) this.gunsightCamera.update(controlled, viewport);
     const target = this.useGunsight ? this.gunsightCamera.viewpoint : this.combatRig.viewpoint;
     this.combatViewpoint = { ...target, fovDeg: this.transitionFov(target.fovDeg, nowMs) };
+    // 被弾の揺れは表示の視点にだけ掛ける — 照準・機首の向きは艦の姿勢から読むので動かない。
+    // ズーム中は画角の比で振幅を小さくする(SPEC CAMERA.md「6. 被弾の揺れ」)。
+    const shakeDt = this.lastShakeMs === 0 ? 0 : Math.min(0.1, (nowMs - this.lastShakeMs) / 1000);
+    this.lastShakeMs = nowMs;
+    const shake = this.hitShakeEnabled ? this.hitShake.offset(shakeDt) : null;
+    if (shake !== null) {
+      const amp = this.useGunsight ? target.fovDeg / COMBAT_CAMERA_FOV : 1;
+      this.combatViewpoint = shakenViewpoint(this.combatViewpoint, shake, amp);
+    }
   }
+
+  // 被弾の瞬間に視点の揺れを立てる。表示側が出来事から呼ぶ。
+  public kickHitShake(): void { this.hitShake.kick(); }
 
   // 視点リセットボタンへ登録したハンドラを解除する。
   public dispose(): void {
-    this.viewResetButton?.removeEventListener('pointerdown', this.handleViewReset);
+    this.viewResetButton?.removeEventListener('click', this.handleViewReset);
   }
 
   // 実時刻から指数遷移を評価し、フレーム刻みに依存しない画角を返す。
@@ -207,8 +234,13 @@ export class CameraSystem {
   }
 
   // 視点リセットボタンの押下を、表に出ているビューのリセットの命令として積む。
-  private readonly handleViewReset = (event: PointerEvent): void => {
+  private readonly handleViewReset = (event: MouseEvent): void => {
     event.stopPropagation();
     this.commands.camera(this.view).reset(this.sample(this.view));
   };
+}
+
+// camera update 後の Viewpoint と同じ CSS pixel viewport から world ray を組む。
+export function screenRay(viewpoint: Viewpoint, viewport: Viewport, clientX: number, clientY: number): Ray {
+  return rayThroughScreen(viewpoint, clientX, clientY, viewport.width, viewport.height);
 }

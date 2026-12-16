@@ -1,28 +1,9 @@
 // ブースターの段構成・燃焼状態と、各段の状態を示す常設パネル。
-import { Meter } from '../../../hud/widgets';
-import { FUEL_CAUTION_RATIO, FUEL_WARNING_RATIO, fuelAlarmLevel } from '../../alarm/alarm-level';
+import { Meter } from '../../../hud-kit/widgets';
+import { FUEL_CAUTION_RATIO, FUEL_WARNING_RATIO, fuelAlarmLevel } from '../../alarm-level';
 import type { HudEls } from '../hud-els';
-
-/** 燃焼管理パネルへ渡す、ゲーム状態から分離された表示モデル。 */
-export interface BurnManagementViewModel {
-  /** 現在接続されているブースター段数。 */
-  readonly stageCount: number;
-  /** 接続中の段を含めた総質量(kg)。 */
-  readonly totalMass: number;
-  /** booster module 全体の現在燃料(kg)。 */
-  readonly activeFuel: number;
-  /** booster module 全体の最大燃料(kg)。 */
-  readonly activeFuelMax: number;
-  /** 燃焼状態。UIへそのまま表示できる日本語ラベルでもよい。 */
-  readonly burnState: string;
-  /** 状態の aria-label に使う短い説明。 */
-  readonly burnStateDescription?: string;
-  readonly modules: readonly {
-    readonly id: string;
-    readonly kind: 'booster' | 'decoupler';
-    readonly state: string;
-  }[];
-}
+import type { PanelChrome } from '../panel-chrome';
+import type { PresentationBurnManagement } from '../../presentation-ports';
 
 interface BurnManagementDom {
   readonly stageCount: HTMLElement;
@@ -62,16 +43,19 @@ function stateLabel(state: string): string {
     'fuel-empty': '燃料切れ',
     separated: '分離済み',
     complete: '燃焼完了',
+    connected: '接続中',
+    destroyed: '全損',
   };
   return labels[state] ?? state;
 }
 
-/** 左レールへ配置される燃焼管理パネルの DOM/controller。 */
+// 左レールへ配置される燃焼管理パネルの DOM/controller。
 export class BurnManagementPanel {
   private readonly dom: BurnManagementDom;
 
   // 表示要素を els から取り出し、燃料バーを Meter ウィジェットで組み込む。
-  public constructor(private readonly els: HudEls) {
+  // chrome はパネル外枠で、表示/非表示はその setHidden だけが決める。
+  public constructor(private readonly els: HudEls, private readonly chrome: PanelChrome) {
     // 燃料警報の境界と表示モデルを同じ Meter に結びつける。
     const fuelMeter = new Meter('最後尾ブースター燃料');
     fuelMeter.setMarks(FUEL_CAUTION_RATIO, FUEL_WARNING_RATIO);
@@ -86,10 +70,9 @@ export class BurnManagementPanel {
     };
   }
 
-  /** 表示モデルを同期する。null はブースターのない機体としてパネルを隠す。 */
-  public sync(view: BurnManagementViewModel | null): void {
-    const panel = this.els.get('burn-management-panel');
-    panel.classList.toggle('hidden', view === null);
+  // 表示モデルを同期する。null はブースターのない機体としてパネルを隠す。
+  public sync(view: PresentationBurnManagement | null): void {
+    this.chrome.setHidden(view === null);
     if (!view) {
       // 空の表示モデルでは、段一覧も空として扱う。
       this.dom.moduleList.replaceChildren();
@@ -119,7 +102,7 @@ export class BurnManagementPanel {
       label.textContent = module.kind === 'booster' ? 'ブースター' : 'デカプラー';
       const value = document.createElement('span');
       value.className = 'v';
-      value.textContent = `${module.id}: ${module.state}`;
+      value.textContent = `${module.id}: ${stateLabel(module.state)}`;
       row.append(label, value);
       return row;
     });

@@ -1,6 +1,6 @@
 // 表示設定パネル(#hud-view-options)の CSS。カテゴリー見出し + 名前/軌道線トグルの行部品
 // (.body-class-row 系)はこのパネルだけが使う。
-import { MQ_COARSE, MQ_MEDIUM_DOWN } from '../../../hud/breakpoints';
+import { MQ_COARSE, MQ_MEDIUM_DOWN } from '../../../hud-kit/breakpoints';
 
 export const VIEW_OPTIONS_PANEL_STYLE = `
 /* body-class-row: カテゴリー見出し + 名前/軌道線トグルの1行(太陽系・表示パネル)。
@@ -19,8 +19,11 @@ export const VIEW_OPTIONS_PANEL_STYLE = `
 
 /* コンテナ・タイトル・本体と、タブ本体。 */
 #hud-view-options { width: 100%; pointer-events: auto; }
-#hud-view-options .view-options-title { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
-#hud-view-options .view-options-collapse { margin-left: auto; background: none; border: none; color: var(--text-dim); font: inherit; cursor: pointer; pointer-events: auto; }
+/* 見出しは PanelChrome の .ui-head。従来の見出し行の下罫線と下余白を寄せる。 */
+#hud-view-options .ui-head {
+  margin-bottom: 0; padding-bottom: var(--space-3);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--text-dim) 24%, transparent);
+}
 /* タブ切替(.w-tabs)は常に見えたまま、選択中のタブ本文だけをスクロールさせる——
    タイトル行・タブ切替をスクロールへ巻き込むと、下までスクロールした状態でタブへ
    手が届かなくなる。 */
@@ -35,13 +38,14 @@ export const VIEW_OPTIONS_PANEL_STYLE = `
 #hud-view-options .view-options-tab-body.hidden { display: none !important; }
 
 /* DISPLAY INDEX — タイトル画面の stage list と同じ「名称 + 右端状態」の索引型。 */
+#hud-view-options .view-options-body > .w-tabs { margin-top: var(--space-3); }
 #hud-view-options .view-options-render-row {
   grid-template-columns: 2.4em minmax(0, 1fr) auto;
   margin: var(--space-3) 0 var(--space-2);
   padding-inline: var(--space-2);
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--text-dim) 16%, transparent);
 }
-#hud-view-options .view-options-render-label { display: grid; gap: 2px; min-width: 0; }
+#hud-view-options .view-options-render-label { display: grid; gap: var(--space-1); min-width: 0; }
 #hud-view-options .view-options-render-label > span {
   color: var(--text); font-size: var(--font-xs); letter-spacing: 0;
 }
@@ -75,43 +79,41 @@ export const VIEW_OPTIONS_PANEL_STYLE = `
   #hud-view-options .view-options-render-choice { flex: 1 1 0; text-align: center; }
 }
 
-#hud-view-options .view-options-title {
-  align-items: baseline; padding-bottom: var(--space-3);
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--text-dim) 24%, transparent);
-}
-#hud-view-options .view-options-context {
-  min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-#hud-view-options .view-options-title .view-options-collapse { margin-left: var(--space-2); }
-#hud-view-options .view-options-body > .w-tabs { margin-top: var(--space-3); }
 #hud-view-options .view-options-section-divider {
   margin-top: var(--space-4); margin-bottom: var(--space-1);
 }
-#hud-view-options .view-options-mode-legend {
-  margin: 0; padding: var(--space-2) var(--space-3) var(--space-3);
-  color: var(--text-dim); font-size: var(--font-xxs); line-height: 1.45;
+/* 対象タブ: 1クラス1チップ。名前の部分がラベル、右端の軌道の図が軌道線のトグル。チップは内容の
+   幅で折り返す。ラベルが点灯しているチップは地ごと自分の色を帯びる。 */
+#hud-view-options .target-chip-group { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+#hud-view-options .target-chip {
+  display: inline-flex; align-items: stretch; overflow: hidden;
+  border-radius: var(--radius-pill); background: var(--glass-control);
+  transition: background var(--transition-fast);
 }
-#hud-view-options .target-class-group { display: grid; gap: 1px; }
-#hud-view-options .target-class-row {
-  display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto;
-  align-items: center; gap: var(--space-2);
-  margin: 0; min-height: var(--hit-target-min);
+#hud-view-options .target-chip:has(> .target-chip-name.on) { background: var(--color-primary-fill-weak); }
+#hud-view-options .target-chip > .w-btn {
+  display: inline-flex; align-items: center; border: 0; border-radius: 0;
+  background: transparent; touch-action: none;
 }
-#hud-view-options .target-class-row .body-class-title {
-  display: flex; grid-column: 2 / 4; align-items: center; gap: var(--space-2);
-  width: 100%; min-width: 0; min-height: var(--hit-target-min); padding: var(--space-2) 0;
-  border: 0; border-radius: 0; background: transparent; box-shadow: none;
+#hud-view-options .target-chip-name {
+  gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  color: var(--text-dim); font-size: var(--font-xs); white-space: nowrap;
 }
-#hud-view-options .target-class-row .body-class-title .w-btn-icon { display: none; }
-#hud-view-options .target-class-row .body-class-title::after {
-  content: attr(data-display-label); margin-left: auto;
-  color: var(--text-dim); font-size: var(--font-xxs); letter-spacing: var(--tracking-label);
+#hud-view-options .target-chip-name .w-btn-icon { margin-right: 0; color: var(--text-faint); }
+#hud-view-options .target-chip-name.on { color: var(--title); }
+#hud-view-options .target-chip-name.on .w-btn-icon { color: var(--color-primary-hover); }
+#hud-view-options .target-chip-orbit {
+  justify-content: center; padding: var(--space-2) var(--space-3);
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--text-dim) 18%, transparent);
+  color: var(--text-faint);
 }
-#hud-view-options .target-class-row .body-class-title.on {
-  color: var(--text); background: transparent;
+#hud-view-options .target-chip-orbit .w-btn-icon { width: 1.3em; height: 1em; margin: 0; }
+#hud-view-options .target-chip-orbit.on { color: var(--color-primary); }
+#hud-view-options .target-chip > .w-btn:hover { background: var(--glass-control-hover); }
+@media ${MQ_COARSE} {
+  #hud-view-options .target-chip > .w-btn { min-height: var(--hit-target-min); }
+  #hud-view-options .target-chip-orbit { min-width: var(--hit-target-min); }
 }
-#hud-view-options .target-class-row .body-class-title.on::after { color: var(--color-primary); }
-#hud-view-options .target-class-row:hover { background: var(--glass-control-hover); }
 #hud-view-options .view-options-section-heading {
   color: var(--text-dim); font-size: var(--font-xxs); letter-spacing: var(--tracking-label);
 }

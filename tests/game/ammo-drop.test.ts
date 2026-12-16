@@ -7,13 +7,15 @@ import { kinematicState, type KinematicState } from '../../src/physics/kinematic
 import { Stage, type GamePhase } from '../../src/game/stages/stage';
 import { ScoreCounter } from '../../src/game/stages/stage-utils/score-counter';
 import { Logistics } from '../../src/game/stages/stage-utils/logistics';
-import { EntityIdAllocators } from '../../src/game/dynamic/dynamic-entity/entity-id';
-import { AmmoPickup, isAmmoPickup, type SerializedAmmoPickup } from '../../src/game/dynamic/dynamic-entity/pickup';
-import type { DynamicEntity } from '../../src/game/dynamic/dynamic-entity/dynamic-entity';
+import { EntityIdAllocators } from '../../src/game/dynamic/entity/entity-id';
+import { BODY_REVEAL_BASE } from '../../src/game/stages/body-reveal';
+import { AmmoPickup, isAmmoPickup, type SerializedAmmoPickup } from '../../src/game/dynamic/entity/pickup';
+import { loadAmmoModels } from '../../src/render/dynamic/ammo-models';
+import type { DynamicEntity } from '../../src/game/dynamic/entity/dynamic-entity';
 import type { EntityRegistry, SpawnRecord } from '../../src/game/dynamic/entity-registry';
-import type { EntityRoster } from '../../src/game/dynamic/entity-roster';
-import type { Enemy } from '../../src/game/dynamic/dynamic-entity/enemy';
-import type { FormationRole } from '../../src/game/dynamic/dynamic-entity/entity-kind';
+import type { EntityRoster } from '../../src/game/dynamic/entity-registry';
+import type { Enemy } from '../../src/game/dynamic/entity/enemy';
+import type { FormationRole } from '../../src/game/dynamic/entity/entity-kind';
 import type { ModularShip } from '../../src/game/ship/modular-ship';
 import type { SimSpeedManager } from '../../src/game/dynamic/sim-speed-manager';
 import type { RunEventBody } from '../../src/game/run-events';
@@ -48,6 +50,7 @@ interface BareStageFields {
   _dynamicSystem: EntityRegistry & EntityRoster;
   blueprintShelf: ShipBlueprintShelf;
   grantedSalvageNames: Set<string>;
+  _revealedBodies: readonly string[];
 }
 
 // playerState が null なら自機が居ない。居るときは、撃破記録が読む自機の運動状態だけを持つ面を差し込む。
@@ -63,6 +66,7 @@ function bareStage(
   fields._dynamicSystem = system;
   fields.blueprintShelf = { blueprints: [] };
   fields.grantedSalvageNames = new Set();
+  fields._revealedBodies = BODY_REVEAL_BASE;
   // 自機は getter として差し込む。
   Object.defineProperty(stage, 'ship', {
     value: playerState === null ? null : { motion: { state: playerState, alive: true } },
@@ -76,7 +80,8 @@ function enemyAt(state: KinematicState, formationRole: FormationRole | null = nu
 }
 
 export function register(): void {
-  test('撃破ドロップ: 撃破で敵機の位置へ弾薬補給が1個出る', () => {
+  test('撃破ドロップ: 撃破で敵機の位置へ弾薬補給が1個出る', async () => {
+    await loadAmmoModels();
     const system = new TestDynamicSystem();
     const { stage } = bareStage(system);
     const enemyState = kinematicState<'eci'>(0, v3(7000e3, 100, -200), v3(50, 7500, -30));
@@ -89,7 +94,8 @@ export function register(): void {
     assert.deepEqual(pickups[0]?.motion.state.r, enemyState.r);
   });
 
-  test('撃破ドロップ: 自機が居ないとき補給は敵機の速度を引き継ぎ小さな乱れで散る', () => {
+  test('撃破ドロップ: 自機が居ないとき補給は敵機の速度を引き継ぎ小さな乱れで散る', async () => {
+    await loadAmmoModels();
     const system = new TestDynamicSystem();
     const { stage } = bareStage(system);
     const enemyState = kinematicState<'eci'>(0, v3(7000e3, 0, 0), v3(50, 7500, -30));
@@ -105,7 +111,8 @@ export function register(): void {
     assert.ok(len(dv) <= 1.5 * Math.sqrt(3));
   });
 
-  test('撃破ドロップ: 自機があるとき補給は自機から見た敵機の相対速度の 0.15 倍を残して飛ぶ', () => {
+  test('撃破ドロップ: 自機があるとき補給は自機から見た敵機の相対速度の 0.15 倍を残して飛ぶ', async () => {
+    await loadAmmoModels();
     const system = new TestDynamicSystem();
     const playerState = kinematicState<'eci'>(0, v3(7000e3, 0, 0), v3(0, 7600, 0));
     const enemyState = kinematicState<'eci'>(0, v3(7000e3 + 500, 0, 0), v3(300, 7600, 0));
@@ -132,7 +139,8 @@ export function register(): void {
     assert.equal(system.all().filter(isAmmoPickup).length, 0);
   });
 
-  test('撃破ドロップ: 出た補給は通常の回収判定で拾える', () => {
+  test('撃破ドロップ: 出た補給は通常の回収判定で拾える', async () => {
+    await loadAmmoModels();
     const system = new TestDynamicSystem();
     const { logistics } = bareStage(system);
     const dropState = kinematicState<'eci'>(0, v3(7000e3, 0, 0), v3(0, 7500, 0));
@@ -143,7 +151,7 @@ export function register(): void {
       motion: { state: kinematicState<'eci'>(0, v3(7000e3 + 10, 0, 0), v3(0, 7500, 0)) },
       onPickup: (mags: number): void => { pickedMags += mags; },
     } as unknown as ModularShip;
-    const simSpeed = { canResupplyAmmo: false } as unknown as SimSpeedManager;
+    const simSpeed = { canResupply: false } as unknown as SimSpeedManager;
 
     logistics.updateLogistics(0, player, simSpeed);
 
@@ -153,28 +161,27 @@ export function register(): void {
     assert.equal(pickedMags, 6);
   });
 
-  test('撃破ドロップ: 落とした敵の陣形での役割でマガジン数が決まり、取り込むとその数が増える', () => {
-    const cases: readonly (readonly [FormationRole | null, number])[] = [
-      ['shield', 6], ['attacker', 4], ['energy', 4], [null, 2],
-    ];
-    for (const [role, mags] of cases) {
+  test('撃破ドロップ: 落とした敵の陣形での役割によらずマガジン数は 2', () => {
+    const roles: readonly (FormationRole | null)[] = ['shield', 'attacker', 'energy', null];
+    for (const role of roles) {
       const system = new TestDynamicSystem();
       const { stage, logistics } = bareStage(system);
       const enemyState = kinematicState<'eci'>(0, v3(7000e3, 0, 0), v3(0, 7500, 0));
       stage.recordEnemyDeath(enemyAt(enemyState, role), 0, 'killed');
-      assert.equal(system.all().filter(isAmmoPickup)[0]?.mags, mags);
+      assert.equal(system.all().filter(isAmmoPickup)[0]?.mags, 2);
 
       let pickedMags = 0;
       const player = {
         motion: { state: kinematicState<'eci'>(0, v3(7000e3, 0, 0), v3(0, 7500, 0)) },
         onPickup: (picked: number): void => { pickedMags += picked; },
       } as unknown as ModularShip;
-      logistics.updateLogistics(0, player, { canResupplyAmmo: false } as unknown as SimSpeedManager);
-      assert.equal(pickedMags, mags);
+      logistics.updateLogistics(0, player, { canResupply: false } as unknown as SimSpeedManager);
+      assert.equal(pickedMags, 2);
     }
   });
 
-  test('補給の直列化はマガジン数を保ち、記録に無ければ 6 で読む', () => {
+  test('補給の直列化はマガジン数を保ち、記録に無ければ 6 で読む', async () => {
+    await loadAmmoModels();
     const system = new TestDynamicSystem();
     const scene = new THREE.Scene();
     const state = kinematicState<'eci'>(0, v3(7000e3, 0, 0), v3(0, 7500, 0));

@@ -5,7 +5,7 @@
 // (SPEC/PLAN.md「遷移方式」)。大気減速の抗力見積は指数大気での近点通過を一瞬の減速と
 // みなす近似で、通過中の速さの変化・基準楕円体の扁平・大気の共回転は省く — 候補を
 // 並べる目安であり、実行される軌道は全力学モデルが決める。船の出発前の運動は二体問題
-// として要素から伝播し、全力学モデルへの寄りは trajectory-correction.ts が担う。
+// として要素から伝播する。実行時の残差は自動操縦の燃焼後修正が吸収する。
 // THREE/DOM 非依存。
 import { add, cross, dot, len, norm, scale, sub, type Vec3 } from '../math/vec3';
 import type { CelestialBody } from './celestial-body';
@@ -19,7 +19,7 @@ import { solveLambert } from './lambert';
 // - low-energy: 遷移弧の途中で完全周回を挟む長時間の解。
 // - bi-elliptic: 高い中間遠点を経る3インパルス遷移(近円・同面のときだけ出る)。
 // - aerobrake: 目標側天体の大気で遠点を削る遷移(大気と弾道係数があるときだけ出る)。
-export type TransferMethod = 'lambert' | 'low-energy' | 'bi-elliptic' | 'aerobrake';
+type TransferMethod = 'lambert' | 'low-energy' | 'bi-elliptic' | 'aerobrake';
 
 // 求解済みの1候補。nodes は計画ノードへそのまま書ける噴射後の絶対状態の列で、
 // 先頭が出発インパルス、末尾が到着インパルス。

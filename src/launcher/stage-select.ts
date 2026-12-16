@@ -1,13 +1,14 @@
 // 起動時のステージ選択画面。タイトルの3D場面と並べてステージ一覧を出し、選ばれたステージを返す。
 import { STAGE_CLASSES } from '../game/stages/stage-dictionary';
 import { StageDebug } from '../game/stages/stage-debug';
-import { TabBar } from '../hud/widgets';
-import { KEY_MAPPING as K } from '../input/key-mapping';
+import { Button, TabBar } from '../hud-kit/widgets';
+import { bindActivation } from '../hud-kit/widgets/widget-base';
+import { KEY_MAPPING as K } from '../input-devices/key-mapping';
 import tepuiRmqrUrl from '../assets/tepui-rmqr.svg';
-import { TITLE_LOGOTYPE_HTML } from '../hud/title-logotype';
+import { TITLE_LOGOTYPE_HTML } from '../hud-kit/title-logotype';
 import { injectStageSelectStyle } from './stage-select-style';
 import { StartEpochForm } from './start-epoch-form';
-import { TITLE_SCENE_PATTERNS, TitleScene } from './title-scene';
+import { TITLE_SCENE_PATTERNS, TitleScene } from '../render/title-scene';
 import type { StageClass } from '../game/stages/stage';
 import type { TdbJulianDate } from '../physics/time';
 import type { ThemePalette } from '../theme';
@@ -177,6 +178,10 @@ function pickRandom<T>(items: readonly T[]): T {
 }
 
 // 画面の骨組み。左に3D場面とタイトルを重ねた窓、右に背景の rMQR コードだけを置いたステージ選択の窓。
+// 隠し要素「共鳴」の操作: ロゴを RESONANCE_CLICK_GAP_MS 以内の間隔で RESONANCE_CLICK_COUNT 回続けて押す(GAME.md 1.1)。
+const RESONANCE_CLICK_COUNT = 5;
+const RESONANCE_CLICK_GAP_MS = 1200;
+
 // タイトルの添え書きは TITLE_FLAVORS から1組を選んで入れる。
 function createScreenElement(): HTMLElement {
   const root = document.createElement('div');
@@ -244,23 +249,35 @@ class StageSelectScreen {
   private readonly root = createScreenElement();
   private readonly stageList = document.createElement('div');
   private readonly tabBar: TabBar<string>;
-  private readonly debugLink = document.createElement('div');
-  private readonly settingsButton = document.createElement('button');
+  private readonly debugLink = document.createElement('button');
+  private readonly settingsButton: Button;
   private readonly startEpochForm: StartEpochForm;
   // 解放済みのステージ。画面を開いた時点の解放状況で決まる。
   private readonly unlockedStages: ReadonlySet<StageClass>;
   // 3D 場面は非同期に立ち上がる。選択が先に済んだ場合は、でき次第そのまま破棄する。
   private titleScene: TitleScene | null = null;
   private closed = false;
+  // 隠し要素「共鳴」: ロゴを 1.2 秒以内の間隔で5回続けて押すと、背景の物体が共鳴する(GAME.md 1.1)。
+  private logotypeClicks = 0;
+  private lastLogotypeClickAt = Number.NEGATIVE_INFINITY;
+  // 規定時間内の連打だけを数え、条件成立時にタイトル背景へ共鳴を伝える。
+  private readonly onLogotypeClick = (): void => {
+    const now = performance.now();
+    this.logotypeClicks = now - this.lastLogotypeClickAt <= RESONANCE_CLICK_GAP_MS ? this.logotypeClicks + 1 : 1;
+    this.lastLogotypeClickAt = now;
+    if (this.logotypeClicks < RESONANCE_CLICK_COUNT) return;
+    this.logotypeClicks = 0;
+    this.titleScene?.resonate();
+  };
 
   // onEscape は ESC キーで、onClose は選択が済んで画面を畳むときに、onSettings は設定ボタンで呼ばれる。
   // palette は3D場面の材質と光の色。
   public constructor(
     unlockManager: UnlockManager,
     palette: ThemePalette,
-    private readonly onEscape: (() => void) | undefined,
-    private readonly onClose: (() => void) | undefined,
-    onSettings: (() => void) | undefined,
+    private readonly onEscape: (() => void) | null,
+    private readonly onClose: (() => void) | null,
+    onSettings: (() => void) | null,
     private readonly onSelect: (selection: StageSelection) => void,
   ) {
     injectStageSelectStyle();
@@ -280,20 +297,20 @@ class StageSelectScreen {
     if (groups[0]) this.showGroup(groups[0]);
 
     // 隅の控えめなリンクからデバッグステージへ移動できる。
+    this.debugLink.type = 'button';
     this.debugLink.className = 'ss-debug';
     this.debugLink.textContent = 'debug stage';
     this.debugLink.addEventListener('click', () => this.select(StageDebug));
-    this.settingsButton.type = 'button';
-    this.settingsButton.className = 'ss-settings';
-    this.settingsButton.textContent = '⚙ 設定';
-    this.settingsButton.addEventListener('click', () => onSettings?.());
+    this.settingsButton = new Button('⚙ 設定', () => onSettings?.());
+    this.settingsButton.element.classList.add('ss-settings');
     this.startEpochForm = new StartEpochForm(
       (stageClass, startEpoch) => this.select(stageClass, startEpoch),
       () => this.setStageListVisible(true),
     );
-    stageWindow.append(this.debugLink, this.settingsButton, this.startEpochForm.element);
+    stageWindow.append(this.debugLink, this.settingsButton.element, this.startEpochForm.element);
 
     // 画面を出し、3D 場面の立ち上げとショートカットキーの監視を始める。
+    this.root.querySelector<HTMLElement>('.title-logotype')!.addEventListener('click', this.onLogotypeClick);
     document.body.appendChild(this.root);
     document.body.classList.add('title-screen-open');
     TitleScene.create(
@@ -332,7 +349,9 @@ class StageSelectScreen {
       `<div class="ss-stage-sub">${sub}</div>`;
     // 押したときの選択。
     if (unlocked) {
-      row.addEventListener('click', () => {
+      row.setAttribute('role', 'button');
+      row.tabIndex = 0;
+      bindActivation(row, () => {
         if (stageClass.picksStartEpoch) this.openStartEpochForm(stageClass);
         else this.select(stageClass);
       });
@@ -349,7 +368,7 @@ class StageSelectScreen {
   // 一覧・タブ・デバッグリンク・設定ボタンの表示を切り替える。ss-window は overflow:hidden の固定高さ
   // なので、開始日時の入力欄を出す間はこれらを隠さないと、入力欄が窓の下端からはみ出して見えなくなる。
   private setStageListVisible(visible: boolean): void {
-    for (const element of [this.stageList, this.tabBar.element, this.debugLink, this.settingsButton]) {
+    for (const element of [this.stageList, this.tabBar.element, this.debugLink, this.settingsButton.element]) {
       element.classList.toggle('hidden', !visible);
     }
   }
@@ -390,6 +409,6 @@ export function selectStage(
   onSettings?: () => void,
 ): Promise<StageSelection> {
   return new Promise((resolve) => {
-    new StageSelectScreen(unlockManager, palette, onEscape, onClose, onSettings, resolve);
+    new StageSelectScreen(unlockManager, palette, onEscape ?? null, onClose ?? null, onSettings ?? null, resolve);
   });
 }

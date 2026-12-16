@@ -3,12 +3,12 @@ import * as THREE from 'three/webgpu';
 import { test } from '../harness';
 import {
   ASSEMBLY_PART_HP, AssemblyCombatState,
-} from '../../src/game/assembly/assembly-combat-state';
+} from '../../src/game/enemy-assembly/assembly-combat-state';
 import {
   generateAssemblyShape, type AssemblyPartRole, type AssemblyShape,
-} from '../../src/render/assembly/assembly-shape';
-import { AssemblyEnemy } from '../../src/game/dynamic/dynamic-entity/assembly-enemy';
-import { EntityIdAllocators } from '../../src/game/dynamic/dynamic-entity/entity-id';
+} from '../../src/physics/assembly-shape';
+import { AssemblyEnemy } from '../../src/game/dynamic/entity/assembly-enemy';
+import { EntityIdAllocators } from '../../src/game/dynamic/entity/entity-id';
 import { RunEventLog } from '../../src/game/run-events';
 import type { EntityRegistry } from '../../src/game/dynamic/entity-registry';
 
@@ -23,6 +23,12 @@ export function register(): void {
   // seed 1 は発射部・中核・構造部 2 個の4部品になる。
   const shape = generateAssemblyShape(1);
   const structureIndex = roleIndex(shape, 'structure');
+
+  test('assembly combat: 全モジュールの最大 HP の合計は部品数×部品1個の最大 HP', () => {
+    const state = new AssemblyCombatState(shape);
+    assert.equal(state.totalPartMaxHp, shape.parts.length * ASSEMBLY_PART_HP);
+    assert.equal(state.totalPartMaxHp, 4 * ASSEMBLY_PART_HP);
+  });
 
   test('assembly combat: a bullet damages both the hit part and the integrity', () => {
     const state = new AssemblyCombatState(shape);
@@ -111,7 +117,7 @@ export function register(): void {
       name: 'assembly-test',
       state: { t: 0, r: { x: 7e6, y: 0, z: 0 }, v: { x: 0, y: 7.5e3, z: 0 } },
       seed: 1, accent: 0xffffff, orbitLineColor: 0xffffff,
-      formationId: null, formationRole: null,
+      waveId: null, formationId: null, formationRole: null,
     }, idAllocators, new THREE.Scene());
     assert.ok(enemy.hp > 0, '無傷の個体が初めから撃破扱いになっている');
 

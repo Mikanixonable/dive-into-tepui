@@ -1,10 +1,8 @@
-// 建造セッションの表示と操作可能状態を同期し、建造操作を通知するパネル。
-// 「いま何を手に持ち、どこへ置けて、船体全体がどう変わるか」に答える区画で組む。
-// 手持ちの操作は手元バー(ship-construction-hand)、選択中モジュールの操作は脇へ
-// 追従するメニュー(ship-construction-selection-menu)、右ペインは性能・候補・履歴のタブ。
-import { Button, buildSpan, Meter, TabBar } from '../../../hud/widgets';
-import { ARMOR_WARNING_RATIO, armorAlarmLevel } from '../../alarm/alarm-level';
-import { KEY_MAPPING as K } from '../../../input/key-mapping';
+// 建造セッションの状態を表示し、建造操作を通知するパネル。
+import { Button, buildSpan, Meter, TabBar } from '../../../hud-kit/widgets';
+import { fmtTime } from '../../../hud-kit/format';
+import { ARMOR_WARNING_RATIO, armorAlarmLevel } from '../../alarm-level';
+import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
 import { ShipConstructionCatalog } from './ship-construction-catalog';
 import { ShipConstructionHand } from './ship-construction-hand';
 import { ShipConstructionSelectionMenu } from './ship-construction-selection-menu';
@@ -36,7 +34,7 @@ interface CapabilityElements {
 
 type MobilePane = 'catalog' | 'status';
 
-// 右ペインの読み替えタブ。性能が既定。
+// 右ペインの表示切替タブ。性能が既定。
 type StatePane = 'performance' | 'targets' | 'history';
 
 const STATE_PANE_ITEMS: readonly (readonly [StatePane, string])[] = [
@@ -59,6 +57,7 @@ export class ShipConstructionPanel {
   public onRotate: ((delta: 1 | -1) => void) | null = null;
   public onSwapEnds: (() => void) | null = null;
   public onCycleSymmetry: (() => void) | null = null;
+  public onFocus: (() => void) | null = null;
   public onUndo: (() => void) | null = null;
   public onRedo: (() => void) | null = null;
   public onJumpHistory: ((index: number) => void) | null = null;
@@ -75,6 +74,9 @@ export class ShipConstructionPanel {
   private readonly hpPreview: HTMLElement;
   private readonly capabilities: CapabilityElements;
   private readonly role: HTMLElement;
+  private readonly estimateCost: HTMLElement;
+  private readonly estimateTime: HTMLElement;
+  private readonly estimateAvailable: HTMLElement;
   private readonly catalog: ShipConstructionCatalog;
   private readonly hand: ShipConstructionHand;
   private readonly selectionMenu: ShipConstructionSelectionMenu;
@@ -116,6 +118,9 @@ export class ShipConstructionPanel {
       radiation: this.metricPair(els, 'construction-radiation', 'construction-radiation-preview'),
     };
     this.role = els.get('construction-role');
+    this.estimateCost = els.get('construction-estimate-cost');
+    this.estimateTime = els.get('construction-estimate-time');
+    this.estimateAvailable = els.get('construction-estimate-available');
     this.slotList = els.get('construction-slots');
     this.historyList = els.get('construction-history-list');
 
@@ -144,13 +149,14 @@ export class ShipConstructionPanel {
     mobileTabs.append(this.catalogPaneButton.element, this.statusPaneButton.element);
     this.setMobilePane('catalog');
 
-    // 3D の下の手元バー。状態の言い切りと、手持ちの間に効く操作だけを持つ。
+    // 3D の下の手元バー。状態の言い切りと、手持ちの間に効く操作と視点操作を持つ。
     this.hand = new ShipConstructionHand(els, {
       onPlace: () => this.onPlace?.(),
       onRelease: () => this.onRelease?.(),
       onRotate: (delta) => this.onRotate?.(delta),
       onSwapEnds: () => this.onSwapEnds?.(),
       onCycleSymmetry: () => this.onCycleSymmetry?.(),
+      onFocus: () => this.onFocus?.(),
     });
 
     // 選んだモジュールの脇へ追従する操作メニュー。marker レイヤの子として組む。
@@ -164,7 +170,7 @@ export class ShipConstructionPanel {
       onDuplicate: () => this.onDuplicate?.(),
     });
 
-    // 右ペインの読み替えタブとその本文。
+    // 右ペインの表示切替タブとその本文。
     this.stateBodies = {
       performance: els.get('construction-state-performance'),
       targets: els.get('construction-state-targets'),
@@ -231,6 +237,11 @@ export class ShipConstructionPanel {
     this.role.textContent = roleLabel(model.role);
     this.role.dataset['role'] = model.role;
 
+    // 閉じるときに確定する建造費と組立時間の見込み。タブによらず常に見える。
+    this.estimateCost.textContent = `${formatConstructionNumber(model.estimate.cost)} 素材`;
+    this.estimateTime.textContent = fmtTime(model.estimate.seconds);
+    this.estimateAvailable.textContent = formatConstructionMetric(model.estimate.available, 'kg');
+
     // 一覧と操作ボタンの可否を model の値へ揃える。
     this.catalog.sync(model.held?.catalogId ?? null, model.held?.blueprintId ?? null, model.blueprints);
     this.renderSlots(model);
@@ -273,11 +284,10 @@ export class ShipConstructionPanel {
       this.slotList.replaceChildren();
       this.slotButtons.clear();
       for (const slot of model.targets) {
-        const button = new Button('', () => this.onSlotChange?.(slot.id), undefined, 'dense');
+        const button = new Button(slot.label, () => this.onSlotChange?.(slot.id), undefined, 'dense');
         button.element.classList.add('construction-slot-button');
         button.element.dataset['valid'] = String(slot.valid);
         button.element.title = slot.reason ?? 'この取り付け先を選ぶ';
-        button.element.replaceChildren(buildSpan('construction-slot-label', slot.label));
         // 無効な候補は選べない。理由はホバーの説明文だけに置かず、ボタン内に明示する。
         if (slot.reason !== null) {
           button.element.appendChild(buildSpan('construction-slot-reason', slot.reason));

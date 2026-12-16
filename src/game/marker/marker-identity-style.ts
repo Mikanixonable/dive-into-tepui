@@ -1,8 +1,8 @@
 // マーカーの種別ごとの見た目 — 重なり順・識別色・字送り・字の大きさ。骨格(枠・シンボル・
 // ラベルの置き方)はマーカー装置が持ち、ここはその上に種別の意味を重ねる。
-import { injectOnce } from '../../hud/inject-style';
+import { injectOnce } from '../../hud-kit/inject-style';
 import { LIGHT_PALETTE } from '../../theme';
-import { COLOR_MARKER_ALLY, COLOR_MARKER_NODE, COLOR_MARKER_FUEL, COLOR_BASE } from './marker-identity';
+import { COLOR_MARKER_ALLY, COLOR_MARKER_NODE, COLOR_MARKER_FUEL, COLOR_MARKER_MATERIAL, COLOR_BASE } from './marker-identity';
 
 const COLOR_MARKER_TGTDIR = '#ff7ab0';
 const COLOR_MARKER_BOARDPASS = '#ffffff';
@@ -31,6 +31,7 @@ const MARKER_IDENTITY_STYLE = `
 #hud .mk-node, #hud .mk-mnode, #hud .mk-burn, #hud .mk-poi, #hud .mk-base, #hud .mk-nav, #hud .mk-dir, #hud .mk-bearing-triangle, #hud .mk-boardpass, #hud .mk-lead, #hud .mk-pro, #hud .mk-retro, #hud .mk-nrm, #hud .mk-rad, #hud .mk-tgtdir, #hud .mk-boresight, #hud .mk-construction-node { z-index: var(--z-mk-node); }
 #hud .mk-ammo { z-index: var(--z-mk-ammo); }
 #hud .mk-fuel { z-index: var(--z-mk-ammo); }
+#hud .mk-material { z-index: var(--z-mk-ammo); }
 #hud .mk-enemy, #hud .mk-target, #hud .mk-ally { z-index: var(--z-mk-enemy); }
 #hud .mk-self { z-index: var(--z-mk-self); }
 #hud .mk-longpress { z-index: var(--z-mk-longpress); }
@@ -53,6 +54,9 @@ const MARKER_IDENTITY_STYLE = `
   top: auto; left: 100%; bottom: 100%; margin: 0 0 var(--space-1) var(--space-3);
   white-space: pre; text-align: left; font-size: var(--font-xxs); line-height: 1.2;
 }
+/* 散布界の状態 — 逆光で開く(GLARE)は警告色、順光で締まる(SUN)は良い状態の色。 */
+.mk-boresight--glare { color: var(--color-warning); }
+.mk-boresight--sun { color: var(--color-success); }
 
 .mk-target { color: var(--color-signal); }
 .mk-enemy { color: var(--text-strong); }
@@ -75,6 +79,7 @@ const MARKER_IDENTITY_STYLE = `
 .mk-self { color: ${COLOR_MARKER_SELF}; }
 .mk-ammo { color: var(--text-dim); }
 .mk-fuel { color: ${COLOR_MARKER_FUEL}; }
+.mk-material { color: ${COLOR_MARKER_MATERIAL}; }
 .mk-planned { color: ${COLOR_MARKER_PLANNED}; }
 .mk-apsis { color: ${COLOR_MARKER_PLANNED}; }
 .mk-impact { color: var(--color-error); }

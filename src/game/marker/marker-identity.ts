@@ -1,7 +1,7 @@
 // マーカーの見分けを決める字形と識別色。読み手が最初に判断するのは「その記号は物を指すのか、
 // 向きを指すのか、軌道上の特異点を指すのか」なので、塗りつぶし=実体・矢=方向・中空=軌道上の点、と
 // 字形の族をその区別に対応させる。
-import type { CelestialClass } from '../celestial/celestial-entity/celestial-entity-def';
+import type { CelestialClass } from '../celestial/entity/celestial-class';
 
 // 陣営・対象ごとの識別色。軌道3軸の色は Δv 編集の 3D ギズモと同じ軸を指すので、theme.ts の
 // AXIS_* を共有する。
@@ -11,6 +11,7 @@ export const COLOR_MARKER_ENEMY = '#ffffff';
 const COLOR_MARKER_ENEMY_DAMAGED = '#ff4f5e';
 export const COLOR_MARKER_NODE = '#8b93a0';
 export const COLOR_MARKER_FUEL = '#ffcf70';
+export const COLOR_MARKER_MATERIAL = '#8fd0ff';
 // 拠点(味方施設)。落ち着いた緑がかった色で他の軌道線と区別する。マーカーと軌道線に共通。
 export const COLOR_BASE = '#4f8f7d';
 
@@ -26,6 +27,7 @@ export const ENTITY_GLYPH = {
   ghost: '⬢',
   ammo: '▣',
   fuel: '◈',
+  material: '◆',
   preview: '▷',
 } as const;
 

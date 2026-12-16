@@ -1,16 +1,19 @@
 // 索引と記録をメモリ上の JSON 文字列として持つ SaveStore。ブラウザの保存先と同じく、書いた値は
 // 文字列を経て読み戻る。
-import { parseBlueprintList } from '../../src/launcher/save/save-store';
+import { parseBlueprintList, parseStockpileList } from '../../src/launcher/save/save-store';
 import { BLUEPRINT_LIST_VERSION } from '../../src/launcher/save/save-store';
+import { STOCKPILE_LIST_VERSION } from '../../src/launcher/save/save-store';
 import type { SavedGame } from '../../src/launcher/save/save-store';
 import type { SaveStore } from '../../src/launcher/save/save-store';
 import type { SaveIndex } from '../../src/launcher/save/slot-data';
 import type { ShipBlueprint } from '../../src/game/ship/ship-blueprint';
+import type { StockpileRecord } from '../../src/game/material-stockpile';
 
 export class MemorySaveStore implements SaveStore {
   private index: string | null = null;
   private readonly snapshots = new Map<string, string>();
   private readonly blueprintLists = new Map<string, string>();
+  private readonly stockpileLists = new Map<string, string>();
 
   // 書いた索引。まだ書いていなければ null。
   public readIndex(): SaveIndex | null {
@@ -66,5 +69,25 @@ export class MemorySaveStore implements SaveStore {
   // slotId の設計図の一覧を消す。書いていない slotId では何もしない。
   public deleteBlueprints(slotId: string): void {
     this.blueprintLists.delete(slotId);
+  }
+
+  // slotId の備蓄の一覧。書いていない slotId では空。
+  public readStockpiles(slotId: string): StockpileRecord {
+    return parseStockpileList(this.stockpileLists.get(slotId) ?? null);
+  }
+
+  // slotId の備蓄の一覧を stockpiles へ置き換える。
+  public writeStockpiles(slotId: string, stockpiles: StockpileRecord): void {
+    this.stockpileLists.set(slotId, JSON.stringify({ version: STOCKPILE_LIST_VERSION, stockpiles }));
+  }
+
+  // slotId の備蓄の一覧を、いまの形式に限らない JSON の値 data へ置き換える。
+  public writeRawStockpiles(slotId: string, data: unknown): void {
+    this.stockpileLists.set(slotId, JSON.stringify(data));
+  }
+
+  // slotId の備蓄の一覧を消す。書いていない slotId では何もしない。
+  public deleteStockpiles(slotId: string): void {
+    this.stockpileLists.delete(slotId);
   }
 }

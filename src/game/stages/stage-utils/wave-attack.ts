@@ -8,10 +8,12 @@ import { ellipsoidAltitude } from '../../../physics/atmosphere';
 import { frameOfCelestialBody, framePoint, toFramePoint, toFrameState, toInertialPoint } from '../../../physics/frame';
 import { strongestAttractor } from '../../../physics/attractor';
 import { add, addScaled, len, norm, randPerp, randVec, scale, sub, v3, type Vec3 } from '../../../math/vec3';
-import { generateApproachingEnemy } from '../spawner/enemy-generator';
+import { generateApproachingEnemy } from '../enemy-generator';
 import type { CelestialBody } from '../../../physics/celestial-body';
-import type { Enemy } from '../../dynamic/dynamic-entity/enemy';
-import type { EntityIdAllocators } from '../../dynamic/dynamic-entity/entity-id';
+import type { Enemy } from '../../dynamic/entity/enemy';
+import type { EntityIdAllocators } from '../../dynamic/entity/entity-id';
+import type { DynamicEntity } from '../../dynamic/entity/dynamic-entity';
+import type { DynamicEntityKind } from '../../dynamic/entity/entity-kind';
 import type { ModularShip } from '../../ship/modular-ship';
 import type { StageOutcome } from '../stage-outcome';
 import type { RunEventSink } from '../../run-events';
@@ -22,6 +24,20 @@ export interface WaveAttackStage extends StageOutcome {
   addEnemy(enemy: Enemy): void;
   // 交戦中の集団が 0 になった波間に呼ぶ。補給艇を届けたら true。
   onLull(): boolean;
+}
+
+// 波状攻撃が追う敵の面。生存・位置と、交戦圏外への消滅に要るものだけ。
+export interface WaveEnemy extends DynamicEntity {
+  readonly waveId: number | null;
+  despawn(simTime: number, stage: StageOutcome): void;
+}
+
+// mapKind が enemy の個体は Enemy で、波状攻撃の面を持つ。enemy を立てるのは
+// Enemy の宣言だけなので、種別での判定は instanceof と同じ意味になる。
+export function isWaveEnemy(
+  entity: { readonly mapKind: DynamicEntityKind | null },
+): entity is WaveEnemy {
+  return entity.mapKind === 'enemy';
 }
 
 // 難関になる波の周期(番号が周期の倍数の波が難関、その次の波が息抜き)。
@@ -139,7 +155,7 @@ export class WaveAttack {
 
   // フェーズ機械を1フレーム分進める。敵は stage へ足し、交戦圏外へ出た敵の消滅を stage へ記録する。
   public update(
-    dt: number, player: ModularShip, enemies: readonly Enemy[], simTime: number, stage: WaveAttackStage,
+    dt: number, player: ModularShip, enemies: readonly WaveEnemy[], simTime: number, stage: WaveAttackStage,
   ): void {
     if (this.waveState === 'waiting_for_ammo') return this.updateWaitingForAmmoPhase(player);
     if (this.waveState === 'spawning_enemies') return this.updateSpawningEnemiesPhase(dt, player, stage);
@@ -148,7 +164,8 @@ export class WaveAttack {
 
   // 自機が弾薬を確保するまで待ち、確保でき次第 spawning_enemies フェーズへ進める。
   private updateWaitingForAmmoPhase(player: ModularShip): void {
-    if (player.magsLeft <= 0 && player.roundsInMag <= 0) return;
+    const { rounds, mags } = player.ammo;
+    if (mags <= 0 && rounds <= 0) return;
     this.waveState = 'spawning_enemies';
     this.spawnTimer = STAGE00_SPAWN_DELAY;
     this.events.record({ kind: 'waveAttackArmed' });
@@ -165,7 +182,7 @@ export class WaveAttack {
 
   // 交戦圏外の敵を消し、同時展開数の上限内でタイマーに従い次のウェーブを湧かせる。
   private updateActiveCombatPhase(
-    dt: number, player: ModularShip, enemies: readonly Enemy[], simTime: number, stage: WaveAttackStage,
+    dt: number, player: ModularShip, enemies: readonly WaveEnemy[], simTime: number, stage: WaveAttackStage,
   ): void {
     despawnOutOfRangeEnemies(enemies, player, ENGAGEMENT_RANGE, simTime, stage);
     const activeGroups = countActiveWaveGroups(enemies);
@@ -198,7 +215,7 @@ export class WaveAttack {
 
 // 自機から maxRange より離れた敵を交戦圏外として消す。
 function despawnOutOfRangeEnemies(
-  enemies: readonly Enemy[], player: ModularShip, maxRange: number, simTime: number, activeStage: StageOutcome,
+  enemies: readonly WaveEnemy[], player: ModularShip, maxRange: number, simTime: number, activeStage: StageOutcome,
 ): void {
   for (const enemy of enemies) {
     if (!enemy.motion.alive) continue;
@@ -208,7 +225,7 @@ function despawnOutOfRangeEnemies(
 }
 
 // 生存中のウェーブ(waveId)がいくつ同時に交戦中かを数える。
-function countActiveWaveGroups(enemies: readonly Enemy[]): number {
+function countActiveWaveGroups(enemies: readonly WaveEnemy[]): number {
   const activeWaves = new Set<number>();
   for (const enemy of enemies) {
     if (enemy.motion.alive && enemy.waveId !== null) activeWaves.add(enemy.waveId);
@@ -364,7 +381,6 @@ export function generateWave(
   const { approachDir, centerV: rawCenterV } = makeFlybyVelocity(player, centerR, waveNumber);
   const centerV = limitFlybyDv(player.v, centerR, rawCenterV, player.t, attractors);
   const subGroups = makeSubGroupHexes(pickWaveBaseHex());
-  const typeIndex = Math.floor(Math.random() * 3);
   const pattern = forcedPattern || (Math.random() < 0.5 ? 'linear' : 'random');
 
   // 隻数分、位置と識別カラーを割り当てて敵艦を生成する。難関は通常の機数に加えて 3 機を足し、
@@ -376,9 +392,10 @@ export function generateWave(
     const position = waveShipPosition(pattern, i, totalShips, centerR, approachDir, attractors, player.t);
     const state: KinematicState = kinematicState<'eci'>(player.t, position, centerV);
     enemies.push(generateApproachingEnemy(
-      `W${waveNumber}-${i + 1}`, state, attractors, accent, accent, typeIndex, waveNumber, scene, idAllocators,
+      `W${waveNumber}-${i + 1}`, state, accent, accent, waveNumber, scene, idAllocators,
       i < shipCount ? `wave-${waveNumber}-group-${i % subGroups.length}` : `wave-${waveNumber}-formation`,
     ));
   }
+
   return { enemies };
 }

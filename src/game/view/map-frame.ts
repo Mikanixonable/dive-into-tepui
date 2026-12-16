@@ -1,18 +1,18 @@
 // マップビュー専用のフレーム処理と遷移フック(ViewFrame の具象)。
 import { MapPicking } from '../pickable/map-picking';
-import type { Input } from '../../input/input';
+import type { Input } from '../../input-devices/input';
 import type { HudLayers } from '../hud/hud-layers';
-import type { Notifier } from '../../hud/notifier';
-import type { CelestialSystem } from '../celestial/celestial-system';
-import type { EntityRoster } from '../dynamic/entity-roster';
+import type { Notifier } from '../../hud-kit/notifier';
+import type { CelestialBodies } from '../celestial/celestial-bodies';
+import type { EntityRoster } from '../dynamic/entity-registry';
 import type { ObjectPickable } from '../pickable/object-pickable';
-import { ObjectPickables } from '../pickable/object-pickables';
-import { LinePickables } from '../pickable/line-pickables';
+import { ObjectPickables } from '../pickable/object-pickable-set';
+import { LinePickables } from '../pickable/line-pickable-set';
 import type { ObjectWindows } from '../pickable/object-windows';
 import type { MapVisibilityPolicy } from '../map/visibility-policy';
 import type { CelestialMarkers } from '../marker/celestial-markers';
-import type { MarkerVisibility } from '../../marker/marker-visibility';
-import type { Targeter } from '../targeter';
+import type { MarkerVisibility } from '../../marker-kit/marker-sink';
+import type { PresentationHiddenMarkers, PresentationOrbitLineCelestial } from '../presentation-ports';
 import type { EquatorNodeManager } from '../marker/equator-node-manager';
 import type { NavTargetPresenter } from '../nav-target-presenter';
 import type { NavTargetCommands } from '../viewer/nav-target-commands';
@@ -25,7 +25,7 @@ import type { SimSpeedManager } from '../dynamic/sim-speed-manager';
 import type * as THREE from 'three/webgpu';
 import type { ControlSelection } from '../control-selection';
 import type { ControlSelectionCommands } from '../control-selection-commands';
-import type { DisplayWindow, DisplayWindowManager } from '../display-window-manager';
+import type { DisplayWindow, DisplayWindowController } from '../display-window-controller';
 import type { FrameControls } from '../hud/frame/frame-controls';
 import type { FrameAnchors } from '../frame-anchors';
 import type { MapDisplayToggles } from '../map/display-toggles';
@@ -56,11 +56,11 @@ export class MapFrame implements ViewFrame {
     private readonly objectWindows: ObjectWindows,
     roster: EntityRoster,
     equatorNodes: EquatorNodeManager,
-    celestialSystem: CelestialSystem,
+    celestialBodies: CelestialBodies & PresentationOrbitLineCelestial,
     private readonly celestialMarkers: CelestialMarkers,
     markers: MarkerVisibility,
-    private readonly targeter: Pick<Targeter, 'hiddenMarkerItems'>,
-    private readonly displayWindowManager: DisplayWindowManager,
+    private readonly targeter: PresentationHiddenMarkers,
+    private readonly displayWindowController: DisplayWindowController,
     private readonly frameControls: FrameControls,
     private readonly frameAnchors: FrameAnchors,
     private readonly controlSelection: ControlSelection,
@@ -77,22 +77,29 @@ export class MapFrame implements ViewFrame {
     navTargetPresenter: NavTargetPresenter,
     navTargetCommands: NavTargetCommands,
     private readonly mapDisplay: SettingValue<MapDisplayToggles>,
+    // いま遊んでいるランで解放されている天体の id。ランが変わると新しい値を返す。
+    private readonly revealedBodies: () => readonly string[],
+    // 襲撃・増援の到達時刻。予報が無ければ null。
+    private readonly nextRaidEventTime: () => number | null,
+    // 航行指令の到着予定時刻のうち最も早いもの。指令が無ければ null。
+    private readonly nextNavigationCommandTime: () => number | null,
   ) {
     // 軌道計画の編集口。
     this.planEditor = new PlanEditor(
-      hud, uiSounds, simSpeedManager, simSpeedCommands, celestialSystem, scene, controlSelection,
-      displayWindowManager, frameControls, planPath, planCommands,
+      hud, uiSounds, simSpeedManager, simSpeedCommands, celestialBodies, scene, controlSelection,
+      displayWindowController, frameControls, planPath, planCommands, this.nextRaidEventTime,
+      this.nextNavigationCommandTime,
     );
     // 被選択物・軌道線の候補列と、それらへクリックを当てる先。
     this.objectPickables = new ObjectPickables(
-      controlSelection, roster, celestialSystem, navTargetPresenter, camera,
+      controlSelection, roster, celestialBodies, navTargetPresenter, camera,
       celestialMarkers, planDisplay, frameAnchors, equatorNodes, orbitSlotPresenter,
     );
-    this.linePickables = new LinePickables(roster, celestialSystem, orbitSlotPresenter);
+    this.linePickables = new LinePickables(roster, celestialBodies, orbitSlotPresenter);
     this.picking = new MapPicking(
-      hud, camera, roster, celestialSystem, celestialMarkers, markers,
+      hud, camera, roster, celestialBodies, markers,
       navTargetPresenter, navTargetCommands, frameControls, this.objectPickables, this.linePickables, objectWindows,
-      controlSelectionCommands, displayWindowManager,
+      controlSelectionCommands, displayWindowController,
     );
   }
 
@@ -100,9 +107,9 @@ export class MapFrame implements ViewFrame {
   public get visibilityPolicy(): MapVisibilityPolicy | null { return this.objectPickables.visibilityPolicy; }
 
   // マップの候補列の長さと、表示中の天体ラベル数。
-  public perfCounts(): Pick<PerfCounts, 'mapMode' | 'mapItems' | 'mapLabels'> {
+  public perfCounts(): Pick<PerfCounts, 'view' | 'mapItems' | 'mapLabels'> {
     return {
-      mapMode: true,
+      view: 'map',
       mapItems: this.objectPickables.pickables.length,
       mapLabels: this.celestialMarkers.shownLabelCount,
     };
@@ -148,8 +155,9 @@ export class MapFrame implements ViewFrame {
   public update(displayWindow: DisplayWindow): void {
     this.objectPickables.refresh(
       displayWindow, this.mapDisplay.current, this.cameraPresentation.activeCameraPos,
+      new Set(this.revealedBodies()),
     );
-    this.displayWindowManager.dropStaleRotatingFrame(displayWindow.displayTime, this.frameAnchors);
+    this.displayWindowController.dropStaleRotatingFrame(displayWindow.displayTime, this.frameAnchors);
     this.planEditor.update();
   }
 
@@ -166,7 +174,7 @@ export class MapFrame implements ViewFrame {
   public syncPanels(displayWindow: DisplayWindow, camera: CameraFrame, nowMs: number): void {
     // 編集 UI と常設パネル
     this.planEditor.sync(this.camera.map.distance, camera.floatingOrigin);
-    this.displayWindowManager.sync(this.controlSelection.current);
+    this.displayWindowController.sync(this.controlSelection.current);
     this.picking.sync(displayWindow.displayTime, this.controlSelection.current);
     this.frameControls.sync(
       this.objectPickables.pickables, camera.position, displayWindow.displayTime,

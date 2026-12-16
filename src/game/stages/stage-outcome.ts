@@ -1,5 +1,5 @@
 // 1周回の戦果を記録するインターフェース。敵の撃破と自然損耗、自機の喪失、自機の射撃と敵への命中を記録する。
-import type { Enemy } from '../dynamic/dynamic-entity/enemy';
+import type { PresentationStageEnemy } from '../presentation-ports';
 
 // 敵が失われた理由。'killed' 以外は自然損耗で、撃破数ではなく喪失数へ数える。
 // 焼失(大気)と衝突(固体表面)は別の現象なので分けて持つ。
@@ -18,7 +18,9 @@ export interface StageOutcome {
   // 敵への命中を1発数える。
   recordHit(): void;
   // 敵1体の消滅を記録する。cause 省略時は撃破として数える。
-  recordEnemyDeath(enemy: Enemy, simTime: number, cause?: EnemyDeathCause): void;
+  recordEnemyDeath(enemy: PresentationStageEnemy, simTime: number, cause?: EnemyDeathCause): void;
   // 自機の喪失を記録し、reason を結果画面の本文に添える。cause は助言を決める。
   recordPlayerLost(reason: string, cause: PlayerLossCause): void;
+  // この id の艦が操作対象かどうか。自艦の喪失かどうかの判定に使う。
+  isControlledShip(shipId: string): boolean;
 }

@@ -3,7 +3,7 @@ import {
   type FrameAnchorSource, type FramePoint, type FrameRotationSource, type ReferenceFrame, toFramePoint,
 } from '../../physics/frame';
 import type { SerializedVec3, Vec3 } from '../../math/vec3';
-import type { ReferenceFrames } from '../celestial/reference-frames';
+import type { ReferenceFrames } from '../../physics/reference-frames';
 
 export type FocusTarget =
   | { readonly kind: 'object'; readonly id: string }
@@ -20,8 +20,8 @@ export type SerializedFocusTarget =
   };
 
 // 天体・実体・役割を指す対象なら id を返す。固定点には対応する id が無い。
-export function focusTargetId(target: FocusTarget): string | undefined {
-  return target.kind === 'object' ? target.id : undefined;
+export function focusTargetId(target: FocusTarget): string | null {
+  return target.kind === 'object' ? target.id : null;
 }
 
 // ECI 位置 pos を時刻 t の frame に焼き込んだ固定点フォーカスを組む。

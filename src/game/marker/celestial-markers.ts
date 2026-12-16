@@ -4,19 +4,19 @@ import { type Vec3, v3, sub, len } from '../../math/vec3';
 import { OrbitingMotion } from '../../physics/celestial-motion';
 import { lagrangePointsOf, secondaryFrameOf } from '../../physics/lagrange';
 import { occlusionOpacity } from '../../physics/occlusion';
-import { LAGRANGE_MIN_CLEARANCE_RATIO } from '../celestial/lagrange-id';
+import { lagrangePointNumbersOf } from '../celestial/lagrange-id';
 import { LagrangePointMarker } from './lagrange-point-marker';
 import { CelestialSubLabels, type CelestialLabelState } from './celestial-sub-labels';
-import { CrowdingGrid, DEPTH_GUARD_EXIT_RATIO, DEPTH_GUARD_RATIO, type ProjectedLabel } from '../../marker/crowding';
+import { CrowdingGrid, DEPTH_GUARD_EXIT_RATIO, DEPTH_GUARD_RATIO, type ProjectedLabel } from '../../marker-kit/crowding';
 import type { CelestialSystem } from '../celestial/celestial-system';
 import type { MapDisplayToggles } from '../map/display-toggles';
 import type { ObjectPickable } from '../pickable/object-pickable';
 import { appearsOnMap, type MapVisibilityPolicy } from '../map/visibility-policy';
 import type { ProjectFn } from '../../math/projection';
 import type { GroupedMarkerItem } from './grouped-markers';
-import type { MarkerDeclaration } from '../../marker/marker-declaration';
-import type { MarkerSink } from '../../marker/marker-sink';
-import type { MarkerDevice } from '../../marker/marker-device';
+import type { MarkerDeclaration } from '../../marker-kit/marker-declaration';
+import type { MarkerSink } from '../../marker-kit/marker-sink';
+import type { MarkerDevice } from '../../marker-kit/marker-device';
 import { pointPlacement } from './marker-placement';
 
 // 名前の混雑判定の半径 [px]。これより近い名前どうしは、優先度の低いほうを隠す。
@@ -115,10 +115,7 @@ export class CelestialMarkers {
       const motion = body.motion;
       // 全公転天体で出すと点の数が天体数の数倍になり、ラベルが画面を埋める。
       if (!(motion instanceof OrbitingMotion) || motion.def.lagrangeLabels !== true) return [];
-      const points = [
-        ...(motion.hasUsableCollinearPoints(LAGRANGE_MIN_CLEARANCE_RATIO) ? [1, 2, 3] as const : []),
-        ...(motion.hasStableTriangularPoints() ? [4, 5] as const : []),
-      ];
+      const points = lagrangePointNumbersOf(motion);
       const markers = points.map((n) => new LagrangePointMarker(body.id, body.name, n));
       return markers.length === 0 ? [] : [{ motion, markers }];
     });
@@ -147,8 +144,10 @@ export class CelestialMarkers {
     this.bodyPickableItems.length = 0;
     this.labelledIds.clear();
 
-    // 登録天体。円盤は表示トグルによらず描かれるので全件を候補に残し、記号を出すかだけを分ける。
+    // 登録天体。円盤は表示トグルによらず描かれるので解放済みの全件を候補に残し、記号を出すかだけを分ける。
+    // 未解放の天体は円盤が描かれていても候補に残さない(GAME.md「天体の解放」)。
     for (const body of this.celestialSystem.entities) {
+      if (!visibilityPolicy.isRevealed(body.id)) continue;
       this.bodyPickableItems.push(body);
       if (visibilityPolicy.body(body.id).pickable) this.labelledIds.add(body.id);
     }
@@ -290,7 +289,7 @@ export class CelestialMarkers {
     // 表示トグルでアイコンを消したラベルは、サブ行を足して組み直しても字形を出さない。
     return {
       pos: label.pos,
-      shown: label.drawn,
+      markerShown: label.drawn,
       labelShown: label.showLabel,
       markerClass: label.item.markerClass,
       markerLabel: label.item.markerLabel,

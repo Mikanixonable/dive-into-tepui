@@ -1,5 +1,5 @@
 // MANEUVER PLAN パネル(#hud-plan)の CSS。マップ操作の主パネルとして右レールの最上段に置く。
-import { MQ_MEDIUM_DOWN } from '../../../hud/breakpoints';
+import { MQ_MEDIUM_DOWN } from '../../../hud-kit/breakpoints';
 
 export const PLAN_PANEL_STYLE = `
 #hud .hud-rail > #hud-plan { width: 100%; min-width: 0; max-width: none; max-height: none; overflow: visible; }
@@ -14,9 +14,8 @@ export const PLAN_PANEL_STYLE = `
   #hud-plan { min-width: 0; max-width: none; }
 }
 
-/* 計画も同じ Control Sheet として扱う。 */
-#hud-plan.editorial-control-sheet .plan-panel-head {
-  display: flex; align-items: baseline; gap: var(--space-2);
+/* 計画も同じ Control Sheet として扱う。見出しは PanelChrome の .ui-head。 */
+#hud-plan.editorial-control-sheet .ui-head {
   margin-bottom: var(--space-3); padding-bottom: var(--space-3);
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--text-dim) 24%, transparent);
 }

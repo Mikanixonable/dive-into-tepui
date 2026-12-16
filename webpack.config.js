@@ -4,8 +4,10 @@ const webpack = require('webpack');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const { EsbuildPlugin } = require('esbuild-loader');
 const { version } = require('./package.json');
+const { setupOverridesRead } = require('./tools/cloud-tuning-overrides-file.cjs');
+const { setupAssemblyOverridesRead } = require('./tools/enemy-lab-apply-tuning.cjs');
 
-const DEFAULT_EARTH_SURFACE_DATASET_ID = 'earth-2026-09-09-a';
+const DEFAULT_EARTH_SURFACE_DATASET_ID = 'earth-2026-11-14-a';
 const EARTH_SURFACE_DEV_PUBLIC_PATH = `/earth/${DEFAULT_EARTH_SURFACE_DATASET_ID}/`;
 const EARTH_SURFACE_BUNDLE_ROOT_CANDIDATES = [
   // schema 3の生成物を優先し、R2へ未配備でも同じbundleを開発配信する。
@@ -39,7 +41,7 @@ module.exports = (env, argv) => ({
   },
   entry: {
     main: './src/main.ts',
-    'earth-surface-terrain-worker': './src/render/earth-surface-terrain-worker.ts',
+    'earth-surface-terrain-worker': './src/render/earth-surface/terrain-worker.ts',
   },
   resolve: {
     extensions: ['.ts', '.js'],
@@ -134,7 +136,14 @@ module.exports = (env, argv) => ({
       },
     ],
     port: 'auto',
+    open: true,
     liveReload: false,
     hot: false,
+    // cloud-lab(tools/cloud-tuning-overrides-file.cjs)と enemy-lab(tools/enemy-lab-apply-tuning.cjs)が
+    // 書く調整値の上書きを、実行中のゲームが拾うための読み口。ファイルはビルド入力でないので、
+    // 書き込みはリビルドを起こさない。
+    setupMiddlewares: (middlewares, devServer) => (
+      setupAssemblyOverridesRead(setupOverridesRead(middlewares, devServer), devServer)
+    ),
   },
 });

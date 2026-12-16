@@ -8,20 +8,20 @@ import { type FrameAnchorSource, frameOfCelestialBody, toFrameState, unbakeToDis
 import { type LagrangeLabel, lagrangeStateOf, secondaryFrameOf } from '../physics/lagrange';
 import { LOCAL_FORWARD, qRotate } from '../math/quat';
 import { goldenSectionMin } from '../math/optimize';
-import { aliveCombatTarget } from './dynamic/dynamic-entity/combat-target';
-import { RelativeNodeMarker } from './marker/relative-node-marker';
+import { aliveCombatTarget } from './dynamic/entity/combat-target';
+import { RelativeNodeMarker } from './marker/node-marker';
 import { lagrangePointOf } from './celestial/lagrange-id';
 import type { CelestialBody } from '../physics/celestial-body';
-import type { Controllable } from './dynamic/dynamic-entity/controllable';
-import type { DisplayWindow } from './display-window-manager';
-import type { EntityRoster } from './dynamic/entity-roster';
-import type { TimeLabelSetting } from './hud/orbit/calendar-ticks';
-import type { MarkerDeclaration } from '../marker/marker-declaration';
-import type { MarkerSink } from '../marker/marker-sink';
-import type { MarkerDevice } from '../marker/marker-device';
+import type { Controllable } from './dynamic/entity/controllable';
+import type { DisplayWindow } from './display-window-controller';
+import type { EntityRoster } from './dynamic/entity-registry';
+import type { TimeLabelSetting } from './calendar-ticks';
+import type { MarkerDeclaration } from '../marker-kit/marker-declaration';
+import type { MarkerSink } from '../marker-kit/marker-sink';
+import type { MarkerDevice } from '../marker-kit/marker-device';
 import type { CameraFrame } from '../render/camera/camera-frame';
 import type { ObjectPickable } from './pickable/object-pickable';
-import type { DynamicEntity } from './dynamic/dynamic-entity/dynamic-entity';
+import type { DynamicEntity } from './dynamic/entity/dynamic-entity';
 import type { CelestialBodies } from './celestial/celestial-bodies';
 import type { OrbitReference } from './orbit-reference';
 import type { NavTargetSource } from './viewer/nav-target-selection';
@@ -98,6 +98,9 @@ export class NavTargetPresenter {
 
   // 所有するマーカー群を取り除く。
   public dispose(): void { this.group.dispose(); }
+
+  // いまの航法ターゲットの id。未設定なら null。
+  public get targetId(): string | null { return this.navTarget.id; }
 
   // AN・DN・再接近点のマーカー。
   private get nodeMarkers(): readonly RelativeNodeMarker[] {

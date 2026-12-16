@@ -9,8 +9,8 @@ import type { Vec3 } from '../../math/vec3';
 import { strongestAttractor } from '../../physics/attractor';
 import { orbitalElementsOf } from '../../physics/elements';
 import { disposeOwnedRenderResources } from '../dispose-owned-render-resources';
-import type { EntityVisualSettings } from '../entity-visual-settings';
-import type { LineStyle } from '../line-style';
+import type { ThrustPlumeMode } from './player/thrust-effects';
+import type { LineStyle } from '../lines/line-style';
 import type { RenderStyle } from '../render-style';
 import type { CameraFrame } from '../camera/camera-frame';
 import { EllipseLine } from '../lines/ellipse-line';
@@ -24,7 +24,7 @@ import type { BodyShadow } from '../pipeline/shadow/body-shadow';
 import { syncThermalState } from '../thermal-emissive';
 
 // 熱による発光の表示入力。温度と過熱の振幅は [K]。
-export interface DynamicThermalSource {
+interface DynamicThermalSource {
   readonly temperature: number;
   readonly deviation: number;
   readonly emissivity: number;
@@ -78,7 +78,7 @@ export interface DynamicLineDisplay {
   readonly actual: LineStyle | null;
 }
 
-export interface DynamicLineSamples {
+interface DynamicLineSamples {
   readonly method: 'analytic' | 'numeric';
   readonly points: readonly Vec3[];
 }
@@ -214,7 +214,7 @@ export abstract class DynamicView<S extends DynamicRenderSource = DynamicRenderS
   public syncLines(
     display: DynamicLineDisplay,
     motion: DynamicLineSource, frame: ReferenceFrame, simTime: number, displayTime: number,
-    pastDuration: number, predictedTo: number | null, celestialBodies: CelestialFrameSource,
+    historyDuration: number, predictedTo: number | null, celestialBodies: CelestialFrameSource,
     camera: CameraFrame, anchors: FrameAnchorSource,
   ): void {
     // 過去線は表示窓の過去側、予測線は現在から予測終端までを同じ参照系で同期する。
@@ -223,7 +223,7 @@ export abstract class DynamicView<S extends DynamicRenderSource = DynamicRenderS
       frame, displayTime, celestialBodies, camera, anchors,
     );
     this.actualLineValue = this.syncTrajectoryLine(
-      this.actualLineValue, display.actual, motion.actual, simTime - pastDuration, simTime,
+      this.actualLineValue, display.actual, motion.actual, simTime - historyDuration, simTime,
       frame, displayTime, celestialBodies, camera, anchors,
     );
     this.syncOrbitLine(
@@ -257,4 +257,12 @@ export abstract class DynamicView<S extends DynamicRenderSource = DynamicRenderS
     this.scene?.remove(this.object);
     disposeOwnedRenderResources(this.object);
   }
+}
+
+// 個体ごとの毎フレーム同期処理が参照する描画設定インターフェース。品質設定のうち、メッシュと付随表示を
+// displayTime の状態へ合わせるときに効く項目だけを持つ。
+
+export interface EntityVisualSettings {
+  // 主推進プルームの描き方。
+  readonly thrustPlume: ThrustPlumeMode;
 }

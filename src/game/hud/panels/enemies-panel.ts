@@ -1,6 +1,8 @@
 // 常設 CONTACTS パネル(#hud-enemies)の同期: コンタクト中の敵を距離順で示す。戦闘ビュー専用。
-import { fmtDist } from '../../../hud/utils';
-import { SyncThrottle } from '../sync-throttle';
+import { fmtDist } from '../../../hud-kit/format';
+import { SyncThrottle } from '../../../hud-kit/sync-throttle';
+import { DomLongPress } from '../../../hud-kit/widgets';
+import type { PanelChrome } from '../panel-chrome';
 import type { HudEls } from '../hud-els';
 
 const SYNC_INTERVAL_MS = 250;
@@ -46,15 +48,15 @@ export class EnemiesPanel {
   // 直近の sync で受け取った状態。右クリックはフレーム外で発生するため、現在のコールバックをここから取得する。
   private view: EnemiesPanelViewModel | null = null;
 
-  public constructor(private readonly els: HudEls) {}
+  // chrome はパネル外枠で、表示/非表示はその setHidden だけが決める。
+  public constructor(private readonly els: HudEls, private readonly chrome: PanelChrome) {}
 
   // 残存数の見出しと、距離順の敵一覧を同期する。view が null(操作対象が無い)ならパネルごと隠す。
   public sync(view: EnemiesPanelViewModel | null, nowMs: number): void {
     this.view = view;
-    const panel = this.els.get('hud-enemies');
     if (!view) {
       this.hasContacts = false;
-      panel.classList.add('hidden');
+      this.chrome.setHidden(true);
       return;
     }
 
@@ -70,7 +72,7 @@ export class EnemiesPanel {
 
     // 更新間隔中も直前の敵有無を維持する。毎フレーム敵の有無を見ると、
     // 敵0件で隠したパネルを次のフレームに再表示してしまう。
-    panel.classList.toggle('hidden', !this.hasContacts);
+    this.chrome.setHidden(!this.hasContacts);
   }
 
   // contacts を、波ごとの「第N波」1行と波に属さない敵の個別行へまとめ、距離順に並べる。
@@ -132,8 +134,15 @@ export class EnemiesPanel {
       if (row.targeted) item.setAttribute('aria-current', 'true');
       item.setAttribute('aria-label', [label, distance, role ? `${role}ターゲット` : '未選択'].join('、'));
       if (row.kind === 'single') {
+        // タッチの長押しは右クリック相当で同じプロパティを開く。ブラウザが合成する
+        // contextmenu との二重開きは、発火の前後どちらで届いてもここで防ぐ。
+        const longPress = new DomLongPress(item, (x, y) => {
+          this.view?.onSelectRight(row.id, x, y);
+        });
         item.addEventListener('contextmenu', (e) => {
           e.preventDefault();
+          if (longPress.hasFired()) return;
+          longPress.cancel();
           this.view?.onSelectRight(row.id, e.clientX, e.clientY);
         });
       }

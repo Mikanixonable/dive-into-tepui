@@ -2,10 +2,11 @@
 import { SECTION, type FrameSections } from './frame-sections';
 import { CommandQueue } from './command-queue';
 import { ControlSelection, type SerializedControlSelection } from './control-selection';
-import { PlanNodeRules, type SerializedPlanNodeRules } from './plan/plan-node-rules';
+import { PlanNodeRules, type SerializedPlanNodeRules } from './plan/plan-node-execution';
 import { SimSpeedManager, type SerializedSimSpeedManager } from './dynamic/sim-speed-manager';
 import { DynamicSystem, type SerializedDynamicSystem } from './dynamic/dynamic-system';
 import { RunEventLog } from './run-events';
+import { RunMaterialStockpiles, type StockpileRecord } from './material-stockpile';
 import { OrbitSlotRegistry, type SerializedOrbitSlotRegistry } from './navigation/orbit-slot-registry';
 import { Predictor } from './dynamic/predictor';
 import { recordTargetBoardPasses } from './dynamic/target-board-passes';
@@ -14,13 +15,13 @@ import { ephemerisContextFor, type EphemerisContext } from '../physics/ephemeris
 import { createJulianDate, type TdbJulianDate } from '../physics/time';
 import { summarizeRun, type RunSummary } from './run-summary';
 import type { GameScene } from '../render/scene';
-import type { Controllable } from './dynamic/dynamic-entity/controllable';
+import type { Controllable } from './dynamic/entity/controllable';
 import type { RunOptions, SerializedStage, Stage, StageClass } from './stages/stage';
 import type { HudLayers } from './hud/hud-layers';
 import type { CelestialSystem } from './celestial/celestial-system';
 import type { LoadingProgress } from './loading-progress';
-import type { PilotControls } from './dynamic/dynamic-entity/pilot-controls';
-import type { TrajectoryDemand } from './dynamic/trajectory-demand';
+import type { PilotControls } from './dynamic/entity/pilot-controls';
+import type { TrajectoryDemand } from './dynamic/predictor';
 import type { CameraFrameSamples } from './viewer/camera-selection';
 import type { ShipBlueprintShelf } from './ship/ship-blueprint';
 
@@ -31,7 +32,7 @@ export interface SerializedGame {
 }
 
 // 進行の直列化した形。Game 自身の値と、Game が持つ進行の所有者ごとの記録から成る。
-export interface SerializedProgress {
+interface SerializedProgress {
   readonly stageId: string;
   // そのランの元期と、それが選ぶ暦データの識別。元期は読み込み側が継承する値で、照合するのは
   // 暦データの識別。
@@ -79,16 +80,18 @@ export class Game {
   // stageClass の新しいランを組む。元期は開始日時 startEpoch、無ければステージの宣言から採る。
   // 段の切れ目で描画を明け渡すので、組み立て中の Game は誰にも観測されないまま数フレームをまたぐ。
   // scene は天体系と実体の表示物の置き場、hud はステージのパネルの置き場、blueprints は
-  // セーブスロットの設計図の棚の読み取り面。
+  // セーブスロットの設計図の棚の読み取り面。initialStockpiles はスロットに記録された備蓄で、
+  // 省けば全拠点 0 から始める。
   public static async create(
     stageClass: StageClass,
-    startEpoch: TdbJulianDate | undefined,
+    startEpoch: TdbJulianDate | null,
     scene: GameScene,
     hud: HudLayers,
     sections: FrameSections,
     blueprints: ShipBlueprintShelf,
     progress: LoadingProgress,
     runOptions: RunOptions,
+    initialStockpiles: StockpileRecord = {},
   ): Promise<Game> {
     const celestialSystem = await Game.buildCelestialSystem(
       stageClass, startEpoch ?? stageClass.epoch, scene, progress,
@@ -96,7 +99,9 @@ export class Game {
     const commands = new CommandQueue();
     const events = new RunEventLog();
     // 動的システム(エンティティ群)を先に構築する — 操作対象の選択・ステージの初期配置・視点は、構築済みのエンティティ群を参照する。
-    const dynamicSystem = DynamicSystem.create(scene.scene, events, celestialSystem, sections);
+    const dynamicSystem = DynamicSystem.create(
+      scene.scene, events, celestialSystem, sections, new RunMaterialStockpiles(initialStockpiles),
+    );
     const simSpeedManager = SimSpeedManager.create(events);
     const controlSelection = ControlSelection.create(dynamicSystem);
     const orbitSlots = OrbitSlotRegistry.create();
@@ -115,6 +120,7 @@ export class Game {
 
   // 直列化したラン serialized を、stageClass のランとして復元する。元期は記録から採る — 記録の
   // simTime はその元期からの経過秒なので、別の元期で組むと全天体がずれる。scene・hud・blueprints は create と同じ。
+  // initialStockpiles はスロットに記録された現在の備蓄で、スナップショットの復元では巻き戻らない。
   public static async deserialize(
     serialized: SerializedGame,
     stageClass: StageClass,
@@ -123,6 +129,7 @@ export class Game {
     sections: FrameSections,
     blueprints: ShipBlueprintShelf,
     progress: LoadingProgress,
+    initialStockpiles: StockpileRecord = {},
   ): Promise<Game> {
     const { progress: serializedProgress } = serialized;
     const celestialSystem = await Game.buildCelestialSystem(
@@ -133,6 +140,7 @@ export class Game {
     // 動的システム(エンティティ群)を先に構築する — 操作対象の選択・ステージ・視点は、復元されたエンティティ群を参照する。
     const dynamicSystem = DynamicSystem.deserialize(
       serializedProgress.dynamicSystem, scene.scene, events, celestialSystem, sections,
+      new RunMaterialStockpiles(initialStockpiles),
     );
     const simSpeedManager = SimSpeedManager.deserialize(serializedProgress.simSpeedManager, events);
     const controlSelection = ControlSelection.deserialize(serializedProgress.controlSelection, dynamicSystem);
@@ -202,9 +210,11 @@ export class Game {
 
   // 出来事の記録を空にし、受け付けた命令を適用し、一時停止でなければ操作量 controls と dt [s] で
   // 1フレーム進め、視点を進行に合わせる。simTimeLimit はそのフレームに simTime が越えてはいけない
-  // 上限(求解中の遷移候補が守る出発の猶予)で、null なら制限なし。
+  // 上限(求解中の遷移候補が守る出発の猶予)で、null なら制限なし。worldTimeScale は演出用に世界の
+  // 時計へ掛ける倍率(撃墜の止め)で、ステージのタイマーなど実時間で進むものには掛からない。
   public advance(
     dt: number, controls: PilotControls, paused: boolean, simTimeLimit: number | null,
+    worldTimeScale = 1,
   ): void {
     // 一時停止中も命令は適用する(R8)。命令の適用そのものが出来事を積むので、記録を空にするのは
     // その前。
@@ -214,7 +224,7 @@ export class Game {
     const boardTargetId = this.viewer.navTarget.id;
     // ポーズには「止まった瞬間」の知らせが無いので、止まっている間は毎フレーム連続指令を畳む。
     if (paused) this.dynamicSystem.pause();
-    else this.advanceSimulation(dt, controls, boardTargetId, simTimeLimit);
+    else this.advanceSimulation(dt, controls, boardTargetId, simTimeLimit, worldTimeScale);
     this.followProgress();
   }
 
@@ -248,11 +258,13 @@ export class Game {
   // 的面の通過を記録する対象の id。
   private advanceSimulation(
     dt: number, controls: PilotControls, boardTargetId: string | null, simTimeLimit: number | null,
+    worldTimeScale: number,
   ): void {
     // このフレームで使う倍率を最初に一度だけ確定する。燃料消費・操作ゲート・積分が
     // 自動ワープの段階変更を跨いで別の倍率を読むと、同じ区間を表さなくなる。
     this.simSpeedManager.update(this.dynamicSystem.simTime);
-    let simDt = dt * this.simSpeedManager.simSpeed;
+    // 撃墜の止めなど演出の倍率は、時間加速とは別の掛け算として世界の時計にだけ乗せる。
+    let simDt = dt * this.simSpeedManager.simSpeed * worldTimeScale;
     // 求解中の遷移候補が示す時刻上限。上限へ達したら simTime はそれ以上進まない
     // (倍率によって求解の結果が変わらないための保証 — PLAN.md「遷移方式」)。
     if (simTimeLimit !== null) {
@@ -273,6 +285,8 @@ export class Game {
       canEngage, this.activeStage, this.activeStage.stageRules,
     );
 
+    // 遺物の検出は艦が動いた後の位置で判定する。
+    this.activeStage.observeRelics(this.dynamicSystem.simTime);
     recordTargetBoardPasses(controlled, boardTargetId, this.dynamicSystem, this.events);
     this.controlSelection.reclaimDead();
   }

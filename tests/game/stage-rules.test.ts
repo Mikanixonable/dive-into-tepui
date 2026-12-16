@@ -6,7 +6,7 @@ import {
 } from '../../src/game/stages/stage-rules';
 import { Logistics, type SerializedLogistics } from '../../src/game/stages/stage-utils/logistics';
 import type { EntityRegistry } from '../../src/game/dynamic/entity-registry';
-import type { EntityRoster } from '../../src/game/dynamic/entity-roster';
+import type { EntityRoster } from '../../src/game/dynamic/entity-registry';
 
 const serialized: SerializedLogistics = {
   resupplyCheckAt: 0,
@@ -29,12 +29,14 @@ export function register(): void {
   test('stage rules: キャンペーンは自動補給と自然修復を許可せず、鹵獲を数える', () => {
     assert.deepEqual(CAMPAIGN_STAGE_RULES, {
       automaticResupply: false, selfRepair: false, salvageRewards: true, salvageTender: false,
+      freeRepairAndConstruction: false,
     });
   });
 
   test('stage rules: 自由検証は自動補給と自然修復を許可し、鹵獲は数えない', () => {
     assert.deepEqual(FREE_PLAY_STAGE_RULES, {
       automaticResupply: true, selfRepair: true, salvageRewards: false, salvageTender: false,
+      freeRepairAndConstruction: true,
     });
   });
 
@@ -45,11 +47,11 @@ export function register(): void {
 
   test('logistics: 直列化した自動補給設定よりステージルールを優先する', () => {
     const campaign = logistics(false);
-    assert.equal(campaign.resupplyEnabled, false);
+    assert.equal(campaign.ammoResupplyEnabled, false);
     assert.equal(campaign.rcsFuelResupplyEnabled, false);
 
     const freePlay = logistics(true);
-    assert.equal(freePlay.resupplyEnabled, true);
+    assert.equal(freePlay.ammoResupplyEnabled, true);
     assert.equal(freePlay.rcsFuelResupplyEnabled, true);
   });
 }

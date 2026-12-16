@@ -1,5 +1,6 @@
 import { SAVED_GAME_VERSION } from './save-store';
 import { isShipBlueprint } from '../../game/ship/ship-blueprint';
+import { sanitizeStockpileRecord } from '../../game/material-stockpile';
 import {
   type SaveSlotMeta,
   type SlotExport,
@@ -148,8 +149,8 @@ export function checkSlotExportShape(parsed: unknown): { ok: false; reason: stri
     }
     const stageObj = stage as unknown as StageHistoryMeta;
     const keptSnapshots = stageObj.snapshots.filter((meta) => {
-      const data = snapshotsRecord[meta.id] as { version?: unknown } | undefined;
-      return data !== undefined && data.version === SAVED_GAME_VERSION;
+      const data = snapshotsRecord[meta.id] as { version?: unknown } | null;
+      return data !== null && data.version === SAVED_GAME_VERSION;
     });
     filteredStages.push({ ...stageObj, snapshots: keptSnapshots });
   }
@@ -168,6 +169,10 @@ export function checkSlotExportShape(parsed: unknown): { ok: false; reason: stri
   const rawBlueprints = obj.blueprints;
   const blueprints = Array.isArray(rawBlueprints) ? rawBlueprints.filter(isShipBlueprint) : undefined;
 
+  // 備蓄は1件ずつ検証し、壊れたものだけ外す。一覧そのものが記録でなければ持っていかない。
+  const rawStockpiles = obj.stockpiles;
+  const stockpiles = rawStockpiles === undefined ? undefined : sanitizeStockpileRecord(rawStockpiles);
+
   const exp: SlotExport = {
     format: SLOT_EXPORT_FORMAT,
     formatVersion: SLOT_EXPORT_VERSION,
@@ -175,6 +180,7 @@ export function checkSlotExportShape(parsed: unknown): { ok: false; reason: stri
     slot: { ...(slot as SaveSlotMeta), stages: filteredStages },
     snapshots: filteredSnapshots as SlotExport['snapshots'],
     ...(blueprints === undefined ? {} : { blueprints }),
+    ...(stockpiles === undefined ? {} : { stockpiles }),
   };
   return { ok: true, exp };
 }

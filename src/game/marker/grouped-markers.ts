@@ -5,18 +5,18 @@ import type { Projected } from '../../math/projection';
 import type { ActiveCelestialLabel } from './celestial-markers';
 import { MARKER_PRIORITY } from './marker-priority';
 import { bearingPlacement, headingRotationDeg } from './marker-placement';
-import type { DynamicEntityKind } from '../dynamic/dynamic-entity/entity-kind';
-import { resolveCrowdingWinner, DEPTH_GUARD_RATIO, DEPTH_GUARD_EXIT_RATIO } from '../../marker/crowding';
-import type { MarkerDeclaration } from '../../marker/marker-declaration';
-import type { MarkerSink } from '../../marker/marker-sink';
-import type { MarkerDevice } from '../../marker/marker-device';
+import type { DynamicEntityKind } from '../dynamic/entity/entity-kind';
+import { resolveCrowdingWinner, DEPTH_GUARD_RATIO, DEPTH_GUARD_EXIT_RATIO } from '../../marker-kit/crowding';
+import type { MarkerDeclaration } from '../../marker-kit/marker-declaration';
+import type { MarkerSink } from '../../marker-kit/marker-sink';
+import type { MarkerDevice } from '../../marker-kit/marker-device';
 import type { ThemePalette } from '../../theme';
 import type { CameraFrame } from '../../render/camera/camera-frame';
 import type { CelestialBody } from '../../physics/celestial-body';
 import type { ViewMode } from '../view/view-mode';
 
 // 画面外へ出た対象を画面端の円周上で指す方位マーカーの見た目。
-export interface BearingMarker {
+interface BearingMarker {
   readonly cls: string;
   readonly sym: string; // 上向きの記号
   readonly color: string;
@@ -39,7 +39,7 @@ export interface GroupedMarkerItem {
   detail?: string; // ラベル末尾の付随情報(距離など)
   bearing: BearingMarker;
   color?: string; // 画面内マーカー自体の色。省略時は cls の CSS 色に従う
-  symMarkup?: boolean; // sym をマークアップ(SVG など)として扱うか
+  markup?: boolean; // sym をマークアップ(SVG など)として扱うか
   opacity?: number; // 画面内マーカーの不透明度。0 以下なら非表示
   occluded?: boolean; // 惑星遮蔽中は表示位置を維持したままフェードアウトする
 }
@@ -123,7 +123,7 @@ export class GroupedMarkers {
     for (const m of placed) {
       const rotationDeg = mapView
         ? headingRotationDeg(m.item.pos, m.item.vel, project, camera.scale, celestialBodies)
-        : undefined;
+        : null;
       declarations.push(this.itemDeclaration(m, rotationDeg));
       declarations.push(this.bearingDeclaration(m, mapView, camera));
     }
@@ -153,7 +153,7 @@ export class GroupedMarkers {
   }
 
   // 画面内マーカー1件の宣言。遮蔽中は畳み、不透明度が尽きた対象は伏せる。
-  private itemDeclaration(m: PlacedItem, rotationDeg: number | undefined): MarkerDeclaration {
+  private itemDeclaration(m: PlacedItem, rotationDeg: number | null): MarkerDeclaration {
     const opacity = m.item.opacity ?? 1;
     const visible = m.item.occluded !== true && opacity > 0 && m.p.front;
     // 近接まとめはここで済んでいるので、装置へはまとめ済み(clustered)として渡す。
@@ -161,7 +161,7 @@ export class GroupedMarkers {
       id: m.item.key,
       cls: m.item.cls,
       sym: m.item.sym,
-      markup: m.item.symMarkup,
+      markup: m.item.markup,
       x: m.p.x,
       y: m.p.y,
       front: visible,

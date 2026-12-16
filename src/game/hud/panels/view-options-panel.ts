@@ -1,28 +1,20 @@
 // 表示パネル(マップモード左レール): マップの表示項目設定を担当する —
 // 対象・ガイド・軌道ガイドの3タブに分かれ、タブの内装は TargetTab / GuideTab /
 // OrbitGuideTab が担い、このパネルは器とタブ間の配線を持つ。
-import { hudRail } from '../hud-root';
-import {
-  Button,
-  COLLAPSE_COLLAPSED_GLYPH,
-  COLLAPSE_EXPANDED_GLYPH,
-  TabBar,
-  type CollapseToggleLabels,
-} from '../../../hud/widgets';
+import { hudRail } from '../hud-rail';
+import { Button, TabBar } from '../../../hud-kit/widgets';
+import { PanelChrome, configurePanelRegion, type PanelCollapse } from '../panel-chrome';
 import type {
-  MapDisplayCategory,
-  MapDisplayMode,
   MapDisplayToggles,
 } from '../../map/display-toggles';
-import type { CelestialGridVisibility } from '../../../render/celestial-grid';
+import type { CelestialGridVisibility } from '../../../render/celestial/celestial-grid';
 import type { CatalogSystemId } from '../../../physics/orbit-catalog';
 import type { OrbitGuideSettings, ZeroVelocitySettings } from '../../viewer/orbit-guide-settings';
 import { OrbitGuideTab } from './orbit-guide-tab';
 import { zeroVelocityJacobiAt } from './zero-velocity-section';
 import { TargetTab } from './target-tab';
 import { GuideTab } from './guide-tab';
-import type { PanelCollapse } from '../panel-shell';
-import type { OrbitGuideGroupTab, ViewOptionsTab } from '../hud-selection';
+import type { OrbitGuideGroupTab, ViewOptionsTab } from '../../view/view-preferences';
 import type { RenderStyle } from '../../../render/render-style';
 
 const TAB_ITEMS: readonly (readonly [ViewOptionsTab, string])[] = [
@@ -41,16 +33,9 @@ function buildTabBody(tab: ViewOptionsTab): HTMLElement {
   return el;
 }
 
-// このパネル自身の折りたたみトグルの見た目。
-const VIEW_OPTIONS_COLLAPSE_LABELS: CollapseToggleLabels = {
-  expandedGlyph: COLLAPSE_EXPANDED_GLYPH,
-  collapsedGlyph: COLLAPSE_COLLAPSED_GLYPH,
-  expandedTitle: '表示を閉じる',
-  collapsedTitle: '表示を開く',
-};
-
 export class ViewOptionsPanel {
-  public onBodyClassModeChange: ((key: MapDisplayCategory, mode: MapDisplayMode) => void) | null = null;
+  // 対象タブのラベルか軌道線を切り替えるたびに、そのキーと新しい状態で呼ばれる。
+  public onMapDisplayToggle: ((key: keyof MapDisplayToggles, on: boolean) => void) | null = null;
   public onGridToggle: ((key: keyof CelestialGridVisibility, on: boolean) => void) | null = null;
   // 軌道ガイドタブかゼロ速度曲線節を編集するたびに、編集後の軌道ガイド設定全体で呼ばれる。
   public onOrbitGuideChange: ((settings: OrbitGuideSettings) => void) | null = null;
@@ -67,8 +52,7 @@ export class ViewOptionsPanel {
   private readonly guideTab: GuideTab;
   private readonly orbitGuideTab: OrbitGuideTab;
 
-  private readonly panel: HTMLElement;
-  private readonly unsubscribeCollapsedView: () => void;
+  private readonly chrome: PanelChrome;
 
   // availableFamilies は軌道ガイドタブへ渡し、焼き込みカタログに実在する族だけを選ばせる。
   // collapse は折りたたみトグルの配線役。
@@ -77,39 +61,19 @@ export class ViewOptionsPanel {
     collapse: PanelCollapse,
     availableFamilies: ReadonlyMap<CatalogSystemId, readonly string[]> = new Map(),
   ) {
-    // パネル本体とタイトル。
-    this.panel = document.createElement('div');
-    this.panel.id = 'hud-view-options';
-    this.panel.className = 'panel hidden editorial-control-sheet editorial-index';
-    this.panel.addEventListener('pointerdown', (e) => e.stopPropagation());
-    const titleRow = document.createElement('div');
-    titleRow.className = 'view-options-title';
-    const code = document.createElement('span');
-    code.className = 'ui-section-code';
-    code.setAttribute('aria-hidden', 'true');
-    code.textContent = 'DSP';
-    const title = document.createElement('h3');
-    title.className = 'editorial-panel-title';
-    title.textContent = 'DISPLAY';
-    const context = document.createElement('span');
-    context.className = 'ui-data-context view-options-context';
-    context.textContent = 'VISIBILITY / GUIDES / ORBITS';
-    titleRow.append(code, title, context);
-    this.panel.appendChild(titleRow);
-
-    const body = document.createElement('div');
-    body.className = 'view-options-body';
-    this.panel.appendChild(body);
-    this.unsubscribeCollapsedView = collapse.wire({
-      toggleRoot: titleRow,
-      toggleId: 'hud-view-options-toggle',
-      toggleClassName: 'view-options-collapse',
-      target: body,
-      labels: VIEW_OPTIONS_COLLAPSE_LABELS,
-      storageId: 'hud-view-options',
-      defaultCollapsed: true,
-      extraHitEls: [title],
-    });
+    // 殻は常設パネルと同じ PanelChrome。折りたたみの選択がまだ保存されていない
+    // ときの既定値は展開(UI-DESIGN §5「表示/非表示と折りたたみは別軸」)。
+    this.chrome = new PanelChrome(
+      hudRail(root, 'left'), collapse, 'hud-view-options', 'DSP', 'DISPLAY',
+    );
+    configurePanelRegion(this.chrome);
+    this.chrome.el.classList.add('editorial-control-sheet', 'editorial-index');
+    this.chrome.el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.chrome.setMeta('VISIBILITY / GUIDES / ORBITS');
+    // 初期状態は隠す。出すかどうかは所有者(ViewOptionsControl の setVisible)が決める。
+    this.chrome.setHidden(true);
+    const body = this.chrome.body;
+    body.classList.add('view-options-body');
 
     const renderRow = document.createElement('div');
     renderRow.className = 'view-options-render-row editorial-index-row';
@@ -147,7 +111,7 @@ export class ViewOptionsPanel {
     const targetBody = buildTabBody('target');
     body.appendChild(targetBody);
     this.targetTab = new TargetTab(targetBody);
-    this.targetTab.onModeChange = (key, mode) => this.onBodyClassModeChange?.(key, mode);
+    this.targetTab.onToggle = (key, on) => this.onMapDisplayToggle?.(key, on);
 
     const guideBody = buildTabBody('guide');
     body.appendChild(guideBody);
@@ -167,8 +131,6 @@ export class ViewOptionsPanel {
 
     this.tabBodies = new Map([['target', targetBody], ['guide', guideBody], ['orbit', orbitBody]]);
     for (const [tab] of TAB_ITEMS) this.tabBar.buttonFor(tab)?.setAttribute('aria-controls', `hud-view-options-${tab}`);
-
-    hudRail(root, 'left').appendChild(this.panel);
   }
 
   // 編集後の軌道ガイド設定を、軌道ガイドタブとゼロ速度曲線節の両方へ揃えてから通知する。
@@ -196,23 +158,23 @@ export class ViewOptionsPanel {
     this.orbitGuideTab.setGroupTab(tab);
   }
 
+  // 表示スタイルの選択表示を現在値へ合わせる。
   public setRenderStyle(style: RenderStyle): void {
     for (const [candidate, button] of this.renderStyleButtons) button.setOn(candidate === style);
   }
 
   // パネルの表示/非表示を切り替える。
   public setVisible(visible: boolean): void {
-    this.panel.classList.toggle('hidden', !visible);
+    this.chrome.setHidden(!visible);
   }
 
   // パネルを取り除き、折りたたみ状態変化の購読を解除する。
   public dispose(): void {
-    this.unsubscribeCollapsedView();
-    this.panel.remove();
+    this.chrome.dispose();
   }
 
-  // クラス別の表示状態を現在値へ合わせる。
-  public setBodyClassToggles(toggles: MapDisplayToggles): void {
+  // 対象タブのラベル・軌道線の表示状態を現在値へ合わせる。
+  public setMapDisplayToggles(toggles: MapDisplayToggles): void {
     this.targetTab.sync(toggles);
   }
 

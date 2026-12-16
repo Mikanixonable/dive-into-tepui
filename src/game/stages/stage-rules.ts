@@ -6,6 +6,8 @@ export interface StageRules {
   readonly salvageRewards: boolean;
   // 授与された鹵獲を補給艇で波間に届けるか(SPEC GAME.md 2.3)。
   readonly salvageTender: boolean;
+  // 修理・建造に素材も時間も要らないか(SPEC GAME.md §8.3)。CREATIVE だけが無料・即時。
+  readonly freeRepairAndConstruction: boolean;
 }
 
 export const CAMPAIGN_STAGE_RULES: StageRules = {
@@ -13,6 +15,7 @@ export const CAMPAIGN_STAGE_RULES: StageRules = {
   selfRepair: false,
   salvageRewards: true,
   salvageTender: false,
+  freeRepairAndConstruction: false,
 };
 
 // 無限耐久のステージ。鹵獲を補給艇で届け、最後の節目より後も繰り返し授与する。
@@ -26,4 +29,5 @@ export const FREE_PLAY_STAGE_RULES: StageRules = {
   selfRepair: true,
   salvageRewards: false,
   salvageTender: false,
+  freeRepairAndConstruction: true,
 };

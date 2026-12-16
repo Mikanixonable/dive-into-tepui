@@ -1,8 +1,8 @@
 // モジュール船の接触・被弾・構造喪失・焼失の帰結を所有する。船体の構造と寿命を持つ
 // ModularShip から、接触結果を assembly と演出へ適用する状態機械を分離する。
-import { bulletReactionOf, type BulletType } from '../dynamic/dynamic-entity/bullet-reaction';
-import type { Contact } from '../dynamic/dynamic-entity/contact';
-import { collisionDamageFraction, contactDamageSpeed } from '../dynamic/dynamic-entity/contact-damage';
+import { bulletReactionOf, type BulletType } from '../dynamic/entity/bullet-reaction';
+import type { Contact } from '../dynamic/entity/contact';
+import { collisionDamageFraction, contactDamageSpeed } from '../dynamic/entity/contact';
 import type { DynamicReactionServices, EntityContactParticipant } from '../dynamic/dynamic-simulation-participant';
 import type { ModularShipMotion } from './modular-ship-motion';
 import type { ShipAssembly } from './ship-assembly';
@@ -15,10 +15,11 @@ const RADIATOR_BULLET_DAMAGE = 0.25;
 // 被弾の着弾熱 [J]。
 const BULLET_IMPACT_HEAT = 3.0e5;
 
-export interface ModularShipReactionPort {
+interface ModularShipReactionPort {
   readonly motion: ModularShipMotion;
   readonly assembly: ShipAssembly;
   readonly effects: PlayerEffects;
+  readonly shipId: string;
   syncAfterDamage(): void;
 }
 
@@ -119,10 +120,19 @@ export class ModularShipReactions {
     }
   }
 
-  // 機体を失わせ、原因を添えて周回の敗北として記録する。
+  // 機体を失わせる。自艦の喪失のときだけ、原因を添えて周回の敗北として記録する。
+  // 基地・物資など自艦でない艦の喪失は、破壊までで止める。
   private lose(reason: string, cause: PlayerLossCause, services: DynamicReactionServices): void {
     this.port.motion.kill();
     this.port.effects.destroy(this.port.motion.state);
+    if (!this.isPlayerShipLoss(services)) return;
     services.activeStage.recordPlayerLost(reason, cause);
+  }
+
+  // 自艦の喪失かどうか。役割が船の艦は自艦である。役割が基地・物資でも、操作対象の
+  // 艦は自艦である — 接舷で合体した自艦は役割が基地になるが、操作対象のまま残るため。
+  private isPlayerShipLoss(services: DynamicReactionServices): boolean {
+    if (this.port.assembly.role === 'ship') return true;
+    return services.activeStage.isControlledShip(this.port.shipId);
   }
 }

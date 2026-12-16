@@ -6,23 +6,25 @@ import { v3 } from '../../src/math/vec3';
 import { kinematicState, type KinematicState } from '../../src/physics/kinematic-state';
 import { Stage, type GamePhase } from '../../src/game/stages/stage';
 import { CreativeStage } from '../../src/game/stages/creative-stage';
-import { Stage00 } from '../../src/game/stages/stage00';
+import { Stage1 } from '../../src/game/stages/stage1';
 import { SalvageCargo } from '../../src/game/stages/stage-utils/salvage-cargo';
 import { ScoreCounter } from '../../src/game/stages/stage-utils/score-counter';
 import { Logistics } from '../../src/game/stages/stage-utils/logistics';
-import { EntityIdAllocators } from '../../src/game/dynamic/dynamic-entity/entity-id';
+import { EntityIdAllocators } from '../../src/game/dynamic/entity/entity-id';
+import { BODY_REVEAL_BASE } from '../../src/game/stages/body-reveal';
 import {
   SALVAGE_BLUEPRINTS, SALVAGE_REPEAT_EVERY, appendSalvageCargo, crossedSalvageMilestones,
   nextSalvageMilestoneRemaining, nextSalvageRemaining,
-} from '../../src/game/ship/salvage-blueprints';
+} from '../../src/game/ship/ship-salvage-blueprints';
 import { ShipAssembly } from '../../src/game/ship/ship-assembly';
 import { SHIP_MODULE_CATALOG } from '../../src/game/ship/ship-module-catalog';
 import { createShipModuleInstance } from '../../src/game/ship/ship-module-instance';
 import { isShipBlueprint, type ShipBlueprintShelf } from '../../src/game/ship/ship-blueprint';
-import type { DynamicEntity } from '../../src/game/dynamic/dynamic-entity/dynamic-entity';
+import { loadAmmoModels } from '../../src/render/dynamic/ammo-models';
+import type { DynamicEntity } from '../../src/game/dynamic/entity/dynamic-entity';
 import type { EntityRegistry, SpawnRecord } from '../../src/game/dynamic/entity-registry';
-import type { EntityRoster } from '../../src/game/dynamic/entity-roster';
-import type { Enemy } from '../../src/game/dynamic/dynamic-entity/enemy';
+import type { EntityRoster } from '../../src/game/dynamic/entity-registry';
+import type { Enemy } from '../../src/game/dynamic/entity/enemy';
 import type { RunEventBody } from '../../src/game/run-events';
 
 // エンティティを配列へ積み、出来事を集める台帳の最小の代役。
@@ -61,6 +63,7 @@ interface BareStageFields {
   blueprintShelf: ShipBlueprintShelf;
   grantedSalvageNames: Set<string>;
   salvageCargo: SalvageCargo;
+  _revealedBodies: readonly string[];
 }
 
 // prototype からコンストラクタを通さず Stage を作り、撃破記録が読む欄だけ差し込む。
@@ -69,6 +72,7 @@ function bareStage(
 ): Stage {
   const stage = Object.create(prototype) as Stage;
   const fields = stage as unknown as BareStageFields;
+  fields._revealedBodies = BODY_REVEAL_BASE;
   fields.scoreCounter = new ScoreCounter(0, 0, kills);
   fields.logistics = new Logistics(new THREE.Scene(), system, false);
   fields._phase = 'playing';
@@ -108,7 +112,8 @@ function cargoOf(stage: Stage): readonly string[] {
 }
 
 export function register(): void {
-  test('鹵獲: 撃破数が節目 3・10・25 を跨ぐと、それぞれの設計図の授与が記録される', () => {
+  test('鹵獲: 撃破数が節目 3・10・25 を跨ぐと、それぞれの設計図の授与が記録される', async () => {
+    await loadAmmoModels();
     const cases: readonly [number, string][] = [
       [3, '鹵獲: 砲座'], [10, '鹵獲: 物資ポッド'], [25, '鹵獲: 強襲艇'],
     ];
@@ -125,7 +130,8 @@ export function register(): void {
     assert.deepEqual(grants.map((grant) => grant.name), ['鹵獲: 砲座', '鹵獲: 物資ポッド', '鹵獲: 強襲艇']);
   });
 
-  test('鹵獲: 棚に同名があるとき、授与は記録するが設計図棚への追加は記録しない', () => {
+  test('鹵獲: 棚に同名があるとき、授与は記録するが設計図棚への追加は記録しない', async () => {
+    await loadAmmoModels();
     const blueprint = { id: 'salvage-gunpod', name: '鹵獲: 砲座', createdAtReal: 0, piece: SALVAGE_BLUEPRINTS[0]!.piece };
     const system = new TestDynamicSystem();
     const stage = bareStage(Stage.prototype, system, 2, shelf([blueprint]));
@@ -134,9 +140,10 @@ export function register(): void {
     assert.deepEqual(grantedNames(system), []);
   });
 
-  test('鹵獲: 授与は棚に同名があっても毎ラン記録し、補給艇のあるステージでは積荷の待ち行列へ積む', () => {
+  test('鹵獲: 授与は棚に同名があっても毎ラン記録し、補給艇のあるステージでは積荷の待ち行列へ積む', async () => {
+    await loadAmmoModels();
     const system = new TestDynamicSystem();
-    const stage = bareStage(Stage00.prototype, system, 24, shelf());
+    const stage = bareStage(Stage1.prototype, system, 24, shelf());
     stage.recordEnemyDeath(enemyAt(ENEMY_STATE), 0, 'killed');
     assert.deepEqual(awardedNames(system), ['鹵獲: 強襲艇']);
     assert.deepEqual(grantedNames(system), ['鹵獲: 強襲艇']);
@@ -144,14 +151,15 @@ export function register(): void {
 
     const owned = [{ id: 'x', name: '鹵獲: 強襲艇', createdAtReal: 0, piece: SALVAGE_BLUEPRINTS[2]!.piece }];
     const ownedSystem = new TestDynamicSystem();
-    const ownedStage = bareStage(Stage00.prototype, ownedSystem, 24, shelf(owned));
+    const ownedStage = bareStage(Stage1.prototype, ownedSystem, 24, shelf(owned));
     ownedStage.recordEnemyDeath(enemyAt(ENEMY_STATE), 0, 'killed');
     assert.deepEqual(awardedNames(ownedSystem), ['鹵獲: 強襲艇']);
     assert.deepEqual(grantedNames(ownedSystem), []);
     assert.deepEqual(cargoOf(ownedStage), ['assault-craft']);
   });
 
-  test('鹵獲: 補給艇のないステージでは、授与しても積荷の待ち行列へ積まない', () => {
+  test('鹵獲: 補給艇のないステージでは、授与しても積荷の待ち行列へ積まない', async () => {
+    await loadAmmoModels();
     const system = new TestDynamicSystem();
     const stage = bareStage(Stage.prototype, system, 24, shelf());
     stage.recordEnemyDeath(enemyAt(ENEMY_STATE), 0, 'killed');
@@ -174,7 +182,8 @@ export function register(): void {
     assert.equal(nextSalvageMilestoneRemaining(26, null), null);
   });
 
-  test('鹵獲: 授与済みの設計図は同じランで二度記録されない', () => {
+  test('鹵獲: 授与済みの設計図は同じランで二度記録されない', async () => {
+    await loadAmmoModels();
     const system = new TestDynamicSystem();
     // 撃破数が既に節目を過ぎた途中からのランでも、跨いだ分だけ記録される。
     const stage = bareStage(Stage.prototype, system, 2, shelf());
@@ -184,7 +193,8 @@ export function register(): void {
     assert.deepEqual(grantedNames(system), ['鹵獲: 砲座']);
   });
 
-  test('鹵獲: salvageRewards を数えないステージでは授与が記録されない', () => {
+  test('鹵獲: salvageRewards を数えないステージでは授与が記録されない', async () => {
+    await loadAmmoModels();
     const system = new TestDynamicSystem();
     const stage = bareStage(CreativeStage.prototype, system, 2, shelf());
     stage.recordEnemyDeath(enemyAt(ENEMY_STATE), 0, 'killed');

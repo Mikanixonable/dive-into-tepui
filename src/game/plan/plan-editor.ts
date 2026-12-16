@@ -11,28 +11,28 @@ import type { Vec3 } from '../../math/vec3';
 import { add, v3 } from '../../math/vec3';
 import { pickNearest } from '../pickable/object-pickable';
 import type { HudLayers } from '../hud/hud-layers';
-import type { Notifier } from '../../hud/notifier';
-import { ContextMenu } from '../hud/windows/context-menu';
-import { MenuCommon, type MenuAction } from '../hud/windows/menu-actions';
+import type { Notifier } from '../../hud-kit/notifier';
+import { ContextMenu } from '../../hud-kit/windows/context-menu';
+import { MenuCommon, type MenuAction } from '../menu-actions';
 import type { UiSoundQueue } from '../ui-sound-queue';
-import type { Input } from '../../input/input';
-import { KEY_MAPPING as K } from '../../input/key-mapping';
+import type { Input } from '../../input-devices/input';
+import { KEY_MAPPING as K } from '../../input-devices/key-mapping';
 import { focusPoint } from '../viewer/focus-target';
 import type { SimSpeedManager } from '../dynamic/sim-speed-manager';
 import type { AxisHandleSpec, NodeHandleSpec } from './node-gizmo';
 import { NodeGizmo } from './node-gizmo';
 import { AxisDragGizmo } from './plan-axis-drag';
 import { PlanGizmo3D } from '../../render/plan/plan-gizmo-3d';
-import { PlanPanel } from './plan-panel';
+import { PlanPanel } from '../hud/panels/plan-panel';
 import type { Plan } from './plan';
-import type { DisplayWindowManager } from '../display-window-manager';
+import type { DisplayWindowController } from '../display-window-controller';
 import type { PlanCommands } from './plan-commands';
 import {
   bodyStateFor, nodeDeltaVLocal, nodeDeltaVMag, periapsisInAtmosphere, rebuildDraggedNode,
 } from './plan-node-editing';
 import type { SimSpeedCommands } from '../dynamic/sim-speed-commands';
 import type { FloatingOrigin } from '../../render/camera/floating-origin';
-import type { Controllable } from '../dynamic/dynamic-entity/controllable';
+import type { Controllable } from '../dynamic/entity/controllable';
 import type { ControlSelection } from '../control-selection';
 import type { PlanPath } from './plan-path';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
@@ -96,10 +96,14 @@ export class PlanEditor {
     private readonly celestialBodies: CelestialBodies,
     scene: THREE.Scene,
     private readonly controlSelection: ControlSelection,
-    private readonly displayWindowManager: Pick<DisplayWindowManager, 'current' | 'durationSec'>,
+    private readonly displayWindowController: Pick<DisplayWindowController, 'current' | 'durationSec'>,
     private readonly mapFocusCommands: Pick<FocusCameraCommands, 'setFocus'>,
     private readonly path: PlanPath,
     private readonly planCommands: PlanCommands,
+    // 襲撃・増援の到達時刻。予報が無ければ null。
+    private readonly nextRaidEventTime: () => number | null,
+    // 航行指令の到着予定時刻のうち最も早いもの。指令が無ければ null。
+    private readonly nextNavigationCommandTime: () => number | null,
   ) {
     // マップ上の操作物(ノードギズモ・軌道メニュー・3D 矢印・Δv アーム)
     this.nodeGizmo = new NodeGizmo(this.hud.layers.marker, this.hud.overlayManager);
@@ -112,19 +116,20 @@ export class PlanEditor {
     );
 
     // 計画パネルと、その入力欄の反映先
-    this.panel = new PlanPanel(this.hud.mapRoot);
+    this.panel = new PlanPanel(this.hud.mapRoot, this.hud.panelCollapse);
     this.panel.onDvInputChange = (pro, nrm, rad) => this.setNodeDvLocal(pro, nrm, rad);
     this.panel.onPositionInputChange = (secondsFromNow) => this.setSelectedNodeTime(secondsFromNow);
 
     // メニューとギズモのコールバック
     this.orbitMenu.onSelect = (act, state) => {
       if (act === 'warp') this.warpTo(state.t);
+      else if (act === 'delete') this.deleteSelectedNodeOrPlan();
     };
     this.wireNodeGizmo();
   }
 
   // 直近の進行が確定させた simTime [s]。
-  private get simTime(): number { return this.displayWindowManager.current.simTime; }
+  private get simTime(): number { return this.displayWindowController.current.simTime; }
 
   // 時刻 t まで自動ワープを始める。既に通過した時刻ならその旨を出すだけで何もしない。
   public warpTo(t: number): void {
@@ -198,11 +203,13 @@ export class PlanEditor {
     this.hud.hint('マニューバ計画を破棄', undefined, 'plan');
   }
 
-  // 計画キー([X] 削除・[N] 直近ノードへの自動ワープ)の単発入力 commandId を実行する。
+  // 計画キー([X] 削除・[N] 次の出来事への自動ワープ)の単発入力 commandId を実行する。
   public handleCommand(commandId: string): void {
     if (commandId === K.deleteNode.code) this.deleteSelectedNodeOrPlan();
     if (commandId === K.autoWarpToNode.code) {
-      this.simSpeedCommands.toggleAutoWarpToFirstNode(this.plan?.firstNode(), this.simTime);
+      this.simSpeedCommands.toggleAutoWarpToNextEvent(
+        this.plan?.firstNode() ?? null, this.nextRaidEventTime(), this.nextNavigationCommandTime(), this.simTime,
+      );
     }
   }
 
@@ -324,6 +331,7 @@ export class PlanEditor {
       this.selectedNodeIdx = null;
       this.orbitMenu.open(mx, my, picked.state, [
         MenuCommon.warp(),
+        MenuCommon.discardPlan(),
         MenuCommon.cancel(),
       ]);
       return true;
@@ -347,7 +355,7 @@ export class PlanEditor {
     const picked = this.path.nearestSample(
       clientX, clientY, Infinity, node.t,
       ship.plan.nodeTimeRange(
-        idx, ship.motion.state, this.celestialBodies.celestialMotions, this.displayWindowManager,
+        idx, ship.motion.state, this.celestialBodies.celestialMotions, this.displayWindowController,
       ),
     );
     // Δv を保ったまま移動先へ置き換える
@@ -374,7 +382,7 @@ export class PlanEditor {
     const hasDownstreamNodes = idx < plan.nodes.length - 1;
     const targetT = this.simTime + secondsFromNow;
     const range = plan.nodeTimeRange(
-      idx, ship.motion.state, this.celestialBodies.celestialMotions, this.displayWindowManager,
+      idx, ship.motion.state, this.celestialBodies.celestialMotions, this.displayWindowController,
     );
     const epsilon = 1e-6;
     if (targetT < range.min - epsilon || targetT > range.max + epsilon) {
@@ -569,9 +577,10 @@ export class PlanEditor {
     const plan = this.plan;
     if (plan) {
       const arriving = this.path.arrivalStates();
-      // 末尾から Δv が有意なノードに当たるまで削る。
+      // 末尾から Δv が有意なノードに当たるまで削る。航行指令があるあいだは間引かない —
+      // 末尾の到着ノードまで削ると指令が中断してしまう。
       let cut = plan.nodes.length;
-      while (cut > 0 && this.isEmptyNode(cut - 1, arriving)) cut--;
+      while (cut > 0 && plan.navigationCommandArrival === null && this.isEmptyNode(cut - 1, arriving)) cut--;
       if (cut < plan.nodes.length) this.planCommands.removeNode(plan, cut);
     }
     this.selectedNodeIdx = null;
