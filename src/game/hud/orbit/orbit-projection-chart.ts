@@ -1,5 +1,6 @@
 // 投影タブの描き手。円筒図法テクスチャを背景に、経緯度グリッド・複数系統の軌跡・現在位置を
 // canvas 2D へ描く。表示範囲(中心経緯度・ズーム)を自分で持ち、pan/zoom/resetView で操作する。
+import { clamp } from '../../../math/scalar';
 import { edgeColor, FONT_FAMILY, FONT_XXS } from '../../../theme';
 import type { ThemePalette } from '../../../theme';
 import { injectOnce } from '../../../hud-kit/inject-style';
@@ -91,7 +92,7 @@ export class OrbitProjectionChart {
 
   // ホイール/ピンチのデルタでズームする。縦横は常に同倍率。
   public zoom(wheelDelta: number): void {
-    this.zoomLevel = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.zoomLevel * Math.exp(wheelDelta)));
+    this.zoomLevel = clamp(this.zoomLevel * Math.exp(wheelDelta), ZOOM_MIN, ZOOM_MAX);
     this.clampCenter();
   }
 
@@ -105,8 +106,8 @@ export class OrbitProjectionChart {
     const { lonSpan, latSpan } = this.spanDeg();
     const halfLon = lonSpan / 2;
     const halfLat = latSpan / 2;
-    this.centerLon = lonSpan >= 360 ? 0 : Math.max(-180 + halfLon, Math.min(180 - halfLon, this.centerLon));
-    this.centerLat = latSpan >= 180 ? 0 : Math.max(-90 + halfLat, Math.min(90 - halfLat, this.centerLat));
+    this.centerLon = lonSpan >= 360 ? 0 : clamp(this.centerLon, -180 + halfLon, 180 - halfLon);
+    this.centerLat = latSpan >= 180 ? 0 : clamp(this.centerLat, -90 + halfLat, 90 - halfLat);
   }
 
   // 中心経緯度・ズーム倍率から、現在プロットへ映している経緯度の範囲を求める。

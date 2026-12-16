@@ -15,7 +15,7 @@ import type { CelestialBodies } from './celestial/celestial-bodies';
 import {
   APERIODIC_ARC_DURATION, DISPLAY_DURATION_MAX,
 } from './viewer/display-timeline-selection';
-import { clamp01 } from '../math/scalar';
+import { clamp, clamp01 } from '../math/scalar';
 import type { DisplayTimelineSource, TickLabelMode } from './viewer/display-timeline-selection';
 import type { DisplayTimelineCommands } from './viewer/display-timeline-commands';
 
@@ -55,7 +55,7 @@ export function trajectoryDemandOf(
 ): TrajectoryDemand {
   return {
     horizon: window.duration,
-    historyDuration: Math.max(0, Math.min(DISPLAY_DURATION_MAX, window.duration)),
+    historyDuration: clamp(window.duration, 0, DISPLAY_DURATION_MAX),
     planArcs,
   };
 }
@@ -192,7 +192,7 @@ export class DisplayWindowController {
   // 時間軸全域(2×表示期間)を SLIDER_TARGET_STEP_SEC 相当の粒度で刻んだ段階数(上下限あり)。
   private sliderSteps(): number {
     const raw = Math.round(2 * this._current.duration / SLIDER_TARGET_STEP_SEC);
-    return Math.max(SLIDER_MIN_STEPS, Math.min(SLIDER_MAX_STEPS, raw));
+    return clamp(raw, SLIDER_MIN_STEPS, SLIDER_MAX_STEPS);
   }
 
   // 操作パネルの DOM を片付ける。

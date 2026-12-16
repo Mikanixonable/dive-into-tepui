@@ -2,6 +2,7 @@
 // (自転軸・軌道面法線・黄道面法線など)は呼び出し側が決めるので、この分解の意味は
 // 「その軸を天頂としたときに、どちらをどれだけ向いているか」になる。
 // yaw/pitch が決めるのは LOCAL_FORWARD の向き、roll がその軸まわりの傾き。
+import { clamp } from './scalar';
 import { type Vec3, addScaled, cross, dot, lenSq, norm, projectOntoPlane, scale, v3 } from './vec3';
 import {
   LOCAL_FORWARD, LOCAL_RIGHT, LOCAL_UP, type Quat, qFromAxisAngle, qFromBasis, qMul, qNormalize, qRotate,
@@ -29,7 +30,7 @@ function polarBasis(polar: Vec3): { reference: Vec3; east: Vec3 } {
 export function eulerFromRotation(rotation: Quat, polar: Vec3): PolarEuler {
   const offset = qRotate(rotation, LOCAL_FORWARD);
   const basis = polarBasis(polar);
-  const pitch = Math.asin(Math.max(-1, Math.min(1, dot(offset, polar))));
+  const pitch = Math.asin(clamp(dot(offset, polar), -1, 1));
   const horizontal = projectOntoPlane(offset, polar);
   const yaw = Math.atan2(dot(horizontal, basis.east), dot(horizontal, basis.reference));
   const up = qRotate(rotation, LOCAL_UP);
@@ -37,12 +38,12 @@ export function eulerFromRotation(rotation: Quat, polar: Vec3): PolarEuler {
   if (lenSq(referenceUp) < 1e-8) referenceUp = projectOntoPlane(basis.reference, offset);
   referenceUp = norm(referenceUp);
   const roll = Math.atan2(dot(offset, cross(referenceUp, up)), dot(referenceUp, up));
-  return { yaw, pitch: Math.max(-POLAR_PITCH_LIMIT, Math.min(POLAR_PITCH_LIMIT, pitch)), roll };
+  return { yaw, pitch: clamp(pitch, -POLAR_PITCH_LIMIT, POLAR_PITCH_LIMIT), roll };
 }
 
 // eulerFromRotation の逆。仰角は同じ範囲へ抑えてから組む。
 export function rotationFromEuler(euler: PolarEuler, polar: Vec3): Quat {
-  const pitch = Math.max(-POLAR_PITCH_LIMIT, Math.min(POLAR_PITCH_LIMIT, euler.pitch));
+  const pitch = clamp(euler.pitch, -POLAR_PITCH_LIMIT, POLAR_PITCH_LIMIT);
   const basis = polarBasis(polar);
   const cp = Math.cos(pitch);
   const offset = addScaled(

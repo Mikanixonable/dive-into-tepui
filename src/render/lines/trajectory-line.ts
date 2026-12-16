@@ -2,6 +2,7 @@
 // 座標系相対へ焼き(bake)、表示時刻の座標系の剛体運動で慣性系へ戻して(un-bake)描く。保持区間が
 // to に届かないときは、先端を中心天体まわりの二体軌道とみなして to まで外挿し継ぎ足す。
 import * as THREE from 'three/webgpu';
+import { clamp } from '../../math/scalar';
 import { type KinematicState, kinematicState } from '../../physics/kinematic-state';
 import { type FrameAnchorSource, type FrameTransform, framePoint, type ReferenceFrame, toFrameState, toInertialPoint } from '../../physics/frame';
 import type { DynamicTrajectory, ExtrapolationCenter } from '../../physics/dynamic-trajectory';
@@ -39,7 +40,7 @@ function extrapolatedTailStates(
 ): KinematicState[] {
   const span = to - tip.t;
   const target = extrapolationTargetInterval(baseInterval, span);
-  const count = Math.min(MAX_EXTRAPOLATED_SAMPLES, Math.max(2, Math.ceil(span / target)));
+  const count = clamp(Math.ceil(span / target), 2, MAX_EXTRAPOLATED_SAMPLES);
   // 外挿は center 相対なので、各サンプルの時刻の center の ECI 状態を足し戻す。
   return extrapolatedRelativeStates(tip, center.celestialBody, center.pivot, to, count).map((s) => {
     const centerState = celestialBodies.stateAt(center.celestialBody.id, s.t);

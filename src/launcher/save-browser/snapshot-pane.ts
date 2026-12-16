@@ -1,5 +1,6 @@
 // セーブブラウザ右ペイン(手動セーブの一覧)の DOM 構築。ステージ切替タブと、手動セーブ1件ごとの
 // カードを組む。操作はコールバックで呼び出し側へ返す。
+import { clamp } from '../../math/scalar';
 import { MANUAL_SAVE_LIMIT } from '../save/save-slots';
 import type { SaveSlotMeta, SnapshotMeta } from '../save/slot-data';
 import { fmtDist, fmtSpeed, fmtTime, fmtDateTime } from '../../hud-kit/format';
@@ -131,7 +132,7 @@ function buildSnapshotCard(
   s: SnapshotMeta, slot: SaveSlotMeta, loadable: boolean, callbacks: SnapshotPaneCallbacks,
 ): HTMLElement {
   // 取り込んだファイル由来のメタは欠けていたり別物だったりし得るので、表示前に必ず均す。
-  const hpPct = Math.max(0, Math.min(100, num(s.hpRatio) * 100));
+  const hpPct = clamp(num(s.hpRatio) * 100, 0, 100);
   const readable = callbacks.isReadable(s.id);
   const refusal = !readable ? UNREADABLE_SNAPSHOT
     : !loadable ? 'いま遊んでいるセーブデータ・ステージの手動セーブだけを復元できます。'

@@ -1,4 +1,5 @@
 // 地表タイルの要求、同一層への色・地形投入、ページ表公開を1フレーム境界へ束ねる。
+import { clamp } from '../../math/scalar';
 import type {
   EarthSurfaceTiles,
 } from './tiles';
@@ -211,7 +212,7 @@ export class EarthSurfaceResidentCoordinator {
     ]);
     this.evictForCandidates(visible, known);
     const freeLayers = this.freeLayerCount();
-    const maxNewRequests = Math.min(freeLayers, Math.max(0, MAX_PENDING_TILES - this.pending.size));
+    const maxNewRequests = clamp(MAX_PENDING_TILES - this.pending.size, 0, freeLayers);
     const requested: EarthTileKey[] = [];
     const prefetchPending = [...this.pending.values()].filter((pending) => pending.kind === 'prefetch').length;
     const maxNewPrefetch = Math.max(0, MAX_PREFETCH_PENDING_TILES - prefetchPending);

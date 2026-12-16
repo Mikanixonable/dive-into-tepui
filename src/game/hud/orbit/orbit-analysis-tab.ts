@@ -1,6 +1,7 @@
 // 軌道分析パネルのタブが実装する共通形と、タブが組み立てる部品(スケール入力欄・リセット行)。
 import { Button, ValueInput } from '../../../hud-kit/widgets';
 import { injectOnce } from '../../../hud-kit/inject-style';
+import { clamp } from '../../../math/scalar';
 import type { PresentationCelestialSystem } from '../../presentation-ports';
 import type { ThemePalette } from '../../../theme';
 import type { DynamicEntity } from '../../dynamic/entity/dynamic-entity';
@@ -40,7 +41,7 @@ const SCALE_MAX_KM = 1_000_000;
 
 // ズームで動かしたスケール [km] を、目盛りが意味を持つ範囲へ収める。
 export function clampScaleKm(km: number): number {
-  return Math.max(SCALE_MIN_KM, Math.min(SCALE_MAX_KM, km));
+  return clamp(km, SCALE_MIN_KM, SCALE_MAX_KM);
 }
 
 const SAMPLE_PX_PER_POINT = 2.5;
@@ -52,7 +53,7 @@ const UNLAID_OUT_WIDTH_PX = 300;
 // チャートの表示幅から、点列のサンプル数を求める(密度を一定に保つ)。
 export function sampleCountFor(chart: HTMLElement): number {
   const width = chart.clientWidth || UNLAID_OUT_WIDTH_PX;
-  return Math.max(MIN_SAMPLES, Math.min(MAX_SAMPLES, Math.round(width / SAMPLE_PX_PER_POINT)));
+  return clamp(Math.round(width / SAMPLE_PX_PER_POINT), MIN_SAMPLES, MAX_SAMPLES);
 }
 
 const STYLE = `

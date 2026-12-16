@@ -4,6 +4,7 @@ import {
   LOCAL_FORWARD, LOCAL_UP, type Quat, qFromAxisAngle, qInvert, qMul, qNormalize, qRotate,
 } from '../../math/quat';
 import { POLAR_PITCH_LIMIT, eulerFromRotation, rotationFromEuler } from '../../math/polar-euler';
+import { clamp } from '../../math/scalar';
 import { addScaled, cross, norm, scale, type Vec3 } from '../../math/vec3';
 
 // 視点の回し方。オイラーは極軸を天頂とした方位・仰角で、クォータニオンは画面基準で回す。
@@ -75,7 +76,7 @@ export class CameraOrientation {
     const euler = eulerFromRotation(this.rotation, polar);
     this.rotation = rotationFromEuler({
       yaw: euler.yaw + dYaw,
-      pitch: Math.max(-POLAR_PITCH_LIMIT, Math.min(POLAR_PITCH_LIMIT, euler.pitch + dPitch)),
+      pitch: clamp(euler.pitch + dPitch, -POLAR_PITCH_LIMIT, POLAR_PITCH_LIMIT),
       roll: euler.roll + dRoll,
     }, polar);
   }

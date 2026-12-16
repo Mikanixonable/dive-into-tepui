@@ -1,5 +1,6 @@
 // 天体の姿勢（自転軸および本初子午線の自転位相）。位置計算から独立した純粋関数群。
 import { type Quat, qFromAxisAngle, qFromForwardUp, qRotate } from '../math/quat';
+import { clamp } from '../math/scalar';
 import { ECI_POLE } from './ecliptic';
 import { type Vec3, cross, dot, len, norm, projectOntoPlane, v3 } from '../math/vec3';
 
@@ -70,7 +71,7 @@ interface LatLon {
 // (cross(axis, meridian))を正に取る。逆行自転では物理的な自転方向とは逆向きになる。
 export function latLonOf(position: Vec3, axis: Vec3, spinAngle: number): LatLon {
   const r = norm(position);
-  const latRad = Math.asin(Math.max(-1, Math.min(1, dot(r, axis))));
+  const latRad = Math.asin(clamp(dot(r, axis), -1, 1));
   const meridian = meridianDirection(axis, spinAngle);
   const east = cross(axis, meridian);
   const lonRad = Math.atan2(dot(r, east), dot(r, meridian));

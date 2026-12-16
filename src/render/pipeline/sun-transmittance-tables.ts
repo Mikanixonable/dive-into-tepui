@@ -8,6 +8,7 @@
 // であって、別モデルへの差し替えではない。
 import * as THREE from 'three/webgpu';
 import { clamp, sqrt, vec2 } from 'three/tsl';
+import { clamp01 } from '../../math/scalar';
 import { cutoffAltitude, type AtmosphereBody, type AtmosphereOptics } from '../atmosphere';
 import {
   aerosolColumnShape, ozoneColumnDepth, rayleighColumnDepth, solarBandTransmittance,
@@ -36,9 +37,9 @@ export interface SunTransmittanceTable {
 export function sampleSunTransmittance(
   data: Float32Array, altitudeMax: number, mu: number, altitude: number,
 ): readonly [number, number, number] {
-  const u = Math.min(Math.max((mu - SUN_TRANSMITTANCE_MU_MIN) / (1 - SUN_TRANSMITTANCE_MU_MIN), 0), 1)
+  const u = clamp01((mu - SUN_TRANSMITTANCE_MU_MIN) / (1 - SUN_TRANSMITTANCE_MU_MIN))
     * (SUN_TRANSMITTANCE_MU_COUNT - 1);
-  const v = Math.sqrt(Math.min(Math.max(altitude / altitudeMax, 0), 1))
+  const v = Math.sqrt(clamp01(altitude / altitudeMax))
     * (SUN_TRANSMITTANCE_ALTITUDE_COUNT - 1);
   const i0 = Math.min(Math.floor(u), SUN_TRANSMITTANCE_MU_COUNT - 2);
   const j0 = Math.min(Math.floor(v), SUN_TRANSMITTANCE_ALTITUDE_COUNT - 2);

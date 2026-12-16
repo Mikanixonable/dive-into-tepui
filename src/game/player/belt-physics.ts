@@ -317,7 +317,7 @@ export class BeltPhysics {
     baseR: Vec3, baseV: Vec3, att: Attitude,
   ): void {
     const invDt = 1 / dt;
-    this.activeSections = Math.min(Math.max(0, visibleLinks), this.linkCount);
+    this.activeSections = clamp(visibleLinks, 0, this.linkCount);
     for (let i = 0; i < this.activeSections; i++) {
       const bp = this._positions[i]!;
       const bpPrev = this.prevPositions[i]!;

@@ -1,6 +1,7 @@
 // デバッグ情報ウィンドウ: フレーム時間の計測・集計と、その表示、そして描画パスの中間結果を映す
 // デバッグ表示の選択。窓が開いている間だけ計測が走る(`on` が計測の可否そのもの)。
 import type { WebGPURenderer } from 'three/webgpu';
+import { clamp } from '../../../math/scalar';
 import { PropertyWindow } from '../../../hud-kit/windows/property-window';
 import { SegmentedControl, TabBar } from '../../../hud-kit/widgets';
 import { injectOnce } from '../../../hud-kit/inject-style';
@@ -84,7 +85,7 @@ const STYLE = `
 
 // 所要時間を「████░░░░ 12.3ms」の形にする。
 function barText(ms: number): string {
-  const filled = Math.max(0, Math.min(BAR_CELLS, Math.round((ms / BUDGET_MS) * BAR_CELLS)));
+  const filled = clamp(Math.round((ms / BUDGET_MS) * BAR_CELLS), 0, BAR_CELLS);
   return `${'█'.repeat(filled)}${'░'.repeat(BAR_CELLS - filled)} ${ms.toFixed(1)}ms`;
 }
 

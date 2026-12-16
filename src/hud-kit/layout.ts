@@ -1,6 +1,8 @@
 // 画面座標でのオーバーレイ配置。要求座標をビューポート内へクランプする幾何計算と、
 // DOM 要素への反映をまとめる。
 
+import { clamp } from '../math/scalar';
+
 export interface Point2 {
   readonly x: number;
   readonly y: number;
@@ -14,8 +16,8 @@ export function clampOverlayPosition(
   margin = 6,
 ): Point2 {
   return {
-    x: Math.max(margin, Math.min(requested.x, viewport.width - overlay.width - margin)),
-    y: Math.max(margin, Math.min(requested.y, viewport.height - overlay.height - margin)),
+    x: clamp(requested.x, margin, viewport.width - overlay.width - margin),
+    y: clamp(requested.y, margin, viewport.height - overlay.height - margin),
   };
 }
 

@@ -9,6 +9,7 @@ import { applyAlarmLevel, worstAlarmLevel, type AlarmLevel } from '../../../hud-
 import { createKeyCap } from '../../../hud-kit/dom-elements';
 import { setReadout } from '../../../hud-kit/dom-elements';
 import { setStatePip } from '../../../hud-kit/dom-elements';
+import { clamp } from '../../../math/scalar';
 import {
   DYNAMIC_PRESSURE_CAUTION_RATIO, DYNAMIC_PRESSURE_WARNING_RATIO, FUEL_CAUTION_RATIO, FUEL_WARNING_RATIO,
   dynamicPressureAlarmLevel, fuelAlarmLevel,
@@ -292,7 +293,7 @@ export class VesselPanel {
 
     // 主燃料は警報の閾値を持たないので、中立のまま残量だけを示す。
     const maxMainFuel = view.maxMainFuel;
-    const clampedMainFuel = Math.max(0, Math.min(maxMainFuel, view.mainFuel));
+    const clampedMainFuel = clamp(view.mainFuel, 0, maxMainFuel);
     this.syncMeter(
       this.mainFuelMeter,
       clampedMainFuel, maxMainFuel,
@@ -300,7 +301,7 @@ export class VesselPanel {
     );
 
     const maxRcsFuel = view.maxRcsFuel;
-    const clampedRcsFuel = Math.max(0, Math.min(maxRcsFuel, view.rcsFuel));
+    const clampedRcsFuel = clamp(view.rcsFuel, 0, maxRcsFuel);
     const rcsFuelLevel = fuelAlarmLevel(clampedRcsFuel, maxRcsFuel);
     this.syncMeter(
       this.rcsFuelMeter,

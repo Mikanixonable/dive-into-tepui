@@ -1,5 +1,6 @@
 // 組み立て型の敵1体の被弾モデル(SPEC/ASSEMBLY.md「戦闘状態」)。各部品の HP と構造全体の
 // integrity を持ち、部品の喪失・発射部の停止・撃破をそこから導く。
+import { clamp } from '../../math/scalar';
 import { ENEMY_MAX_HP } from '../dynamic/entity/enemy';
 import type { AssemblyPartDef, AssemblyShape } from '../../physics/assembly-shape';
 
@@ -29,11 +30,11 @@ export class AssemblyCombatState {
     this.partHp = [];
     for (const part of shape.parts) {
       const hp = partHp?.[part.index] ?? ASSEMBLY_PART_HP;
-      this.partHp[part.index] = Math.min(ASSEMBLY_PART_HP, Math.max(0, hp));
+      this.partHp[part.index] = clamp(hp, 0, ASSEMBLY_PART_HP);
     }
     this.coreIndex = shape.parts.find((part) => part.role === 'core')?.index ?? null;
     this.emitterIndex = shape.parts.find((part) => part.role === 'emitter')?.index ?? null;
-    this._integrity = Math.min(ENEMY_MAX_HP, Math.max(0, integrity));
+    this._integrity = clamp(integrity, 0, ENEMY_MAX_HP);
   }
 
   // 直列化した部品 HP と integrity を shape の部品列へ当てて復元する。部品数が合わない記録は

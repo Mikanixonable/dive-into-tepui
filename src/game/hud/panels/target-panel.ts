@@ -3,6 +3,7 @@
 import { fmtDist, fmtDistParts, fmtSpeedParts } from '../../../hud-kit/format';
 import { setReadout } from '../../../hud-kit/dom-elements';
 import { SyncThrottle } from '../../../hud-kit/sync-throttle';
+import { clamp } from '../../../math/scalar';
 import type { PanelChrome } from '../panel-chrome';
 import type { HudEls } from '../hud-els';
 import { DomLongPress, Meter } from '../../../hud-kit/widgets';
@@ -82,7 +83,7 @@ export class TargetPanel {
     const { hp, maxHp } = target;
     this.els.get('tgt-armor-row').classList.toggle('hidden', hp === null || maxHp === null);
     if (hp !== null && maxHp !== null) {
-      const clampedHp = Math.max(0, Math.min(maxHp, hp));
+      const clampedHp = clamp(hp, 0, maxHp);
       const armorValue = `${Math.floor(clampedHp)}`;
       const armorUnit = `/ ${maxHp}`;
       // 装甲は減るほど撃破に近づくので、段を持たない。

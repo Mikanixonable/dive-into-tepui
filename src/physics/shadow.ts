@@ -7,7 +7,7 @@
 // 多数の位置で同じ区間の日照率を引くときは ShadowCasters を使う。影を落としえない天体を保守的な
 // 幾何で先に除くだけで、値は全天体を走査した sunlitFactor と一致する。
 import { distSq, type Vec3 } from '../math/vec3';
-import { clamp01 } from '../math/scalar';
+import { clamp, clamp01 } from '../math/scalar';
 import type { CelestialBody } from './celestial-body';
 import type { KinematicState } from './kinematic-state';
 
@@ -20,7 +20,7 @@ function circleOverlapArea(r1: number, r2: number, d: number): number {
   if (d <= Math.abs(r1 - r2)) return Math.PI * Math.min(r1, r2) ** 2;
   const d1 = (d * d - r2 * r2 + r1 * r1) / (2 * d);
   const d2 = d - d1;
-  const clampAcos = (x: number) => Math.acos(Math.min(1, Math.max(-1, x)));
+  const clampAcos = (x: number) => Math.acos(clamp(x, -1, 1));
   return (
     r1 * r1 * clampAcos(d1 / r1) - d1 * Math.sqrt(Math.max(0, r1 * r1 - d1 * d1)) +
     r2 * r2 * clampAcos(d2 / r2) - d2 * Math.sqrt(Math.max(0, r2 * r2 - d2 * d2))
@@ -67,7 +67,7 @@ function sphereShadowedFraction(
   // LEO のように天体のすぐ近くでは R/d が 1 に近づくので、視半径は asin を取る
   // (小角近似のままだと地球の影の境界が数十度ずれる)。
   const bodyAngRadius = Math.asin(bodyRadius / dist);
-  const sep = Math.acos(Math.min(1, Math.max(-1, along / dist)));
+  const sep = Math.acos(clamp(along / dist, -1, 1));
   const overlap = circleOverlapArea(sunAngRadius, bodyAngRadius, sep);
   return 1 - overlap / (Math.PI * sunAngRadius * sunAngRadius);
 }

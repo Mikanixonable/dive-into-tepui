@@ -1,5 +1,6 @@
 // 3D 空間の点へ重ねる DOM ラベル(縮尺・天球の方角)の、画面座標への写像と配置。
 import type * as THREE from 'three/webgpu';
+import { clamp } from '../math/scalar';
 import { ndcToScreen } from '../math/projection';
 import { FONT_SCENE_LABEL, Z_SCENE_LABEL } from '../theme';
 import type { Viewport } from './viewport';
@@ -31,8 +32,8 @@ export function placeScreenLabel(
 ): boolean {
   const s = projectToScreen(p, camera, viewport);
   if (s === null) return false;
-  el.style.left = `${Math.max(margin, Math.min(viewport.width - margin, s.x))}px`;
-  el.style.top = `${Math.max(margin, Math.min(viewport.height - margin, s.y + dy))}px`;
+  el.style.left = `${clamp(s.x, margin, viewport.width - margin)}px`;
+  el.style.top = `${clamp(s.y + dy, margin, viewport.height - margin)}px`;
   el.style.display = '';
   return true;
 }

@@ -6,6 +6,8 @@
 // ---- 分光の物理定数 ----------------------------------------------------------
 
 // 太陽の有効温度 [K]。直射日光の分光分布の近似として黒体を採る。
+import { clamp01 } from '../math/scalar';
+
 export const SOLAR_TEMPERATURE = 5772;
 
 // レイリー散乱の、海面 1013.25 hPa での波長ごとの光学的厚み。Bodhaine et al. (1999)
@@ -283,9 +285,9 @@ export function solarSpectrumSrgb(
     (lambdaUm) => planck(lambdaUm, SOLAR_TEMPERATURE) * Math.exp(-opticalDepthAt(lambdaUm)),
   ));
   return [
-    Math.min(Math.max(transmitted[0] / SUN_OPEN_SRGB[0], 0), 1),
-    Math.min(Math.max(transmitted[1] / SUN_OPEN_SRGB[1], 0), 1),
-    Math.min(Math.max(transmitted[2] / SUN_OPEN_SRGB[2], 0), 1),
+    clamp01(transmitted[0] / SUN_OPEN_SRGB[0]),
+    clamp01(transmitted[1] / SUN_OPEN_SRGB[1]),
+    clamp01(transmitted[2] / SUN_OPEN_SRGB[2]),
   ];
 }
 const SUN_OPEN_SRGB = xyzToLinearSrgb(...integrateSpectrum(

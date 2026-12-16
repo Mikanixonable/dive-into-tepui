@@ -17,7 +17,7 @@ import {
 } from 'three/tsl';
 import type { RingArcDef, RingOpticsDef } from '../../physics/celestial-body-def';
 import { viewRayAt } from '../pipeline/view-ray';
-import { clamp01 } from '../../math/scalar';
+import { clamp, clamp01 } from '../../math/scalar';
 import type { SunLight } from '../pipeline/sun-light';
 import type { BodyShadow } from '../pipeline/shadow/body-shadow';
 import type { FloatNode, Vec3Node } from '../tsl-types';
@@ -150,7 +150,7 @@ function bakeRingOptics(geometry: THREE.BufferGeometry, optics: RingOpticsDef): 
   // 物理的にありえない値を丸める — グラフは属性をそのまま使う。
   const tauNormal = Math.max(0, optics.normalOpticalDepth);
   const albedo = clamp01(optics.singleScatteringAlbedo);
-  const phaseG = Math.max(-0.999, Math.min(0.999, optics.phaseG));
+  const phaseG = clamp(optics.phaseG, -0.999, 0.999);
   for (let i = 0; i < count; i++) {
     values[i * 3] = tauNormal;
     values[i * 3 + 1] = albedo;

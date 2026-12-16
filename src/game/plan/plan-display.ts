@@ -1,5 +1,6 @@
 // 操作対象の軌道計画の姿の表示(両ビュー常駐)。どの計画をいつ描くかを決め、計画折れ線
 // (PlanPath)を駆動して、表示時刻の計画上の自機位置ゴースト(⬢ plannedPlayer マーカー)を置く。
+import { clamp } from '../../math/scalar';
 import type { ViewMode } from '../view/view-mode';
 import { type Vec3, len, sub } from '../../math/vec3';
 import { strongestAttractor } from '../../physics/attractor';
@@ -344,7 +345,7 @@ export class PlanDisplay {
       const icon = icons[i]!;
       const occluded = view === 'map' && this.occludedByCelestialBody(cameraPos, icon.pos, displayTime);
       const p = projected[i]!;
-      const depth = finestShown === null ? 0 : Math.min(Math.max(icon.rank - finestShown, 0), maxDepth);
+      const depth = finestShown === null ? 0 : clamp(icon.rank - finestShown, 0, maxDepth);
       const base = {
         id: icon.key, cls: 'mk-plantick', sym: tickSvg(PLAN_TICK_RADIUS_PX[depth]!), markup: true,
         priority: MARKER_PRIORITY.NONE,

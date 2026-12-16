@@ -1,5 +1,6 @@
 // モジュール船 entity の船体・操縦・戦闘・接舷・分離・直列化のライフサイクルを所有する。
 import type * as THREE from 'three/webgpu';
+import { clamp } from '../../math/scalar';
 import type { ViewMode } from '../view/view-mode';
 import { deserializeAttitude, type Attitude } from '../../physics/attitude';
 import { qFromBasis } from '../../math/quat';
@@ -368,7 +369,7 @@ export class ModularShip extends CombatShipEntity implements Controllable {
     for (const module of this.assembly.modules) {
       if (remaining <= 0 || module.hp <= 0) continue;
       const maxHp = this.assembly.definition(module.id)?.maxHp ?? module.hp;
-      const repaired = Math.min(remaining, Math.max(0, maxHp - module.hp));
+      const repaired = clamp(maxHp - module.hp, 0, remaining);
       if (repaired > 0) this.assembly.setHp(module.id, module.hp + repaired);
       remaining -= repaired;
     }

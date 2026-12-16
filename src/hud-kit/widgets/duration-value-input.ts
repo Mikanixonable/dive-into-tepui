@@ -1,4 +1,5 @@
 // 秒数の数値入力と単位(時・日・月・年)の切り替えを組み合わせた入力部品。
+import { clamp } from '../../math/scalar';
 import { SegmentedControl } from './segmented-control';
 import { ValueInput } from './value-input';
 
@@ -81,7 +82,7 @@ export class DurationValueInput {
   // ValueInput が確定した生の文字列をレンジへクランプして通知する。
   private commitText(text: string): void {
     const unitSec = UNIT_SEC[this.unitValue];
-    const sec = Math.max(this.minSec, Math.min(this.maxSec, Number(text) * unitSec));
+    const sec = clamp(Number(text) * unitSec, this.minSec, this.maxSec);
     this.lastSec = sec;
     this.value.setValue(fmtInputSec(sec / unitSec));
     this.onCommit(sec);

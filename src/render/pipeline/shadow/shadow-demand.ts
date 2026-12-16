@@ -5,6 +5,7 @@
 // 影の実寸は影を落とすものの実寸に等しいので、画面上の粗さは影が落ちる面までの距離だけで決まる。
 // 影を落とすものも受け手も外接球で近似する — 偽陽性は「余分に細かい枠を作る」側へ倒れるので安全。
 import { metersPerPixelAtDepth } from '../../../math/projection';
+import { clamp } from '../../../math/scalar';
 
 /**
  * 受け手が要求する texel の実寸 [m]。小さいほど厳しい。texelsPerPixel は画面 1 px あたり何 texel
@@ -61,5 +62,5 @@ export function insideBox(
  */
 export function anchorAxis(p: number, min: number, max: number, retreat: boolean): number {
   if (retreat) return (min + max) / 2;
-  return Math.min(Math.max(p, min), max);
+  return clamp(p, min, max);
 }

@@ -1,7 +1,7 @@
 // モジュール定義から HP・温度・資源を持つ可変 instance を生成・複製する。
 import type { ShipModuleDefinition, ShipModuleKind, FuelKind } from './ship-module-definition';
 import { MAG_ROUNDS, START_SPARE_MAGS } from '../player/ammo-spec';
-import { clamp01 } from '../../math/scalar';
+import { clamp, clamp01 } from '../../math/scalar';
 
 interface InstanceBase {
   readonly id: string;
@@ -61,7 +61,7 @@ function instanceId(): string {
 }
 
 function normalizedHp(value: number | null, maxHp: number): number {
-  return value !== null && Number.isFinite(value) ? Math.max(0, Math.min(maxHp, value)) : maxHp;
+  return value !== null && Number.isFinite(value) ? clamp(value, 0, maxHp) : maxHp;
 }
 
 function normalizedFraction(value: number | null): number {
@@ -70,11 +70,11 @@ function normalizedFraction(value: number | null): number {
 
 // 0 以上 max 以下の整数。読めない値は fallback。
 function normalizedCount(value: number | null, max: number, fallback: number): number {
-  return value !== null && Number.isFinite(value) ? Math.max(0, Math.min(max, Math.floor(value))) : fallback;
+  return value !== null && Number.isFinite(value) ? clamp(Math.floor(value), 0, max) : fallback;
 }
 
 function normalizedFuel(value: number | null, capacity: number): number {
-  return value !== null && Number.isFinite(value) ? Math.max(0, Math.min(capacity, value)) : capacity;
+  return value !== null && Number.isFinite(value) ? clamp(value, 0, capacity) : capacity;
 }
 
 // 定義と任意の保存 state から、assembly が所有する可変 instance を作る。

@@ -2,6 +2,7 @@
 // まとめて描く。animate のときは曲線のパラメータ(周期に対する経過時刻の割合)に沿って等速で
 // 進める — 軌道上では近点で速く・遠点で遅く動く(SPEC/MAP.md)。
 import * as THREE from 'three/webgpu';
+import { clamp } from '../../../math/scalar';
 import type { GuideCurve } from './guide-curve';
 import { metersPerPixelFromTanHalfFov, MIN_DEPTH } from '../../../math/projection';
 import { InstancedPool } from '../../instanced-pool';
@@ -121,7 +122,7 @@ export class DirectionMarkers {
   // 'many' モードで並べる個数。周回数に比例させ、1〜MAX_MARKERS_PER_LOOP 個に収める。
   private manyCount(revolutions: number): number {
     const count = Math.round(revolutions * MANY_MARKERS_PER_REVOLUTION);
-    return Math.max(1, Math.min(MAX_MARKERS_PER_LOOP, count));
+    return clamp(count, 1, MAX_MARKERS_PER_LOOP);
   }
 
   // 曲線のパラメータ phase(0..1)の位置に、描かれている曲線の接線を進行方向としたマーカーを

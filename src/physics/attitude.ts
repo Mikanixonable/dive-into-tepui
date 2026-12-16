@@ -1,6 +1,7 @@
 // 剛体姿勢力学: クォータニオン + 機体座標系角速度をオイラーの運動方程式で積分。
 // 非対称な慣性主軸を与えると中間軸まわりの回転が不安定化し、
 // ジャニベコフ効果(デブリの周期的な反転)が自然に現れる。
+import { clamp } from '../math/scalar';
 import { type Vec3, add, addScaled, cross, len, scale, sub, v3, type SerializedVec3 } from '../math/vec3';
 import { type Quat, qMul, qNormalize, qFromAxisAngle, qInvert, qRotate, qFromForwardUp } from '../math/quat';
 
@@ -138,7 +139,7 @@ export function attitudeAlignError(desiredFwd: Vec3, desiredUp: Vec3, q: Quat): 
   const qCurInv = qInvert(q);
   // ワールド系での誤差回転: qCurrent を qDesired へ重ねる回転
   const qErr = qMul(qDesired, qCurInv);
-  const w = Math.max(-1, Math.min(1, qErr.w));
+  const w = clamp(qErr.w, -1, 1);
   let angle = 2 * Math.acos(w);
   if (angle > Math.PI) angle -= 2 * Math.PI;
   const s = Math.sqrt(Math.max(0, 1 - w * w));

@@ -3,7 +3,7 @@
 
 import * as THREE from 'three/webgpu';
 import { MaxHeap } from '../math/max-heap';
-import { clamp01 } from '../math/scalar';
+import { clamp, clamp01 } from '../math/scalar';
 import { CameraScale } from './camera/camera-scale';
 import type { LineStyle } from './lines/line-style';
 import { markOverlay } from './pipeline/lit-layer';
@@ -248,7 +248,7 @@ export class Curve {
     const bx = x1 - mx, by = y1 - my, bz = z1 - mz;
     const aLen = Math.hypot(ax, ay, az), bLen = Math.hypot(bx, by, bz);
     const turn = aLen > 0 && bLen > 0
-      ? Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by + az * bz) / (aLen * bLen))))
+      ? Math.acos(clamp((ax * bx + ay * by + az * bz) / (aLen * bLen), -1, 1))
       : 0;
 
     return Math.max(sagittaPx / MAX_SAGITTA_PX, turn / MAX_EDGE_TURN);

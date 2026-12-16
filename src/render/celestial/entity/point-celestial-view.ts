@@ -1,6 +1,7 @@
 // 遠くでは輝点として見える惑星の見た目。見かけ直径が閾値未満なら実体を隠し、天球殻上の
 // 輝点スプライトへ切り替える。積雲の殻・オーロラ・同期軌道リングも持てる。
 import * as THREE from 'three/webgpu';
+import { clamp } from '../../../math/scalar';
 import type { WebGPURenderer } from 'three/webgpu';
 import { lambertSphereIrradiance } from '../../../physics/lambert-sphere';
 import { CELESTIAL_SHELL_RADIUS, POINT_IMAGE_SIZE } from '../starfield';
@@ -222,8 +223,7 @@ export class PointCelestialView extends SphereCelestialView {
     // 位相角は天体から見た恒星方向と観測者方向(-p̂)の成す角。描画座標は ECI の平行移動なので、
     // ECI の sunDir と描画座標の p̂ の向きを混ぜてよい。
     tmpToObserver.copy(p).negate().normalize();
-    const cosPhase = Math.max(-1, Math.min(1,
-      sunDir.x * tmpToObserver.x + sunDir.y * tmpToObserver.y + sunDir.z * tmpToObserver.z));
+    const cosPhase = clamp(sunDir.x * tmpToObserver.x + sunDir.y * tmpToObserver.y + sunDir.z * tmpToObserver.z, -1, 1);
     const irradiance = lambertSphereIrradiance(
       this.surface.photometry?.bondAlbedo ?? rec709Luminance(DEFAULT_ALBEDO),
       sunIrradianceAt(star, pos, displayTime), radius, observerDistance, Math.acos(cosPhase),

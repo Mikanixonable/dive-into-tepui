@@ -1,5 +1,6 @@
 // 機関砲の砲身・給弾部・排莢部・後座部を、射撃と表示時刻に沿って動かす。
 import * as THREE from 'three/webgpu';
+import { clamp } from '../../../math/scalar';
 import { MAG_ROUNDS } from '../../../game/player/ammo-spec';
 import type { ModularShipView } from './modular-ship-view';
 import { semanticAnchorName } from './ship-module-models';
@@ -125,7 +126,7 @@ export class WeaponDrives {
     recoilInputs: readonly WeaponRecoilInput[] = [],
   ): void {
     const parts = drivenParts(ship, modules);
-    const dt = this.lastDisplayTime === null ? 0 : Math.min(MAX_STEP, Math.max(0, displayTime - this.lastDisplayTime));
+    const dt = this.lastDisplayTime === null ? 0 : clamp(displayTime - this.lastDisplayTime, 0, MAX_STEP);
     this.lastDisplayTime = displayTime;
     forgetStale(this.states, parts.map(part => part.anchor));
     this.syncRecoil(ship, modules, recoilInputs, gunFireRate > 0, displayTime, dt);
@@ -295,7 +296,7 @@ function recoilDisplacement(
 ): number {
   const held = travel * RECOIL_SUSTAINED_SET_BACK * setBack;
   const kick = shot === null ? 0 : kickProfile(shot, displayTime);
-  return Math.min(travel, Math.max(0, held + (travel - held) * kick));
+  return clamp(held + (travel - held) * kick, 0, travel);
 }
 
 // 1発の後座の形。発射から後座端(1)まで素早く下がり、復座で 0 を越えて小さく押し戻されてから 0 へ収まる。

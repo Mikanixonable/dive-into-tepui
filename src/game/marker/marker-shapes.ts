@@ -1,6 +1,8 @@
 // マップ上の物体マーカーに使う SVG 文字列を生成する。
 
 
+import { clamp } from '../../math/scalar';
+
 const COLOR_MARKER_HP_EMPTY = 'rgba(120, 125, 130, .2)';
 
 export const SHIP_ARROWHEAD_POINTS = '12,1.5 17.5,21 12,16.5 6.5,21';
@@ -32,7 +34,7 @@ export function baseMarkerSvg(): string {
 // 分割数は3の倍数へ丸めるため、将来HPが12/18になっても多重リングへ拡張しやすい。
 export function triangleHpMarkerSvg(hp: number, maxHp: number): string {
   const segments = Math.max(3, Math.round(maxHp / 3) * 3);
-  const lit = Math.max(0, Math.min(segments, Math.round((hp / maxHp) * segments)));
+  const lit = clamp(Math.round((hp / maxHp) * segments), 0, segments);
   // 正三角形のシルエット(辺長18、外接円中心は(12,12))。
   const points: [number, number][] = [[12, 3], [21, 18.588], [3, 18.588]];
   const lines: string[] = [];

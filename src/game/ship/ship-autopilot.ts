@@ -2,6 +2,7 @@
 // ノード1つを「ノード時刻をほぼ中心とする燃焼」へ変換し、燃焼時間はロケット方程式から、
 // 推力方向は残りの必要速度変化(必要速度誘導)から随時求める。燃焼の開始・終了は時刻指定の
 // 出来事として刻みを区切り、燃焼中は時間加速倍率によらない細かさで進める。
+import { clamp } from '../../math/scalar';
 import { attitudeAlignTorque, type Attitude } from '../../physics/attitude';
 import type { CelestialBody } from '../../physics/celestial-body';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
@@ -107,9 +108,7 @@ function noseDirection(att: Attitude): Vec3 {
 // 機首 forward と燃焼方向 desired の角度誤差 [rad]。
 function aimError(att: Attitude, desired: Vec3): number {
   const nose = noseDirection(att);
-  const cos = Math.max(-1, Math.min(1,
-    (nose.x * desired.x + nose.y * desired.y + nose.z * desired.z)
-    / (len(nose) * len(desired))));
+  const cos = clamp((nose.x * desired.x + nose.y * desired.y + nose.z * desired.z) / (len(nose) * len(desired)), -1, 1);
   return Math.acos(cos);
 }
 

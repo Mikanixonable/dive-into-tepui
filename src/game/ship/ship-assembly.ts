@@ -4,7 +4,7 @@ import {
   finiteQuat, LOCAL_UP, Q_IDENTITY, qFromAxisAngle, qMul,
 } from '../../math/quat';
 import { finiteVec, v3 } from '../../math/vec3';
-import { clamp01 } from '../../math/scalar';
+import { clamp, clamp01 } from '../../math/scalar';
 import {
   SHIP_MODULE_CATALOG, type ShipModuleCatalog,
 } from './ship-module-catalog';
@@ -403,7 +403,7 @@ export class ShipAssembly {
     const node = this.nodes.get(id);
     if (node === undefined || node.instance.kind !== 'weapon') throw new Error(`unknown weapon module: ${id}`);
     if (!Number.isFinite(ammo.rounds) || !Number.isFinite(ammo.mags)) throw new Error(`ammo must be finite: ${id}`);
-    node.instance.rounds = Math.max(0, Math.min(MAG_ROUNDS, Math.floor(ammo.rounds)));
+    node.instance.rounds = clamp(Math.floor(ammo.rounds), 0, MAG_ROUNDS);
     node.instance.mags = Math.max(0, Math.floor(ammo.mags));
   }
 
@@ -413,7 +413,7 @@ export class ShipAssembly {
     if (node === undefined) throw new Error(`unknown module: ${id}`);
     if (!Number.isFinite(hp)) throw new Error(`module hp must be finite: ${id}`);
     const maxHp = this.catalog.require(node.instance.definitionId).maxHp;
-    node.instance.hp = Math.max(0, Math.min(maxHp, hp));
+    node.instance.hp = clamp(hp, 0, maxHp);
   }
 
   // 健全な cockpit が無ければ material、健全な dock があれば base、それ以外は ship。

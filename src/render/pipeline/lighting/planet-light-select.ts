@@ -1,5 +1,6 @@
 // 「どの天体を光源として扱うか」を決める。基準点へ届ける放射照度が強い順にスロット本数まで
 // 返す。天体が枠から外れるのは、より明るい天体に追い越されたときだけ。
+import { clamp } from '../../../math/scalar';
 import { lambertPhase } from '../../../physics/lambert-sphere';
 import { sunlitFactor } from '../../../physics/shadow';
 import { isStar } from '../../../physics/celestial-body-def';
@@ -73,7 +74,7 @@ export function selectPlanetLights<T extends CelestialBody>(
     const dist = Math.max(len(toReference), celestialBody.def.radius);
     // 位相角: 天体から見た主星と基準点のなす角。
     const cosAlpha = toSun === null ? 1 : dot(toSun, toReference) / (len(toSun) * dist);
-    const phaseAngle = Math.acos(Math.min(1, Math.max(-1, cosAlpha)));
+    const phaseAngle = Math.acos(clamp(cosAlpha, -1, 1));
     const base = planetRadiance(albedo, sunIrradiance);
     // 順位づけは基準点へ届く明るさで測るので、位相も掛ける。
     const bound = planetLightStrength(base, celestialBody.def.radius, dist, phaseAngle);

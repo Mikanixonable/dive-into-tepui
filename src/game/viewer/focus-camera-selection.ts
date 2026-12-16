@@ -4,6 +4,7 @@ import {
 } from '../../math/quat';
 import { sphericalOffset, type PolarEuler } from '../../math/polar-euler';
 import { metersPerPixelAtDepth, tanHalfFov, type ProjectionMode } from '../../math/projection';
+import { clamp } from '../../math/scalar';
 import {
   addScaled, cross, len, lenSq, norm, projectOntoPlane, scale, type SerializedVec3, type Vec3, v3,
 } from '../../math/vec3';
@@ -124,7 +125,7 @@ export function rotationFollowKey(follow: CameraRotationFollow | null): string {
 
 // 正射影の半高さ [m] を許容範囲へ収める。
 function clampOrthographicHalfHeight(halfHeight: number): number {
-  return Math.max(FOCUS_CAMERA_MIN_DIST * 1e-6, Math.min(FOCUS_CAMERA_MAX_DIST, halfHeight));
+  return clamp(halfHeight, FOCUS_CAMERA_MIN_DIST * 1e-6, FOCUS_CAMERA_MAX_DIST);
 }
 
 // 垂直画角 [deg] を許容範囲へ収める。有限でない値は既定へ落とす。
@@ -498,7 +499,7 @@ export class FocusCameraSelection implements FocusCameraSource {
     const minDistance = body === null ? ENTITY_MIN_DIST
       : body.kind === 'planet' ? body.def.radius + PLANET_MIN_ALTITUDE
       : Math.max(FOCUS_CAMERA_MIN_DIST, body.def.radius);
-    this._distance = Math.max(minDistance, Math.min(FOCUS_CAMERA_MAX_DIST, distance));
+    this._distance = clamp(distance, minDistance, FOCUS_CAMERA_MAX_DIST);
   }
 
   // 注視点からのずらしを消し、視線を対象の中心へ戻す。

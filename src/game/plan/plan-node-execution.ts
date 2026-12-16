@@ -1,4 +1,5 @@
 // 直近ノードの実行の規則: 実行時刻を過ぎたノードの消化と、接近・達成の記録。
+import { clamp } from '../../math/scalar';
 import {
   deserializeKinematicState, serializeKinematicState, type KinematicState, type SerializedKinematicState,
 } from '../../physics/kinematic-state';
@@ -117,7 +118,7 @@ function sameState(a: KinematicState, b: KinematicState): boolean {
 // 2 軌道の近さ判定(長半径・離心率・軌道面)
 function orbitalElementsClose(a: OrbitalElements, b: OrbitalElements): boolean {
   if (!isFinite(a.a) || !isFinite(b.a) || a.a <= 0 || b.a <= 0) return false;
-  const planeCos = Math.max(-1, Math.min(1, dot(a.hHat, b.hHat)));
+  const planeCos = clamp(dot(a.hHat, b.hHat), -1, 1);
   return (
     Math.abs(a.a - b.a) / b.a < NODE_TOL_SMA &&
     Math.abs(a.e - b.e) < NODE_TOL_ECC &&

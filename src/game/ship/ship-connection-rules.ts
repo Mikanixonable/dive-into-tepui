@@ -1,6 +1,7 @@
 // 接舷・分離・修理の可否判定と、その物理量の純粋な規則。
 // 命令の適用は modular-ship-connection-operations が担う。
 import { LOCAL_FORWARD, qMul, qRotate, type Quat } from '../../math/quat';
+import { clamp } from '../../math/scalar';
 import { add, addScaled, dot, len, norm, scale, sub, type Vec3 } from '../../math/vec3';
 import { pointVelocityAt } from '../../physics/attitude';
 import type { ModularShip } from './modular-ship';
@@ -65,7 +66,7 @@ export function dockingEligibility(
   if (first.capabilities.modules('cockpit', true).length === 0
     && second.capabilities.modules('cockpit', true).length === 0) reasons.push('健全なコックピットがありません');
   const distance = firstPose && secondPose ? len(sub(firstPose.point, secondPose.point)) : Infinity;
-  const facing = firstPose && secondPose ? Math.max(-1, Math.min(1, -dot(firstPose.axis, secondPose.axis))) : -1;
+  const facing = firstPose && secondPose ? clamp(-dot(firstPose.axis, secondPose.axis), -1, 1) : -1;
   const angle = Math.acos(facing);
   const relativeSpeed = firstPose && secondPose ? len(sub(firstPose.velocity, secondPose.velocity)) : Infinity;
   if (distance > DOCKING_MAX_DISTANCE) reasons.push('接舷部までの距離が遠すぎます');

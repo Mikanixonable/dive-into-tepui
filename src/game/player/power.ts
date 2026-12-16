@@ -1,4 +1,5 @@
 // 太陽電池の蓄電状態と発電量を、搭載 module の姿勢・展開度から求める。
+import { clamp } from '../../math/scalar';
 import type { Attitude } from '../../physics/attitude';
 import { LOCAL_UP, qRotate } from '../../math/quat';
 import { type Vec3, dot } from '../../math/vec3';
@@ -26,7 +27,7 @@ export interface SerializedPowerSystem extends SerializedDeployablePanelSet {
 
 function validCharge(value: number | null): number | null {
   return value !== null && Number.isFinite(value)
-    ? Math.max(0, Math.min(POWER_CAPACITY, value)) : null;
+    ? clamp(value, 0, POWER_CAPACITY) : null;
 }
 
 export class PowerSystem {

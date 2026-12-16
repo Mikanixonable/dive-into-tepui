@@ -1,6 +1,7 @@
 // 透視/平行の THREE カメラ実体を所有し、論理視点をそのフレームの表示値へ確定する。
 // 投影行列・近遠クリップ面・描画原点は、1回の sync が作る CameraFrame にまとまる。
 import * as THREE from 'three/webgpu';
+import { clamp } from '../../math/scalar';
 import { CELESTIAL_SHELL_RADIUS } from '../celestial/starfield';
 import { FloatingOrigin } from './floating-origin';
 import { len, sub, type Vec3 } from '../../math/vec3';
@@ -46,7 +47,7 @@ function nearClip(clipFovDeg: number, clipDistance: number, viewport: Viewport):
 
 // 遠クリップ距離 [m]。引いたカメラでも、遠方天体と注視点より奥の軌道線を far の内に収める。
 export function farClip(clipDistance: number): number {
-  return Math.min(FAR_MAX, Math.max(FAR_MIN, clipDistance * FAR_RATIO));
+  return clamp(clipDistance * FAR_RATIO, FAR_MIN, FAR_MAX);
 }
 
 // 論理カメラの状態(Viewpoint)を、描画原点 origin を差し引いて THREE カメラへ反映する。
