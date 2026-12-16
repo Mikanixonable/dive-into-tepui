@@ -1,0 +1,359 @@
+From 502f4df5a272f38a609b415e301e5fb4f30794b3 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Tue, 15 Dec 2026 14:58:49 +0000
+Subject: [PATCH 03/14] =?UTF-8?q?refactor(math):=20clamp=20=E7=B3=BB?=
+ =?UTF-8?q?=E3=83=A6=E3=83=BC=E3=83=86=E3=82=A3=E3=83=AA=E3=83=86=E3=82=A3?=
+ =?UTF-8?q?=E3=81=AE=E9=87=8D=E8=A4=87=E3=82=92=E9=9B=86=E7=B4=84=E3=81=99?=
+ =?UTF-8?q?=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+clamp の定義が physics・game・render の各所に 5 定義と
+clamp01 が 2 定義散っていたため、math/scalar へ一本化した。
+判定式は同一で挙動は不変。
+
+- 通常版(belt-physics・capped-cylinder-contact・
+  capsule-contact)は clamp へ。NaN は伝播する
+- 有限でなければ下限へ倒す変種(guide-value-field・
+  orbit-guide-settings)は clampFinite へ改名して分離
+- clamp01 は aurora-field の分を集約。front-skeleton の
+  同名定義は雲トラック停止中のため触れず残置
+- src 125041 → 125036 行(-5)
+---
+ src/game/hud/panels/guide-value-field.ts | 26 ++++++++-----------
+ src/game/player/belt-physics.ts          |  6 +----
+ src/game/viewer/orbit-guide-settings.ts  | 24 +++++++----------
+ src/math/scalar.ts                       | 16 ++++++++++++
+ src/physics/capped-cylinder-contact.ts   |  5 +---
+ src/physics/capsule-contact.ts           |  5 +---
+ src/render/celestial/aurora-field.ts     |  5 +---
+ tests/math/scalar.test.ts                | 33 ++++++++++++++++++++++++
+ 8 files changed, 74 insertions(+), 46 deletions(-)
+ create mode 100644 src/math/scalar.ts
+ create mode 100644 tests/math/scalar.test.ts
+
+diff --git a/src/game/hud/panels/guide-value-field.ts b/src/game/hud/panels/guide-value-field.ts
+index 7f5e493d6..235b1ddcc 100644
+--- a/src/game/hud/panels/guide-value-field.ts
++++ b/src/game/hud/panels/guide-value-field.ts
+@@ -6,6 +6,7 @@ import {
+ } from '../../viewer/orbit-guide-settings';
+ import { sunSyncRevsPerDayRange } from '../../../physics/earth-reference-orbits';
+ import { J2_EARTH, MU_EARTH, R_EARTH_EQ } from '../../celestial/solar-system/earth-system';
++import { clampFinite } from '../../../math/scalar';
+ import type { DirectionMarkerMode } from '../../../render/celestial/orbit-guide/direction-markers';
+ 
+ // 太陽同期条件が成立する「1日あたり周回数」の範囲。
+@@ -31,15 +32,10 @@ interface ValueMapping {
+   readonly unit?: string;
+ }
+ 
+-// value を [lo, hi] へ切り詰める。有限でなければ lo。
+-function clamp(value: number, lo: number, hi: number): number {
+-  return Number.isFinite(value) ? Math.min(hi, Math.max(lo, value)) : lo;
+-}
+-
+ export const RANGE_MAPPING: ValueMapping = {
+   sliderMin: 0, sliderMax: 100, sliderStep: 1,
+   toSlider: (v) => Math.round(v * 100), fromSlider: (raw) => raw / 100,
+-  format: (v) => v.toFixed(2), parse: (text) => clamp(Number(text), 0, 1),
++  format: (v) => v.toFixed(2), parse: (text) => clampFinite(Number(text), 0, 1),
+   inputMin: 0, inputMax: 1, inputStep: 0.01,
+ };
+ 
+@@ -51,7 +47,7 @@ function integerCountMapping(max: number): ValueMapping {
+   return {
+     sliderMin: 1, sliderMax: max, sliderStep: 1,
+     toSlider: (v) => Math.round(v), fromSlider: (raw) => Math.round(raw),
+-    format: (v) => String(Math.round(v)), parse: (text) => Math.round(clamp(Number(text), 1, max)),
++    format: (v) => String(Math.round(v)), parse: (text) => Math.round(clampFinite(Number(text), 1, max)),
+     inputMin: 1, inputMax: max, inputStep: 1,
+   };
+ }
+@@ -66,7 +62,7 @@ export const AMPLITUDE_MAPPING: ValueMapping = {
+   sliderMin: 0, sliderMax: 1000, sliderStep: 1,
+   toSlider: (v) => {
+     const ratio = LISSAJOUS_AMPLITUDE_MAX / LISSAJOUS_AMPLITUDE_MIN;
+-    const clamped = clamp(v, LISSAJOUS_AMPLITUDE_MIN, LISSAJOUS_AMPLITUDE_MAX);
++    const clamped = clampFinite(v, LISSAJOUS_AMPLITUDE_MIN, LISSAJOUS_AMPLITUDE_MAX);
+     return Math.round((Math.log(clamped / LISSAJOUS_AMPLITUDE_MIN) / Math.log(ratio)) * 1000);
+   },
+   fromSlider: (raw) => {
+@@ -74,14 +70,14 @@ export const AMPLITUDE_MAPPING: ValueMapping = {
+     return LISSAJOUS_AMPLITUDE_MIN * Math.pow(ratio, raw / 1000);
+   },
+   format: (v) => v.toFixed(3),
+-  parse: (text) => clamp(Number(text), LISSAJOUS_AMPLITUDE_MIN, LISSAJOUS_AMPLITUDE_MAX),
++  parse: (text) => clampFinite(Number(text), LISSAJOUS_AMPLITUDE_MIN, LISSAJOUS_AMPLITUDE_MAX),
+   inputMin: LISSAJOUS_AMPLITUDE_MIN, inputMax: LISSAJOUS_AMPLITUDE_MAX, inputStep: 0.01,
+ };
+ 
+ export const PHASE_MAPPING: ValueMapping = {
+   sliderMin: 0, sliderMax: 628, sliderStep: 1,
+   toSlider: (v) => Math.round((v / (2 * Math.PI)) * 628), fromSlider: (raw) => (raw / 628) * 2 * Math.PI,
+-  format: (v) => v.toFixed(2), parse: (text) => clamp(Number(text), 0, 2 * Math.PI),
++  format: (v) => v.toFixed(2), parse: (text) => clampFinite(Number(text), 0, 2 * Math.PI),
+   inputMin: 0, inputMax: Number((2 * Math.PI).toFixed(2)), inputStep: 0.01, unit: 'rad',
+ };
+ 
+@@ -93,10 +89,10 @@ export const JACOBI_MAPPING: ValueMapping = {
+   // 太陽-地球系の C(L1)〜C(L5) は 3.0000 付近へ 10⁻⁵ の幅で密集するので、スライダーも表示も
+   // その差が見える刻みにする(地球-月系は 3.0〜3.2 に広がるので同じ刻みで足りる)。
+   sliderMin: 0, sliderMax: 40000, sliderStep: 1,
+-  toSlider: (v) => Math.round((clamp(v, 2.5, 6.5) - 2.5) * 10000),
++  toSlider: (v) => Math.round((clampFinite(v, 2.5, 6.5) - 2.5) * 10000),
+   fromSlider: (raw) => 2.5 + raw / 10000,
+   format: (v) => v.toFixed(5),
+-  parse: (text) => clamp(Number(text), 2.5, 6.5),
++  parse: (text) => clampFinite(Number(text), 2.5, 6.5),
+   inputMin: 2.5, inputMax: 6.5, inputStep: 0.00001,
+ };
+ 
+@@ -218,8 +214,8 @@ export function syncSunSyncValidRange(
+ // 近地点高度 [m]。モルニヤ・ツンドラ軌道の実用域(数百 km)を UI 上は km で見せる。
+ export const PERIGEE_ALTITUDE_MAPPING: ValueMapping = {
+   sliderMin: 200, sliderMax: 2000, sliderStep: 10,
+-  toSlider: (v) => Math.round(clamp(v / 1000, 200, 2000)), fromSlider: (raw) => raw * 1000,
+-  format: (v) => (v / 1000).toFixed(0), parse: (text) => clamp(Number(text), 200, 2000) * 1000,
++  toSlider: (v) => Math.round(clampFinite(v / 1000, 200, 2000)), fromSlider: (raw) => raw * 1000,
++  format: (v) => (v / 1000).toFixed(0), parse: (text) => clampFinite(Number(text), 200, 2000) * 1000,
+   inputMin: 200, inputMax: 2000, inputStep: 10, unit: 'km',
+ };
+ 
+@@ -227,7 +223,7 @@ export const PERIGEE_ALTITUDE_MAPPING: ValueMapping = {
+ export const RAAN_MAPPING: ValueMapping = {
+   sliderMin: 0, sliderMax: 3600, sliderStep: 1,
+   toSlider: (v) => Math.round(v * 10), fromSlider: (raw) => raw / 10,
+-  format: (v) => v.toFixed(1), parse: (text) => clamp(Number(text), 0, 360),
++  format: (v) => v.toFixed(1), parse: (text) => clampFinite(Number(text), 0, 360),
+   inputMin: 0, inputMax: 360, inputStep: 0.1, unit: '°',
+ };
+ 
+diff --git a/src/game/player/belt-physics.ts b/src/game/player/belt-physics.ts
+index 4a341e5af..784ee80a2 100644
+--- a/src/game/player/belt-physics.ts
++++ b/src/game/player/belt-physics.ts
+@@ -1,6 +1,7 @@
+ // マガジンベルトの鎖のたわみ・ねじれを機体座標系で解き、接触判定の代理を置く。
+ import { pointVelocityAt, type Attitude } from '../../physics/attitude';
+ import { LOCAL_RIGHT, qFromUnitVectors, qInvert, qMul, qRotate, type Quat } from '../../math/quat';
++import { clamp } from '../../math/scalar';
+ import { kinematicState } from '../../physics/kinematic-state';
+ import { type Vec3, add, addScaled, cross, len, norm, scale, sub, v3, type SerializedVec3 } from '../../math/vec3';
+ import { MAG_BELT_ANCHOR_X, MAG_BELT_PITCH } from '../../physics/player-shape';
+@@ -16,11 +17,6 @@ const BELT_SECTION_MASS = 5; // 接触で押し合うときの、節点1つの
+ const BELT_SECTION_RADIUS = 0.8; // 節点の接触半径 [m]
+ 
+ 
+-// v を [lo, hi] にクランプする。
+-function clamp(v: number, lo: number, hi: number): number {
+-  return Math.max(lo, Math.min(hi, v));
+-}
+-
+ // 鎖の節点の直列化した形。位置・前の位置・ねじれは吊り元から順に並ぶ。
+ export interface SerializedBeltPhysics {
+   readonly positions: SerializedVec3[];
+diff --git a/src/game/viewer/orbit-guide-settings.ts b/src/game/viewer/orbit-guide-settings.ts
+index 692fb3f6d..5f5912060 100644
+--- a/src/game/viewer/orbit-guide-settings.ts
++++ b/src/game/viewer/orbit-guide-settings.ts
+@@ -1,6 +1,7 @@
+ // 軌道ガイド(表示パネルの軌道ガイドタブ)の設定値。参照として描く軌道の種類ごとに、表示の
+ // 可否・本数・族の範囲・色・進行方向マーカー・安定度の見せ方と、直列化された形からの読み直しを持つ。
+ import type { CatalogSystemId } from '../../physics/orbit-catalog';
++import { clampFinite } from '../../math/scalar';
+ import type { DirectionMarkerMode } from '../../render/celestial/orbit-guide/direction-markers';
+ 
+ // 1種類あたりに描ける線の本数の上限。
+@@ -230,21 +231,16 @@ export const DEFAULT_ORBIT_GUIDE_SETTINGS: OrbitGuideSettings = {
+   },
+ };
+ 
+-// value を [lo, hi] へ切り詰める。有限でなければ lo。
+-function clamp(value: number, lo: number, hi: number): number {
+-  return Number.isFinite(value) ? Math.min(hi, Math.max(lo, value)) : lo;
+-}
+-
+ // 種類・小題に共通の値を整える。範囲の上下を揃え、本数と不透明度を丸める。
+ function normalizeSharedKindSettings<T extends GuideKindSharedSettings>(kind: T): T {
+-  const lo = clamp(kind.rangeMin, 0, 1);
+-  const hi = clamp(kind.rangeMax, 0, 1);
++  const lo = clampFinite(kind.rangeMin, 0, 1);
++  const hi = clampFinite(kind.rangeMax, 0, 1);
+   return {
+     ...kind,
+-    count: Math.max(1, Math.round(clamp(kind.count, 1, MAX_LINES_PER_KIND))),
++    count: Math.max(1, Math.round(clampFinite(kind.count, 1, MAX_LINES_PER_KIND))),
+     rangeMin: Math.min(lo, hi),
+     rangeMax: Math.max(lo, hi),
+-    opacity: clamp(kind.opacity, 0, 1),
++    opacity: clampFinite(kind.opacity, 0, 1),
+   };
+ }
+ 
+@@ -262,13 +258,13 @@ export function normalizeOrbitGuideSettings(settings: OrbitGuideSettings): Orbit
+     ...s,
+     repeatDays: Math.max(1, Math.round(s.repeatDays)),
+     revsPerRepeat: Math.max(1, Math.round(s.revsPerRepeat)),
+-    opacity: clamp(s.opacity, 0, 1),
++    opacity: clampFinite(s.opacity, 0, 1),
+   });
+   const clampCriticalInclination = (s: CriticalInclinationSettings): CriticalInclinationSettings => ({
+     ...s,
+     perigeeAltitude: Math.max(0, s.perigeeAltitude),
+     raan: ((s.raan % 360) + 360) % 360,
+-    opacity: clamp(s.opacity, 0, 1),
++    opacity: clampFinite(s.opacity, 0, 1),
+   });
+   return {
+     ...settings,
+@@ -278,8 +274,8 @@ export function normalizeOrbitGuideSettings(settings: OrbitGuideSettings): Orbit
+       ...settings.lissajous,
+       cycles: Math.max(1, Math.round(settings.lissajous.cycles)),
+       // Richardson近似の妥当域(目安 0〜0.3)へクランプする。
+-      inPlane: clamp(settings.lissajous.inPlane, 0.01, 0.3),
+-      outOfPlane: clamp(settings.lissajous.outOfPlane, 0.01, 0.3),
++      inPlane: clampFinite(settings.lissajous.inPlane, 0.01, 0.3),
++      outOfPlane: clampFinite(settings.lissajous.outOfPlane, 0.01, 0.3),
+     },
+     sunSync: clampSunSync(settings.sunSync),
+     dawnDusk: clampSunSync(settings.dawnDusk),
+@@ -289,7 +285,7 @@ export function normalizeOrbitGuideSettings(settings: OrbitGuideSettings): Orbit
+       ...zv,
+       jacobiMin: Math.min(zv.jacobiMin, zv.jacobiMax),
+       jacobiMax: Math.max(zv.jacobiMin, zv.jacobiMax),
+-      count: Math.max(1, Math.round(clamp(zv.count, 1, MAX_ZERO_VELOCITY_CURVES))),
++      count: Math.max(1, Math.round(clampFinite(zv.count, 1, MAX_ZERO_VELOCITY_CURVES))),
+     },
+   };
+ }
+diff --git a/src/math/scalar.ts b/src/math/scalar.ts
+new file mode 100644
+index 000000000..97c910dee
+--- /dev/null
++++ b/src/math/scalar.ts
+@@ -0,0 +1,16 @@
++// スカラー値の区間への丸め込み。
++
++// value を [lo, hi] へ丸め込む。NaN はそのまま伝播する。
++export function clamp(value: number, lo: number, hi: number): number {
++  return Math.max(lo, Math.min(hi, value));
++}
++
++// value を [lo, hi] へ丸め込む。有限でない value(NaN・±Infinity)は lo になる。
++export function clampFinite(value: number, lo: number, hi: number): number {
++  return Number.isFinite(value) ? Math.min(hi, Math.max(lo, value)) : lo;
++}
++
++// value を [0, 1] へ丸め込む。NaN はそのまま伝播する。
++export function clamp01(value: number): number {
++  return Math.max(0, Math.min(1, value));
++}
+diff --git a/src/physics/capped-cylinder-contact.ts b/src/physics/capped-cylinder-contact.ts
+index 97308327c..20ce09358 100644
+--- a/src/physics/capped-cylinder-contact.ts
++++ b/src/physics/capped-cylinder-contact.ts
+@@ -2,6 +2,7 @@
+ import {
+   add, addScaled, cross, dot, finiteVec, len, lenSq, norm, scale, sub, v3, type Vec3,
+ } from '../math/vec3';
++import { clamp } from '../math/scalar';
+ 
+ export interface CappedCylinder {
+   readonly center: Vec3;
+@@ -72,10 +73,6 @@ function finiteHit(hit: CappedCylinderHit | CappedCylinderRayHit): boolean {
+   return finiteVec(hit.point) && finiteVec(hit.normal) && Number.isFinite(magnitude);
+ }
+ 
+-function clamp(value: number, min: number, max: number): number {
+-  return Math.max(min, Math.min(max, value));
+-}
+-
+ function fallbackPerpendicular(axis: Vec3): Vec3 {
+   const reference = Math.abs(axis.x) < 0.8 ? v3(1, 0, 0) : v3(0, 1, 0);
+   const result = norm(cross(axis, reference));
+diff --git a/src/physics/capsule-contact.ts b/src/physics/capsule-contact.ts
+index af6d93477..c6d78abdd 100644
+--- a/src/physics/capsule-contact.ts
++++ b/src/physics/capsule-contact.ts
+@@ -1,6 +1,7 @@
+ // カプセル（中心線分を半径ぶん膨らませた形状）の接触幾何。
+ // 形状の中心・軸・寸法は呼び出し側がワールド座標へ変換して渡す。
+ import { add, addScaled, cross, dot, lenSq, norm, scale, sub, v3, type Vec3 } from '../math/vec3';
++import { clamp } from '../math/scalar';
+ 
+ export interface Capsule {
+   readonly center: Vec3;
+@@ -22,10 +23,6 @@ interface SegmentPair {
+ 
+ const EPSILON = 1e-12;
+ 
+-function clamp(value: number, min: number, max: number): number {
+-  return Math.max(min, Math.min(max, value));
+-}
+-
+ function capsuleEnds(capsule: Capsule): SegmentPair {
+   return {
+     a: addScaled(capsule.center, capsule.axis, -capsule.halfLength),
+diff --git a/src/render/celestial/aurora-field.ts b/src/render/celestial/aurora-field.ts
+index 64a869320..d5418a260 100644
+--- a/src/render/celestial/aurora-field.ts
++++ b/src/render/celestial/aurora-field.ts
+@@ -1,5 +1,6 @@
+ // 決定論的なオーロラ場モデル。地磁気座標系と発光計算を担当し、描画バッファは Aurora クラスが持つ。
+ import { dot, v3, type Vec3 } from '../../math/vec3';
++import { clamp01 } from '../../math/scalar';
+ 
+ interface AuroraFieldOptions {
+   readonly ovalLatitudeDeg: number;
+@@ -97,7 +98,3 @@ function wrapAngle(angle: number): number {
+   const wrapped = angle % (2 * Math.PI);
+   return wrapped < 0 ? wrapped + 2 * Math.PI : wrapped;
+ }
+-
+-function clamp01(value: number): number {
+-  return Math.max(0, Math.min(1, value));
+-}
+diff --git a/tests/math/scalar.test.ts b/tests/math/scalar.test.ts
+new file mode 100644
+index 000000000..cbd278a61
+--- /dev/null
++++ b/tests/math/scalar.test.ts
+@@ -0,0 +1,33 @@
++// scalar.ts の性質テスト。期待値の正本は「区間内はそのまま、区間外は近い側の端点へ寄る」
++// という丸め込みの定義と、有限でない入力に対する各関数の契約で、コードの現状ではない。
++import * as assert from 'node:assert/strict';
++import { test } from '../harness';
++import { clamp, clamp01, clampFinite } from '../../src/math/scalar';
++
++export function register(): void {
++  test('scalar: clamp は区間内をそのまま、区間外を端点へ丸め込む', () => {
++    assert.equal(clamp(0.5, 0, 1), 0.5);
++    assert.equal(clamp(-1, 0, 1), 0);
++    assert.equal(clamp(2, 0, 1), 1);
++    assert.equal(clamp(-5, -3, 3), -3);
++    assert.equal(clamp(Infinity, 0, 1), 1);
++    assert.equal(clamp(-Infinity, 0, 1), 0);
++    assert.ok(Number.isNaN(clamp(NaN, 0, 1)));
++  });
++
++  test('scalar: clampFinite は有限でない入力を下限へ倒す', () => {
++    assert.equal(clampFinite(0.5, 0, 1), 0.5);
++    assert.equal(clampFinite(-1, 0, 1), 0);
++    assert.equal(clampFinite(2, 0, 1), 1);
++    assert.equal(clampFinite(NaN, 0, 1), 0);
++    assert.equal(clampFinite(Infinity, 2.5, 6.5), 2.5);
++    assert.equal(clampFinite(-Infinity, 2.5, 6.5), 2.5);
++  });
++
++  test('scalar: clamp01 は [0, 1] へ丸め込む', () => {
++    assert.equal(clamp01(0.25), 0.25);
++    assert.equal(clamp01(-0.5), 0);
++    assert.equal(clamp01(1.5), 1);
++    assert.ok(Number.isNaN(clamp01(NaN)));
++  });
++}
+-- 
+2.43.0
+

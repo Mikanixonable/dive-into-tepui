@@ -1,0 +1,1240 @@
+From bf47124174df628b8ca6cad41e8a40f82b190ac7 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Wed, 16 Dec 2026 07:00:52 +0000
+Subject: [PATCH 11/14] =?UTF-8?q?refactor(math):=20=E6=89=8B=E6=9B=B8?=
+ =?UTF-8?q?=E3=81=8D=E3=81=AE=E4=B8=80=E8=88=AC=E3=82=AF=E3=83=A9=E3=83=B3?=
+ =?UTF-8?q?=E3=83=97=E3=82=92=20clamp=20=E3=81=B8=E9=9B=86=E7=B4=84?=
+ =?UTF-8?q?=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Math.max(lo, Math.min(hi, v)) 形と、lo <= hi が保証できる Math.min(hi, Math.max(lo, v)) 形の手書きクランプ 71 件(50 ファイル)を src/math/scalar の clamp へ集約した。うち 0..1 の別形 5 件は clamp01 へ。NaN 伝播は元の形と等価なものだけを置換した。
+
+残置 10 件: game.ts の simDt(lo > hi になり得る)、predicted-arc の 3 引数 min、ship-autopilot の予算上限、triangle-mesh の区間交差 2 件、transfer-planner の探索幅上限と半径の下限、shadow-maps の深度上限(いずれもクランプでないか lo <= hi が自明でない)、field-projection の 2 件(three/tsl の clamp と名前衝突)。earth-weather 配下は雲停止中のため未走査・未変更。
+
+src 行数 125,076 -> 125,116(import 追加分)。検証: typecheck / lint / check:boundaries / test 1901/1901 全て green。
+---
+ src/audio/bgm/conductor.ts                            |  3 ++-
+ src/game/display-window-controller.ts                 |  6 +++---
+ src/game/enemy-assembly/assembly-combat-state.ts      |  5 +++--
+ src/game/hud/orbit/orbit-analysis-tab.ts              |  5 +++--
+ src/game/hud/orbit/orbit-projection-chart.ts          |  7 ++++---
+ src/game/hud/panels/target-panel.ts                   |  3 ++-
+ src/game/hud/panels/vessel-panel.ts                   |  5 +++--
+ src/game/hud/windows/debug-info-window.ts             |  3 ++-
+ src/game/marker/marker-shapes.ts                      |  4 +++-
+ src/game/orbit-info.ts                                |  3 ++-
+ src/game/plan/plan-display.ts                         |  3 ++-
+ src/game/plan/plan-node-execution.ts                  |  3 ++-
+ src/game/player/belt-physics.ts                       |  2 +-
+ src/game/player/power.ts                              |  3 ++-
+ src/game/ship/modular-ship.ts                         |  3 ++-
+ src/game/ship/ship-assembly.ts                        |  6 +++---
+ src/game/ship/ship-autopilot.ts                       |  5 ++---
+ src/game/ship/ship-connection-rules.ts                |  3 ++-
+ src/game/ship/ship-module-instance.ts                 |  8 ++++----
+ src/game/stages/stage-utils/wave-attack.ts            |  4 ++--
+ src/game/sun-glare-spread.ts                          |  3 ++-
+ src/game/viewer/camera-orientation.ts                 |  3 ++-
+ src/game/viewer/focus-camera-selection.ts             |  5 +++--
+ src/hud-kit/layout.ts                                 |  6 ++++--
+ src/hud-kit/widgets/duration-value-input.ts           |  3 ++-
+ src/launcher/save-browser/snapshot-pane.ts            |  3 ++-
+ src/math/polar-euler.ts                               |  7 ++++---
+ src/math/quat.ts                                      |  3 ++-
+ src/math/sample-distribution.ts                       |  4 +++-
+ src/physics/attitude.ts                               |  3 ++-
+ src/physics/body-orientation.ts                       |  3 ++-
+ src/physics/compound-cylinder-contact.ts              | 10 +++++-----
+ src/physics/elements.ts                               |  3 ++-
+ src/physics/lambert.ts                                |  5 +++--
+ src/physics/occlusion.ts                              |  4 ++--
+ src/physics/shadow.ts                                 |  6 +++---
+ src/render/camera/camera-view.ts                      |  3 ++-
+ src/render/celestial/aurora-field.ts                  |  4 ++--
+ src/render/celestial/entity/point-celestial-view.ts   |  4 ++--
+ src/render/celestial/orbit-guide/direction-markers.ts |  3 ++-
+ src/render/celestial/ring.ts                          |  4 ++--
+ src/render/curve.ts                                   |  4 ++--
+ src/render/dynamic/ship/weapon-drives.ts              |  5 +++--
+ src/render/earth-surface/resident.ts                  |  3 ++-
+ src/render/lines/trajectory-line.ts                   |  3 ++-
+ src/render/pipeline/lighting/planet-light-select.ts   |  3 ++-
+ src/render/pipeline/shadow/shadow-demand.ts           |  3 ++-
+ src/render/pipeline/sun-transmittance-tables.ts       |  5 +++--
+ src/render/scene-label.ts                             |  5 +++--
+ src/render/solar-spectrum.ts                          |  8 +++++---
+ 50 files changed, 126 insertions(+), 86 deletions(-)
+
+diff --git a/src/audio/bgm/conductor.ts b/src/audio/bgm/conductor.ts
+index 1261fba70..8fea44f64 100644
+--- a/src/audio/bgm/conductor.ts
++++ b/src/audio/bgm/conductor.ts
+@@ -1,5 +1,6 @@
+ // BGM 再生の進行管理。再生トラックの選択・遷移タイミング制御、および先読み発音スケジューリングを行う。
+ // トラックごとの個別発音処理は TrackPlayback が担当する。
++import { clamp } from '../../math/scalar';
+ import { BGM_TRACKS } from './tracks/tracks';
+ import { createComposer } from './composer-factory';
+ import { TrackPlayback } from './track-playback';
+@@ -47,7 +48,7 @@ export class Conductor {
+     if (BGM_TRACKS.length === 0) return;
+     const index = trackIdx === undefined
+       ? Math.floor(Math.random() * BGM_TRACKS.length)
+-      : Math.max(0, Math.min(BGM_TRACKS.length - 1, Math.floor(trackIdx)));
++      : clamp(Math.floor(trackIdx), 0, BGM_TRACKS.length - 1);
+     this.openPlayback(index, this.ctx.currentTime + START_DELAY_SEC);
+     this.playback?.fadeIn(FADE_IN_SEC);
+   }
+diff --git a/src/game/display-window-controller.ts b/src/game/display-window-controller.ts
+index af8afdcbb..d5cd682e0 100644
+--- a/src/game/display-window-controller.ts
++++ b/src/game/display-window-controller.ts
+@@ -15,7 +15,7 @@ import type { CelestialBodies } from './celestial/celestial-bodies';
+ import {
+   APERIODIC_ARC_DURATION, DISPLAY_DURATION_MAX,
+ } from './viewer/display-timeline-selection';
+-import { clamp01 } from '../math/scalar';
++import { clamp, clamp01 } from '../math/scalar';
+ import type { DisplayTimelineSource, TickLabelMode } from './viewer/display-timeline-selection';
+ import type { DisplayTimelineCommands } from './viewer/display-timeline-commands';
+ 
+@@ -55,7 +55,7 @@ export function trajectoryDemandOf(
+ ): TrajectoryDemand {
+   return {
+     horizon: window.duration,
+-    historyDuration: Math.max(0, Math.min(DISPLAY_DURATION_MAX, window.duration)),
++    historyDuration: clamp(window.duration, 0, DISPLAY_DURATION_MAX),
+     planArcs,
+   };
+ }
+@@ -192,7 +192,7 @@ export class DisplayWindowController {
+   // 時間軸全域(2×表示期間)を SLIDER_TARGET_STEP_SEC 相当の粒度で刻んだ段階数(上下限あり)。
+   private sliderSteps(): number {
+     const raw = Math.round(2 * this._current.duration / SLIDER_TARGET_STEP_SEC);
+-    return Math.max(SLIDER_MIN_STEPS, Math.min(SLIDER_MAX_STEPS, raw));
++    return clamp(raw, SLIDER_MIN_STEPS, SLIDER_MAX_STEPS);
+   }
+ 
+   // 操作パネルの DOM を片付ける。
+diff --git a/src/game/enemy-assembly/assembly-combat-state.ts b/src/game/enemy-assembly/assembly-combat-state.ts
+index 42eee3d5c..d4d54e70d 100644
+--- a/src/game/enemy-assembly/assembly-combat-state.ts
++++ b/src/game/enemy-assembly/assembly-combat-state.ts
+@@ -1,5 +1,6 @@
+ // 組み立て型の敵1体の被弾モデル(SPEC/ASSEMBLY.md「戦闘状態」)。各部品の HP と構造全体の
+ // integrity を持ち、部品の喪失・発射部の停止・撃破をそこから導く。
++import { clamp } from '../../math/scalar';
+ import { ENEMY_MAX_HP } from '../dynamic/entity/enemy';
+ import type { AssemblyPartDef, AssemblyShape } from '../../physics/assembly-shape';
+ 
+@@ -29,11 +30,11 @@ export class AssemblyCombatState {
+     this.partHp = [];
+     for (const part of shape.parts) {
+       const hp = partHp?.[part.index] ?? ASSEMBLY_PART_HP;
+-      this.partHp[part.index] = Math.min(ASSEMBLY_PART_HP, Math.max(0, hp));
++      this.partHp[part.index] = clamp(hp, 0, ASSEMBLY_PART_HP);
+     }
+     this.coreIndex = shape.parts.find((part) => part.role === 'core')?.index ?? null;
+     this.emitterIndex = shape.parts.find((part) => part.role === 'emitter')?.index ?? null;
+-    this._integrity = Math.min(ENEMY_MAX_HP, Math.max(0, integrity));
++    this._integrity = clamp(integrity, 0, ENEMY_MAX_HP);
+   }
+ 
+   // 直列化した部品 HP と integrity を shape の部品列へ当てて復元する。部品数が合わない記録は
+diff --git a/src/game/hud/orbit/orbit-analysis-tab.ts b/src/game/hud/orbit/orbit-analysis-tab.ts
+index fb51bac80..7bc0ca3d0 100644
+--- a/src/game/hud/orbit/orbit-analysis-tab.ts
++++ b/src/game/hud/orbit/orbit-analysis-tab.ts
+@@ -1,6 +1,7 @@
+ // 軌道分析パネルのタブが実装する共通形と、タブが組み立てる部品(スケール入力欄・リセット行)。
+ import { Button, ValueInput } from '../../../hud-kit/widgets';
+ import { injectOnce } from '../../../hud-kit/inject-style';
++import { clamp } from '../../../math/scalar';
+ import type { PresentationCelestialSystem } from '../../presentation-ports';
+ import type { ThemePalette } from '../../../theme';
+ import type { DynamicEntity } from '../../dynamic/entity/dynamic-entity';
+@@ -40,7 +41,7 @@ const SCALE_MAX_KM = 1_000_000;
+ 
+ // ズームで動かしたスケール [km] を、目盛りが意味を持つ範囲へ収める。
+ export function clampScaleKm(km: number): number {
+-  return Math.max(SCALE_MIN_KM, Math.min(SCALE_MAX_KM, km));
++  return clamp(km, SCALE_MIN_KM, SCALE_MAX_KM);
+ }
+ 
+ const SAMPLE_PX_PER_POINT = 2.5;
+@@ -52,7 +53,7 @@ const UNLAID_OUT_WIDTH_PX = 300;
+ // チャートの表示幅から、点列のサンプル数を求める(密度を一定に保つ)。
+ export function sampleCountFor(chart: HTMLElement): number {
+   const width = chart.clientWidth || UNLAID_OUT_WIDTH_PX;
+-  return Math.max(MIN_SAMPLES, Math.min(MAX_SAMPLES, Math.round(width / SAMPLE_PX_PER_POINT)));
++  return clamp(Math.round(width / SAMPLE_PX_PER_POINT), MIN_SAMPLES, MAX_SAMPLES);
+ }
+ 
+ const STYLE = `
+diff --git a/src/game/hud/orbit/orbit-projection-chart.ts b/src/game/hud/orbit/orbit-projection-chart.ts
+index b0d73fead..ee719aa02 100644
+--- a/src/game/hud/orbit/orbit-projection-chart.ts
++++ b/src/game/hud/orbit/orbit-projection-chart.ts
+@@ -1,5 +1,6 @@
+ // 投影タブの描き手。円筒図法テクスチャを背景に、経緯度グリッド・複数系統の軌跡・現在位置を
+ // canvas 2D へ描く。表示範囲(中心経緯度・ズーム)を自分で持ち、pan/zoom/resetView で操作する。
++import { clamp } from '../../../math/scalar';
+ import { edgeColor, FONT_FAMILY, FONT_XXS } from '../../../theme';
+ import type { ThemePalette } from '../../../theme';
+ import { injectOnce } from '../../../hud-kit/inject-style';
+@@ -91,7 +92,7 @@ export class OrbitProjectionChart {
+ 
+   // ホイール/ピンチのデルタでズームする。縦横は常に同倍率。
+   public zoom(wheelDelta: number): void {
+-    this.zoomLevel = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.zoomLevel * Math.exp(wheelDelta)));
++    this.zoomLevel = clamp(this.zoomLevel * Math.exp(wheelDelta), ZOOM_MIN, ZOOM_MAX);
+     this.clampCenter();
+   }
+ 
+@@ -105,8 +106,8 @@ export class OrbitProjectionChart {
+     const { lonSpan, latSpan } = this.spanDeg();
+     const halfLon = lonSpan / 2;
+     const halfLat = latSpan / 2;
+-    this.centerLon = lonSpan >= 360 ? 0 : Math.max(-180 + halfLon, Math.min(180 - halfLon, this.centerLon));
+-    this.centerLat = latSpan >= 180 ? 0 : Math.max(-90 + halfLat, Math.min(90 - halfLat, this.centerLat));
++    this.centerLon = lonSpan >= 360 ? 0 : clamp(this.centerLon, -180 + halfLon, 180 - halfLon);
++    this.centerLat = latSpan >= 180 ? 0 : clamp(this.centerLat, -90 + halfLat, 90 - halfLat);
+   }
+ 
+   // 中心経緯度・ズーム倍率から、現在プロットへ映している経緯度の範囲を求める。
+diff --git a/src/game/hud/panels/target-panel.ts b/src/game/hud/panels/target-panel.ts
+index 988b5d565..50bd2b711 100644
+--- a/src/game/hud/panels/target-panel.ts
++++ b/src/game/hud/panels/target-panel.ts
+@@ -3,6 +3,7 @@
+ import { fmtDist, fmtDistParts, fmtSpeedParts } from '../../../hud-kit/format';
+ import { setReadout } from '../../../hud-kit/dom-elements';
+ import { SyncThrottle } from '../../../hud-kit/sync-throttle';
++import { clamp } from '../../../math/scalar';
+ import type { PanelChrome } from '../panel-chrome';
+ import type { HudEls } from '../hud-els';
+ import { DomLongPress, Meter } from '../../../hud-kit/widgets';
+@@ -82,7 +83,7 @@ export class TargetPanel {
+     const { hp, maxHp } = target;
+     this.els.get('tgt-armor-row').classList.toggle('hidden', hp === null || maxHp === null);
+     if (hp !== null && maxHp !== null) {
+-      const clampedHp = Math.max(0, Math.min(maxHp, hp));
++      const clampedHp = clamp(hp, 0, maxHp);
+       const armorValue = `${Math.floor(clampedHp)}`;
+       const armorUnit = `/ ${maxHp}`;
+       // 装甲は減るほど撃破に近づくので、段を持たない。
+diff --git a/src/game/hud/panels/vessel-panel.ts b/src/game/hud/panels/vessel-panel.ts
+index bb1620e65..428fff18b 100644
+--- a/src/game/hud/panels/vessel-panel.ts
++++ b/src/game/hud/panels/vessel-panel.ts
+@@ -9,6 +9,7 @@ import { applyAlarmLevel, worstAlarmLevel, type AlarmLevel } from '../../../hud-
+ import { createKeyCap } from '../../../hud-kit/dom-elements';
+ import { setReadout } from '../../../hud-kit/dom-elements';
+ import { setStatePip } from '../../../hud-kit/dom-elements';
++import { clamp } from '../../../math/scalar';
+ import {
+   DYNAMIC_PRESSURE_CAUTION_RATIO, DYNAMIC_PRESSURE_WARNING_RATIO, FUEL_CAUTION_RATIO, FUEL_WARNING_RATIO,
+   dynamicPressureAlarmLevel, fuelAlarmLevel,
+@@ -292,7 +293,7 @@ export class VesselPanel {
+ 
+     // 主燃料は警報の閾値を持たないので、中立のまま残量だけを示す。
+     const maxMainFuel = view.maxMainFuel;
+-    const clampedMainFuel = Math.max(0, Math.min(maxMainFuel, view.mainFuel));
++    const clampedMainFuel = clamp(view.mainFuel, 0, maxMainFuel);
+     this.syncMeter(
+       this.mainFuelMeter,
+       clampedMainFuel, maxMainFuel,
+@@ -300,7 +301,7 @@ export class VesselPanel {
+     );
+ 
+     const maxRcsFuel = view.maxRcsFuel;
+-    const clampedRcsFuel = Math.max(0, Math.min(maxRcsFuel, view.rcsFuel));
++    const clampedRcsFuel = clamp(view.rcsFuel, 0, maxRcsFuel);
+     const rcsFuelLevel = fuelAlarmLevel(clampedRcsFuel, maxRcsFuel);
+     this.syncMeter(
+       this.rcsFuelMeter,
+diff --git a/src/game/hud/windows/debug-info-window.ts b/src/game/hud/windows/debug-info-window.ts
+index 1660b77b0..81cc091fe 100644
+--- a/src/game/hud/windows/debug-info-window.ts
++++ b/src/game/hud/windows/debug-info-window.ts
+@@ -1,6 +1,7 @@
+ // デバッグ情報ウィンドウ: フレーム時間の計測・集計と、その表示、そして描画パスの中間結果を映す
+ // デバッグ表示の選択。窓が開いている間だけ計測が走る(`on` が計測の可否そのもの)。
+ import type { WebGPURenderer } from 'three/webgpu';
++import { clamp } from '../../../math/scalar';
+ import { PropertyWindow } from '../../../hud-kit/windows/property-window';
+ import { SegmentedControl, TabBar } from '../../../hud-kit/widgets';
+ import { injectOnce } from '../../../hud-kit/inject-style';
+@@ -84,7 +85,7 @@ const STYLE = `
+ 
+ // 所要時間を「████░░░░ 12.3ms」の形にする。
+ function barText(ms: number): string {
+-  const filled = Math.max(0, Math.min(BAR_CELLS, Math.round((ms / BUDGET_MS) * BAR_CELLS)));
++  const filled = clamp(Math.round((ms / BUDGET_MS) * BAR_CELLS), 0, BAR_CELLS);
+   return `${'█'.repeat(filled)}${'░'.repeat(BAR_CELLS - filled)} ${ms.toFixed(1)}ms`;
+ }
+ 
+diff --git a/src/game/marker/marker-shapes.ts b/src/game/marker/marker-shapes.ts
+index 0063ea88b..8dc5011d2 100644
+--- a/src/game/marker/marker-shapes.ts
++++ b/src/game/marker/marker-shapes.ts
+@@ -1,6 +1,8 @@
+ // マップ上の物体マーカーに使う SVG 文字列を生成する。
+ 
+ 
++import { clamp } from '../../math/scalar';
++
+ const COLOR_MARKER_HP_EMPTY = 'rgba(120, 125, 130, .2)';
+ 
+ export const SHIP_ARROWHEAD_POINTS = '12,1.5 17.5,21 12,16.5 6.5,21';
+@@ -32,7 +34,7 @@ export function baseMarkerSvg(): string {
+ // 分割数は3の倍数へ丸めるため、将来HPが12/18になっても多重リングへ拡張しやすい。
+ export function triangleHpMarkerSvg(hp: number, maxHp: number): string {
+   const segments = Math.max(3, Math.round(maxHp / 3) * 3);
+-  const lit = Math.max(0, Math.min(segments, Math.round((hp / maxHp) * segments)));
++  const lit = clamp(Math.round((hp / maxHp) * segments), 0, segments);
+   // 正三角形のシルエット(辺長18、外接円中心は(12,12))。
+   const points: [number, number][] = [[12, 3], [21, 18.588], [3, 18.588]];
+   const lines: string[] = [];
+diff --git a/src/game/orbit-info.ts b/src/game/orbit-info.ts
+index e77b8f27d..e4224f9a4 100644
+--- a/src/game/orbit-info.ts
++++ b/src/game/orbit-info.ts
+@@ -1,4 +1,5 @@
+ // 軌道エンティティの基準・軌道要素・相対情報を導出する純粋関数群。
++import { clamp } from '../math/scalar';
+ import { strongestAttractor } from '../physics/attractor';
+ import { apsisAltitudes } from '../physics/elements';
+ import { kinematicState } from '../physics/kinematic-state';
+@@ -47,7 +48,7 @@ export function orbitInfo(
+ 
+ // hHatA と hHatB(いずれも単位角運動量ベクトル)がなす角を [deg] で返す。2つの軌道面の相対傾斜角。
+ export function relativeInclinationDeg(hHatA: Vec3, hHatB: Vec3): number {
+-  return (Math.acos(Math.max(-1, Math.min(1, dot(hHatA, hHatB)))) * 180) / Math.PI;
++  return (Math.acos(clamp(dot(hHatA, hHatB), -1, 1)) * 180) / Math.PI;
+ }
+ 
+ interface RelativeInfo {
+diff --git a/src/game/plan/plan-display.ts b/src/game/plan/plan-display.ts
+index e72170a80..997e0c611 100644
+--- a/src/game/plan/plan-display.ts
++++ b/src/game/plan/plan-display.ts
+@@ -1,5 +1,6 @@
+ // 操作対象の軌道計画の姿の表示(両ビュー常駐)。どの計画をいつ描くかを決め、計画折れ線
+ // (PlanPath)を駆動して、表示時刻の計画上の自機位置ゴースト(⬢ plannedPlayer マーカー)を置く。
++import { clamp } from '../../math/scalar';
+ import type { ViewMode } from '../view/view-mode';
+ import { type Vec3, len, sub } from '../../math/vec3';
+ import { strongestAttractor } from '../../physics/attractor';
+@@ -344,7 +345,7 @@ export class PlanDisplay {
+       const icon = icons[i]!;
+       const occluded = view === 'map' && this.occludedByCelestialBody(cameraPos, icon.pos, displayTime);
+       const p = projected[i]!;
+-      const depth = finestShown === null ? 0 : Math.min(Math.max(icon.rank - finestShown, 0), maxDepth);
++      const depth = finestShown === null ? 0 : clamp(icon.rank - finestShown, 0, maxDepth);
+       const base = {
+         id: icon.key, cls: 'mk-plantick', sym: tickSvg(PLAN_TICK_RADIUS_PX[depth]!), markup: true,
+         priority: MARKER_PRIORITY.NONE,
+diff --git a/src/game/plan/plan-node-execution.ts b/src/game/plan/plan-node-execution.ts
+index e7ac9f2d2..685ad7856 100644
+--- a/src/game/plan/plan-node-execution.ts
++++ b/src/game/plan/plan-node-execution.ts
+@@ -1,4 +1,5 @@
+ // 直近ノードの実行の規則: 実行時刻を過ぎたノードの消化と、接近・達成の記録。
++import { clamp } from '../../math/scalar';
+ import {
+   deserializeKinematicState, serializeKinematicState, type KinematicState, type SerializedKinematicState,
+ } from '../../physics/kinematic-state';
+@@ -117,7 +118,7 @@ function sameState(a: KinematicState, b: KinematicState): boolean {
+ // 2 軌道の近さ判定(長半径・離心率・軌道面)
+ function orbitalElementsClose(a: OrbitalElements, b: OrbitalElements): boolean {
+   if (!isFinite(a.a) || !isFinite(b.a) || a.a <= 0 || b.a <= 0) return false;
+-  const planeCos = Math.max(-1, Math.min(1, dot(a.hHat, b.hHat)));
++  const planeCos = clamp(dot(a.hHat, b.hHat), -1, 1);
+   return (
+     Math.abs(a.a - b.a) / b.a < NODE_TOL_SMA &&
+     Math.abs(a.e - b.e) < NODE_TOL_ECC &&
+diff --git a/src/game/player/belt-physics.ts b/src/game/player/belt-physics.ts
+index 784ee80a2..d5dae44fc 100644
+--- a/src/game/player/belt-physics.ts
++++ b/src/game/player/belt-physics.ts
+@@ -317,7 +317,7 @@ export class BeltPhysics {
+     baseR: Vec3, baseV: Vec3, att: Attitude,
+   ): void {
+     const invDt = 1 / dt;
+-    this.activeSections = Math.min(Math.max(0, visibleLinks), this.linkCount);
++    this.activeSections = clamp(visibleLinks, 0, this.linkCount);
+     for (let i = 0; i < this.activeSections; i++) {
+       const bp = this._positions[i]!;
+       const bpPrev = this.prevPositions[i]!;
+diff --git a/src/game/player/power.ts b/src/game/player/power.ts
+index 73f7f9401..21b3dfccc 100644
+--- a/src/game/player/power.ts
++++ b/src/game/player/power.ts
+@@ -1,4 +1,5 @@
+ // 太陽電池の蓄電状態と発電量を、搭載 module の姿勢・展開度から求める。
++import { clamp } from '../../math/scalar';
+ import type { Attitude } from '../../physics/attitude';
+ import { LOCAL_UP, qRotate } from '../../math/quat';
+ import { type Vec3, dot } from '../../math/vec3';
+@@ -26,7 +27,7 @@ export interface SerializedPowerSystem extends SerializedDeployablePanelSet {
+ 
+ function validCharge(value: number | null): number | null {
+   return value !== null && Number.isFinite(value)
+-    ? Math.max(0, Math.min(POWER_CAPACITY, value)) : null;
++    ? clamp(value, 0, POWER_CAPACITY) : null;
+ }
+ 
+ export class PowerSystem {
+diff --git a/src/game/ship/modular-ship.ts b/src/game/ship/modular-ship.ts
+index 2282cb3eb..57c90906d 100644
+--- a/src/game/ship/modular-ship.ts
++++ b/src/game/ship/modular-ship.ts
+@@ -1,5 +1,6 @@
+ // モジュール船 entity の船体・操縦・戦闘・接舷・分離・直列化のライフサイクルを所有する。
+ import type * as THREE from 'three/webgpu';
++import { clamp } from '../../math/scalar';
+ import type { ViewMode } from '../view/view-mode';
+ import { deserializeAttitude, type Attitude } from '../../physics/attitude';
+ import { qFromBasis } from '../../math/quat';
+@@ -368,7 +369,7 @@ export class ModularShip extends CombatShipEntity implements Controllable {
+     for (const module of this.assembly.modules) {
+       if (remaining <= 0 || module.hp <= 0) continue;
+       const maxHp = this.assembly.definition(module.id)?.maxHp ?? module.hp;
+-      const repaired = Math.min(remaining, Math.max(0, maxHp - module.hp));
++      const repaired = clamp(maxHp - module.hp, 0, remaining);
+       if (repaired > 0) this.assembly.setHp(module.id, module.hp + repaired);
+       remaining -= repaired;
+     }
+diff --git a/src/game/ship/ship-assembly.ts b/src/game/ship/ship-assembly.ts
+index bd73e45e9..7517aeb2a 100644
+--- a/src/game/ship/ship-assembly.ts
++++ b/src/game/ship/ship-assembly.ts
+@@ -4,7 +4,7 @@ import {
+   finiteQuat, LOCAL_UP, Q_IDENTITY, qFromAxisAngle, qMul,
+ } from '../../math/quat';
+ import { finiteVec, v3 } from '../../math/vec3';
+-import { clamp01 } from '../../math/scalar';
++import { clamp, clamp01 } from '../../math/scalar';
+ import {
+   SHIP_MODULE_CATALOG, type ShipModuleCatalog,
+ } from './ship-module-catalog';
+@@ -403,7 +403,7 @@ export class ShipAssembly {
+     const node = this.nodes.get(id);
+     if (node === undefined || node.instance.kind !== 'weapon') throw new Error(`unknown weapon module: ${id}`);
+     if (!Number.isFinite(ammo.rounds) || !Number.isFinite(ammo.mags)) throw new Error(`ammo must be finite: ${id}`);
+-    node.instance.rounds = Math.max(0, Math.min(MAG_ROUNDS, Math.floor(ammo.rounds)));
++    node.instance.rounds = clamp(Math.floor(ammo.rounds), 0, MAG_ROUNDS);
+     node.instance.mags = Math.max(0, Math.floor(ammo.mags));
+   }
+ 
+@@ -413,7 +413,7 @@ export class ShipAssembly {
+     if (node === undefined) throw new Error(`unknown module: ${id}`);
+     if (!Number.isFinite(hp)) throw new Error(`module hp must be finite: ${id}`);
+     const maxHp = this.catalog.require(node.instance.definitionId).maxHp;
+-    node.instance.hp = Math.max(0, Math.min(maxHp, hp));
++    node.instance.hp = clamp(hp, 0, maxHp);
+   }
+ 
+   // 健全な cockpit が無ければ material、健全な dock があれば base、それ以外は ship。
+diff --git a/src/game/ship/ship-autopilot.ts b/src/game/ship/ship-autopilot.ts
+index c91b7cebb..c1dc10166 100644
+--- a/src/game/ship/ship-autopilot.ts
++++ b/src/game/ship/ship-autopilot.ts
+@@ -2,6 +2,7 @@
+ // ノード1つを「ノード時刻をほぼ中心とする燃焼」へ変換し、燃焼時間はロケット方程式から、
+ // 推力方向は残りの必要速度変化(必要速度誘導)から随時求める。燃焼の開始・終了は時刻指定の
+ // 出来事として刻みを区切り、燃焼中は時間加速倍率によらない細かさで進める。
++import { clamp } from '../../math/scalar';
+ import { attitudeAlignTorque, type Attitude } from '../../physics/attitude';
+ import type { CelestialBody } from '../../physics/celestial-body';
+ import type { CelestialBodies } from '../celestial/celestial-bodies';
+@@ -107,9 +108,7 @@ function noseDirection(att: Attitude): Vec3 {
+ // 機首 forward と燃焼方向 desired の角度誤差 [rad]。
+ function aimError(att: Attitude, desired: Vec3): number {
+   const nose = noseDirection(att);
+-  const cos = Math.max(-1, Math.min(1,
+-    (nose.x * desired.x + nose.y * desired.y + nose.z * desired.z)
+-    / (len(nose) * len(desired))));
++  const cos = clamp((nose.x * desired.x + nose.y * desired.y + nose.z * desired.z) / (len(nose) * len(desired)), -1, 1);
+   return Math.acos(cos);
+ }
+ 
+diff --git a/src/game/ship/ship-connection-rules.ts b/src/game/ship/ship-connection-rules.ts
+index b78d52121..49ce96896 100644
+--- a/src/game/ship/ship-connection-rules.ts
++++ b/src/game/ship/ship-connection-rules.ts
+@@ -1,6 +1,7 @@
+ // 接舷・分離・修理の可否判定と、その物理量の純粋な規則。
+ // 命令の適用は modular-ship-connection-operations が担う。
+ import { LOCAL_FORWARD, qMul, qRotate, type Quat } from '../../math/quat';
++import { clamp } from '../../math/scalar';
+ import { add, addScaled, dot, len, norm, scale, sub, type Vec3 } from '../../math/vec3';
+ import { pointVelocityAt } from '../../physics/attitude';
+ import type { ModularShip } from './modular-ship';
+@@ -65,7 +66,7 @@ export function dockingEligibility(
+   if (first.capabilities.modules('cockpit', true).length === 0
+     && second.capabilities.modules('cockpit', true).length === 0) reasons.push('健全なコックピットがありません');
+   const distance = firstPose && secondPose ? len(sub(firstPose.point, secondPose.point)) : Infinity;
+-  const facing = firstPose && secondPose ? Math.max(-1, Math.min(1, -dot(firstPose.axis, secondPose.axis))) : -1;
++  const facing = firstPose && secondPose ? clamp(-dot(firstPose.axis, secondPose.axis), -1, 1) : -1;
+   const angle = Math.acos(facing);
+   const relativeSpeed = firstPose && secondPose ? len(sub(firstPose.velocity, secondPose.velocity)) : Infinity;
+   if (distance > DOCKING_MAX_DISTANCE) reasons.push('接舷部までの距離が遠すぎます');
+diff --git a/src/game/ship/ship-module-instance.ts b/src/game/ship/ship-module-instance.ts
+index b369e0713..bc6a22bd9 100644
+--- a/src/game/ship/ship-module-instance.ts
++++ b/src/game/ship/ship-module-instance.ts
+@@ -1,7 +1,7 @@
+ // モジュール定義から HP・温度・資源を持つ可変 instance を生成・複製する。
+ import type { ShipModuleDefinition, ShipModuleKind, FuelKind } from './ship-module-definition';
+ import { MAG_ROUNDS, START_SPARE_MAGS } from '../player/ammo-spec';
+-import { clamp01 } from '../../math/scalar';
++import { clamp, clamp01 } from '../../math/scalar';
+ 
+ interface InstanceBase {
+   readonly id: string;
+@@ -61,7 +61,7 @@ function instanceId(): string {
+ }
+ 
+ function normalizedHp(value: number | null, maxHp: number): number {
+-  return value !== null && Number.isFinite(value) ? Math.max(0, Math.min(maxHp, value)) : maxHp;
++  return value !== null && Number.isFinite(value) ? clamp(value, 0, maxHp) : maxHp;
+ }
+ 
+ function normalizedFraction(value: number | null): number {
+@@ -70,11 +70,11 @@ function normalizedFraction(value: number | null): number {
+ 
+ // 0 以上 max 以下の整数。読めない値は fallback。
+ function normalizedCount(value: number | null, max: number, fallback: number): number {
+-  return value !== null && Number.isFinite(value) ? Math.max(0, Math.min(max, Math.floor(value))) : fallback;
++  return value !== null && Number.isFinite(value) ? clamp(Math.floor(value), 0, max) : fallback;
+ }
+ 
+ function normalizedFuel(value: number | null, capacity: number): number {
+-  return value !== null && Number.isFinite(value) ? Math.max(0, Math.min(capacity, value)) : capacity;
++  return value !== null && Number.isFinite(value) ? clamp(value, 0, capacity) : capacity;
+ }
+ 
+ // 定義と任意の保存 state から、assembly が所有する可変 instance を作る。
+diff --git a/src/game/stages/stage-utils/wave-attack.ts b/src/game/stages/stage-utils/wave-attack.ts
+index 6fc5acd2b..86a5c0d58 100644
+--- a/src/game/stages/stage-utils/wave-attack.ts
++++ b/src/game/stages/stage-utils/wave-attack.ts
+@@ -8,7 +8,7 @@ import { ellipsoidAltitude } from '../../../physics/atmosphere';
+ import { frameOfCelestialBody, framePoint, toFramePoint, toFrameState, toInertialPoint } from '../../../physics/frame';
+ import { strongestAttractor } from '../../../physics/attractor';
+ import { add, addScaled, len, norm, randPerp, randVec, scale, sub, v3, type Vec3 } from '../../../math/vec3';
+-import { clamp01 } from '../../../math/scalar';
++import { clamp, clamp01 } from '../../../math/scalar';
+ import { generateApproachingEnemy } from '../enemy-generator';
+ import type { CelestialBody } from '../../../physics/celestial-body';
+ import type { Enemy } from '../../dynamic/entity/enemy';
+@@ -326,7 +326,7 @@ function makeSubGroupHexes(baseHex: number): number[] {
+     const subColor = new THREE.Color().setHSL(
+       (hsl.h + hOffset + 1) % 1,
+       clamp01(hsl.s + sOffset),
+-      Math.max(0.1, Math.min(0.9, hsl.l + lOffset))
++      clamp(hsl.l + lOffset, 0.1, 0.9)
+     );
+     subGroups.push(subColor.getHex());
+   }
+diff --git a/src/game/sun-glare-spread.ts b/src/game/sun-glare-spread.ts
+index 214ea645a..6d0bc7bce 100644
+--- a/src/game/sun-glare-spread.ts
++++ b/src/game/sun-glare-spread.ts
+@@ -1,3 +1,4 @@
++import { clamp } from '../math/scalar';
+ import { dot, type Vec3 } from '../math/vec3';
+ import { sunlitFactor } from '../physics/shadow';
+ import type { CelestialBodies } from './celestial/celestial-bodies';
+@@ -11,7 +12,7 @@ export function sunGlareSpreadScale(
+   if (starId === null) return 1;
+ 
+   const sunDir = celestialBodies.sunDirFrom(pos, t);
+-  const angle = (Math.acos(Math.max(-1, Math.min(1, dot(aimDir, sunDir)))) * 180) / Math.PI;
++  const angle = (Math.acos(clamp(dot(aimDir, sunDir), -1, 1)) * 180) / Math.PI;
+   const litScale = angle <= 5 ? 2
+     : angle <= 30 ? 1 + (30 - angle) / 25
+     : angle >= 160 ? 0.5
+diff --git a/src/game/viewer/camera-orientation.ts b/src/game/viewer/camera-orientation.ts
+index 033249eb0..47f5d8b74 100644
+--- a/src/game/viewer/camera-orientation.ts
++++ b/src/game/viewer/camera-orientation.ts
+@@ -4,6 +4,7 @@ import {
+   LOCAL_FORWARD, LOCAL_UP, type Quat, qFromAxisAngle, qInvert, qMul, qNormalize, qRotate,
+ } from '../../math/quat';
+ import { POLAR_PITCH_LIMIT, eulerFromRotation, rotationFromEuler } from '../../math/polar-euler';
++import { clamp } from '../../math/scalar';
+ import { addScaled, cross, norm, scale, type Vec3 } from '../../math/vec3';
+ 
+ // 視点の回し方。オイラーは極軸を天頂とした方位・仰角で、クォータニオンは画面基準で回す。
+@@ -75,7 +76,7 @@ export class CameraOrientation {
+     const euler = eulerFromRotation(this.rotation, polar);
+     this.rotation = rotationFromEuler({
+       yaw: euler.yaw + dYaw,
+-      pitch: Math.max(-POLAR_PITCH_LIMIT, Math.min(POLAR_PITCH_LIMIT, euler.pitch + dPitch)),
++      pitch: clamp(euler.pitch + dPitch, -POLAR_PITCH_LIMIT, POLAR_PITCH_LIMIT),
+       roll: euler.roll + dRoll,
+     }, polar);
+   }
+diff --git a/src/game/viewer/focus-camera-selection.ts b/src/game/viewer/focus-camera-selection.ts
+index 93932c871..eefe5ab4d 100644
+--- a/src/game/viewer/focus-camera-selection.ts
++++ b/src/game/viewer/focus-camera-selection.ts
+@@ -4,6 +4,7 @@ import {
+ } from '../../math/quat';
+ import { sphericalOffset, type PolarEuler } from '../../math/polar-euler';
+ import { metersPerPixelAtDepth, tanHalfFov, type ProjectionMode } from '../../math/projection';
++import { clamp } from '../../math/scalar';
+ import {
+   addScaled, cross, len, lenSq, norm, projectOntoPlane, scale, type SerializedVec3, type Vec3, v3,
+ } from '../../math/vec3';
+@@ -124,7 +125,7 @@ export function rotationFollowKey(follow: CameraRotationFollow | null): string {
+ 
+ // 正射影の半高さ [m] を許容範囲へ収める。
+ function clampOrthographicHalfHeight(halfHeight: number): number {
+-  return Math.max(FOCUS_CAMERA_MIN_DIST * 1e-6, Math.min(FOCUS_CAMERA_MAX_DIST, halfHeight));
++  return clamp(halfHeight, FOCUS_CAMERA_MIN_DIST * 1e-6, FOCUS_CAMERA_MAX_DIST);
+ }
+ 
+ // 垂直画角 [deg] を許容範囲へ収める。有限でない値は既定へ落とす。
+@@ -498,7 +499,7 @@ export class FocusCameraSelection implements FocusCameraSource {
+     const minDistance = body === null ? ENTITY_MIN_DIST
+       : body.kind === 'planet' ? body.def.radius + PLANET_MIN_ALTITUDE
+       : Math.max(FOCUS_CAMERA_MIN_DIST, body.def.radius);
+-    this._distance = Math.max(minDistance, Math.min(FOCUS_CAMERA_MAX_DIST, distance));
++    this._distance = clamp(distance, minDistance, FOCUS_CAMERA_MAX_DIST);
+   }
+ 
+   // 注視点からのずらしを消し、視線を対象の中心へ戻す。
+diff --git a/src/hud-kit/layout.ts b/src/hud-kit/layout.ts
+index bea00a493..ce6bbfab6 100644
+--- a/src/hud-kit/layout.ts
++++ b/src/hud-kit/layout.ts
+@@ -1,6 +1,8 @@
+ // 画面座標でのオーバーレイ配置。要求座標をビューポート内へクランプする幾何計算と、
+ // DOM 要素への反映をまとめる。
+ 
++import { clamp } from '../math/scalar';
++
+ export interface Point2 {
+   readonly x: number;
+   readonly y: number;
+@@ -14,8 +16,8 @@ export function clampOverlayPosition(
+   margin = 6,
+ ): Point2 {
+   return {
+-    x: Math.max(margin, Math.min(requested.x, viewport.width - overlay.width - margin)),
+-    y: Math.max(margin, Math.min(requested.y, viewport.height - overlay.height - margin)),
++    x: clamp(requested.x, margin, viewport.width - overlay.width - margin),
++    y: clamp(requested.y, margin, viewport.height - overlay.height - margin),
+   };
+ }
+ 
+diff --git a/src/hud-kit/widgets/duration-value-input.ts b/src/hud-kit/widgets/duration-value-input.ts
+index 1357ab9bd..777b91e2f 100644
+--- a/src/hud-kit/widgets/duration-value-input.ts
++++ b/src/hud-kit/widgets/duration-value-input.ts
+@@ -1,4 +1,5 @@
+ // 秒数の数値入力と単位(時・日・月・年)の切り替えを組み合わせた入力部品。
++import { clamp } from '../../math/scalar';
+ import { SegmentedControl } from './segmented-control';
+ import { ValueInput } from './value-input';
+ 
+@@ -81,7 +82,7 @@ export class DurationValueInput {
+   // ValueInput が確定した生の文字列をレンジへクランプして通知する。
+   private commitText(text: string): void {
+     const unitSec = UNIT_SEC[this.unitValue];
+-    const sec = Math.max(this.minSec, Math.min(this.maxSec, Number(text) * unitSec));
++    const sec = clamp(Number(text) * unitSec, this.minSec, this.maxSec);
+     this.lastSec = sec;
+     this.value.setValue(fmtInputSec(sec / unitSec));
+     this.onCommit(sec);
+diff --git a/src/launcher/save-browser/snapshot-pane.ts b/src/launcher/save-browser/snapshot-pane.ts
+index 0bd0ca8e8..413dc1902 100644
+--- a/src/launcher/save-browser/snapshot-pane.ts
++++ b/src/launcher/save-browser/snapshot-pane.ts
+@@ -1,5 +1,6 @@
+ // セーブブラウザ右ペイン(手動セーブの一覧)の DOM 構築。ステージ切替タブと、手動セーブ1件ごとの
+ // カードを組む。操作はコールバックで呼び出し側へ返す。
++import { clamp } from '../../math/scalar';
+ import { MANUAL_SAVE_LIMIT } from '../save/save-slots';
+ import type { SaveSlotMeta, SnapshotMeta } from '../save/slot-data';
+ import { fmtDist, fmtSpeed, fmtTime, fmtDateTime } from '../../hud-kit/format';
+@@ -131,7 +132,7 @@ function buildSnapshotCard(
+   s: SnapshotMeta, slot: SaveSlotMeta, loadable: boolean, callbacks: SnapshotPaneCallbacks,
+ ): HTMLElement {
+   // 取り込んだファイル由来のメタは欠けていたり別物だったりし得るので、表示前に必ず均す。
+-  const hpPct = Math.max(0, Math.min(100, num(s.hpRatio) * 100));
++  const hpPct = clamp(num(s.hpRatio) * 100, 0, 100);
+   const readable = callbacks.isReadable(s.id);
+   const refusal = !readable ? UNREADABLE_SNAPSHOT
+     : !loadable ? 'いま遊んでいるセーブデータ・ステージの手動セーブだけを復元できます。'
+diff --git a/src/math/polar-euler.ts b/src/math/polar-euler.ts
+index 5916c1137..24c03de3d 100644
+--- a/src/math/polar-euler.ts
++++ b/src/math/polar-euler.ts
+@@ -2,6 +2,7 @@
+ // (自転軸・軌道面法線・黄道面法線など)は呼び出し側が決めるので、この分解の意味は
+ // 「その軸を天頂としたときに、どちらをどれだけ向いているか」になる。
+ // yaw/pitch が決めるのは LOCAL_FORWARD の向き、roll がその軸まわりの傾き。
++import { clamp } from './scalar';
+ import { type Vec3, addScaled, cross, dot, lenSq, norm, projectOntoPlane, scale, v3 } from './vec3';
+ import {
+   LOCAL_FORWARD, LOCAL_RIGHT, LOCAL_UP, type Quat, qFromAxisAngle, qFromBasis, qMul, qNormalize, qRotate,
+@@ -29,7 +30,7 @@ function polarBasis(polar: Vec3): { reference: Vec3; east: Vec3 } {
+ export function eulerFromRotation(rotation: Quat, polar: Vec3): PolarEuler {
+   const offset = qRotate(rotation, LOCAL_FORWARD);
+   const basis = polarBasis(polar);
+-  const pitch = Math.asin(Math.max(-1, Math.min(1, dot(offset, polar))));
++  const pitch = Math.asin(clamp(dot(offset, polar), -1, 1));
+   const horizontal = projectOntoPlane(offset, polar);
+   const yaw = Math.atan2(dot(horizontal, basis.east), dot(horizontal, basis.reference));
+   const up = qRotate(rotation, LOCAL_UP);
+@@ -37,12 +38,12 @@ export function eulerFromRotation(rotation: Quat, polar: Vec3): PolarEuler {
+   if (lenSq(referenceUp) < 1e-8) referenceUp = projectOntoPlane(basis.reference, offset);
+   referenceUp = norm(referenceUp);
+   const roll = Math.atan2(dot(offset, cross(referenceUp, up)), dot(referenceUp, up));
+-  return { yaw, pitch: Math.max(-POLAR_PITCH_LIMIT, Math.min(POLAR_PITCH_LIMIT, pitch)), roll };
++  return { yaw, pitch: clamp(pitch, -POLAR_PITCH_LIMIT, POLAR_PITCH_LIMIT), roll };
+ }
+ 
+ // eulerFromRotation の逆。仰角は同じ範囲へ抑えてから組む。
+ export function rotationFromEuler(euler: PolarEuler, polar: Vec3): Quat {
+-  const pitch = Math.max(-POLAR_PITCH_LIMIT, Math.min(POLAR_PITCH_LIMIT, euler.pitch));
++  const pitch = clamp(euler.pitch, -POLAR_PITCH_LIMIT, POLAR_PITCH_LIMIT);
+   const basis = polarBasis(polar);
+   const cp = Math.cos(pitch);
+   const offset = addScaled(
+diff --git a/src/math/quat.ts b/src/math/quat.ts
+index c9c55bddf..a5a393905 100644
+--- a/src/math/quat.ts
++++ b/src/math/quat.ts
+@@ -1,5 +1,6 @@
+ // クォータニオンの代数と、ベクトル/基底からの組み立て。回転そのものを表す道具で、
+ // 何を回すか(剛体・カメラ・座標系)は知らない。
++import { clamp } from './scalar';
+ import { type Vec3, cross, dot, lenSq, norm, v3 } from './vec3';
+ 
+ // 回転の基準となる局所基底。qFromForwardUp / qFromBasis が組む回転は、この3本を渡された
+@@ -62,7 +63,7 @@ export function qSlerp(a: Quat, b: Quat, t: number): Quat {
+     cosine = -cosine;
+   }
+   // 丸め誤差で acos の定義域を出ないようにする。
+-  cosine = Math.max(-1, Math.min(1, cosine));
++  cosine = clamp(cosine, -1, 1);
+ 
+   if (t === 0) return start;
+   if (t === 1) return end;
+diff --git a/src/math/sample-distribution.ts b/src/math/sample-distribution.ts
+index 25334d730..5723f0200 100644
+--- a/src/math/sample-distribution.ts
++++ b/src/math/sample-distribution.ts
+@@ -1,5 +1,7 @@
+ // 標本の分布の要約。所要時間などの標本列を、平均・中央値・95 パーセンタイル・最大へまとめる。
+ 
++import { clamp } from './scalar';
++
+ export interface SampleDistribution {
+   readonly avg: number;
+   readonly p50: number;
+@@ -10,7 +12,7 @@ export interface SampleDistribution {
+ // 昇順に並んだ sorted の、割合 ratio(0..1)の位置にある値(最近傍順位法)。空なら 0。
+ export function percentile(sorted: readonly number[], ratio: number): number {
+   if (sorted.length === 0) return 0;
+-  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * ratio) - 1));
++  const index = clamp(Math.ceil(sorted.length * ratio) - 1, 0, sorted.length - 1);
+   return sorted[index] ?? 0;
+ }
+ 
+diff --git a/src/physics/attitude.ts b/src/physics/attitude.ts
+index f792560ea..e6b448308 100644
+--- a/src/physics/attitude.ts
++++ b/src/physics/attitude.ts
+@@ -1,6 +1,7 @@
+ // 剛体姿勢力学: クォータニオン + 機体座標系角速度をオイラーの運動方程式で積分。
+ // 非対称な慣性主軸を与えると中間軸まわりの回転が不安定化し、
+ // ジャニベコフ効果(デブリの周期的な反転)が自然に現れる。
++import { clamp } from '../math/scalar';
+ import { type Vec3, add, addScaled, cross, len, scale, sub, v3, type SerializedVec3 } from '../math/vec3';
+ import { type Quat, qMul, qNormalize, qFromAxisAngle, qInvert, qRotate, qFromForwardUp } from '../math/quat';
+ 
+@@ -138,7 +139,7 @@ export function attitudeAlignError(desiredFwd: Vec3, desiredUp: Vec3, q: Quat):
+   const qCurInv = qInvert(q);
+   // ワールド系での誤差回転: qCurrent を qDesired へ重ねる回転
+   const qErr = qMul(qDesired, qCurInv);
+-  const w = Math.max(-1, Math.min(1, qErr.w));
++  const w = clamp(qErr.w, -1, 1);
+   let angle = 2 * Math.acos(w);
+   if (angle > Math.PI) angle -= 2 * Math.PI;
+   const s = Math.sqrt(Math.max(0, 1 - w * w));
+diff --git a/src/physics/body-orientation.ts b/src/physics/body-orientation.ts
+index 490ac67f8..34e9278d5 100644
+--- a/src/physics/body-orientation.ts
++++ b/src/physics/body-orientation.ts
+@@ -1,5 +1,6 @@
+ // 天体の姿勢（自転軸および本初子午線の自転位相）。位置計算から独立した純粋関数群。
+ import { type Quat, qFromAxisAngle, qFromForwardUp, qRotate } from '../math/quat';
++import { clamp } from '../math/scalar';
+ import { ECI_POLE } from './ecliptic';
+ import { type Vec3, cross, dot, len, norm, projectOntoPlane, v3 } from '../math/vec3';
+ 
+@@ -70,7 +71,7 @@ interface LatLon {
+ // (cross(axis, meridian))を正に取る。逆行自転では物理的な自転方向とは逆向きになる。
+ export function latLonOf(position: Vec3, axis: Vec3, spinAngle: number): LatLon {
+   const r = norm(position);
+-  const latRad = Math.asin(Math.max(-1, Math.min(1, dot(r, axis))));
++  const latRad = Math.asin(clamp(dot(r, axis), -1, 1));
+   const meridian = meridianDirection(axis, spinAngle);
+   const east = cross(axis, meridian);
+   const lonRad = Math.atan2(dot(r, east), dot(r, meridian));
+diff --git a/src/physics/compound-cylinder-contact.ts b/src/physics/compound-cylinder-contact.ts
+index f02a158fc..b09fa82a0 100644
+--- a/src/physics/compound-cylinder-contact.ts
++++ b/src/physics/compound-cylinder-contact.ts
+@@ -6,7 +6,7 @@ import {
+ } from './capped-cylinder-contact';
+ import { add, addScaled, dot, finiteVec, len, lenSq, sub, v3, type Vec3 } from '../math/vec3';
+ import { finiteQuat, qNormalize, qRotate, qSlerp, type Quat } from '../math/quat';
+-import { clamp01 } from '../math/scalar';
++import { clamp, clamp01 } from '../math/scalar';
+ 
+ export interface CompoundCylinderPrimitive extends CappedCylinder {
+   readonly moduleId: string;
+@@ -241,9 +241,9 @@ function motionMetrics(start: RigidPose, end: RigidPose, shape: CompoundCylinder
+   const b = preparePose(end);
+   const shapeData = shapeMetrics(shape);
+   if (a === null || b === null || shapeData === null) return null;
+-  const cosine = Math.max(-1, Math.min(1,
++  const cosine = clamp(
+     Math.abs(a.rotation.x * b.rotation.x + a.rotation.y * b.rotation.y
+-      + a.rotation.z * b.rotation.z + a.rotation.w * b.rotation.w)));
++      + a.rotation.z * b.rotation.z + a.rotation.w * b.rotation.w), -1, 1);
+   return {
+     distance: len(sub(b.position, a.position)),
+     angle: 2 * Math.acos(cosine),
+@@ -258,9 +258,9 @@ function primitiveMotionMetrics(
+   const a = preparePose(start);
+   const b = preparePose(end);
+   if (a === null || b === null) return null;
+-  const cosine = Math.max(-1, Math.min(1,
++  const cosine = clamp(
+     Math.abs(a.rotation.x * b.rotation.x + a.rotation.y * b.rotation.y
+-      + a.rotation.z * b.rotation.z + a.rotation.w * b.rotation.w)));
++      + a.rotation.z * b.rotation.z + a.rotation.w * b.rotation.w), -1, 1);
+   return {
+     distance: len(sub(b.position, a.position)),
+     angle: 2 * Math.acos(cosine),
+diff --git a/src/physics/elements.ts b/src/physics/elements.ts
+index 33a7115f0..f8f0fdec9 100644
+--- a/src/physics/elements.ts
++++ b/src/physics/elements.ts
+@@ -1,6 +1,7 @@
+ // 古典軌道要素(OrbitalElements)の定義と、状態ベクトル⇄要素の変換・要素上のケプラー幾何。
+ // 軌道要素は「どの天体を中心に取ったか」まで含めて初めて意味が定まるため、OrbitalElements 自身が
+ // 中心天体とその瞬間の状態を保持する。THREE/DOM 非依存の純粋関数群。
++import { clamp } from '../math/scalar';
+ import { frameOfCelestialBody, toFrameState } from './frame';
+ import { type KinematicState, kinematicState } from './kinematic-state';
+ import { type Vec3, addScaled, cross, dot, len, norm, rotateAxis, scale, sub, v3 } from '../math/vec3';
+@@ -71,7 +72,7 @@ export function orbitalElementsFromState(
+   const hHat = norm(h);
+   const pHat = e > 1e-8 ? norm(eVec) : norm(r);
+   const qHat = cross(hHat, pHat);
+-  const incDeg = (Math.acos(Math.max(-1, Math.min(1, hHat.y))) * 180) / Math.PI;
++  const incDeg = (Math.acos(clamp(hHat.y, -1, 1)) * 180) / Math.PI;
+ 
+   const elliptic = e < 1 && isFinite(a) && a > 0;
+   const el: OrbitalElements = {
+diff --git a/src/physics/lambert.ts b/src/physics/lambert.ts
+index aff25d502..babcb0572 100644
+--- a/src/physics/lambert.ts
++++ b/src/physics/lambert.ts
+@@ -3,6 +3,7 @@
+ // ことを利用した保護付き二分法で解く — 初期値依存の Householder 反復より遅いが、
+ // 「解ける/解けない」と収束値が入力だけで決まる(決定性)のでこちらを採る。
+ // THREE/DOM 非依存。
++import { clamp } from '../math/scalar';
+ import { addScaled, cross, dot, len, norm, scale, sub, type Vec3 } from '../math/vec3';
+ 
+ interface LambertSolution {
+@@ -29,8 +30,8 @@ function tofND(x: number, lam: number, revs: number): number {
+   }
+   const omx2 = 1 - xx; // 0 < omx2 ≤ 1
+   const y = Math.sqrt(Math.max(0, 1 - lam * lam * omx2));
+-  const alpha = 2 * Math.acos(Math.max(-1, Math.min(1, x)));
+-  const beta = 2 * Math.acos(Math.max(-1, Math.min(1, y)));
++  const alpha = 2 * Math.acos(clamp(x, -1, 1));
++  const beta = 2 * Math.acos(clamp(y, -1, 1));
+   const num = (alpha - Math.sin(alpha)) - (beta - Math.sin(beta)) + 2 * Math.PI * revs;
+   return num / (2 * Math.pow(omx2, 1.5));
+ }
+diff --git a/src/physics/occlusion.ts b/src/physics/occlusion.ts
+index f19b61d99..05fbaad2a 100644
+--- a/src/physics/occlusion.ts
++++ b/src/physics/occlusion.ts
+@@ -3,7 +3,7 @@
+ // マップビューでの軌道要素アイコンの表示可否とピック候補の選出可否は、この1関数を両方が
+ // 呼ぶことで揃える — 見えているのに押せない/見えないのに押せる、という食い違いを防ぐ。
+ import { addScaled, dot, len, lenSq, scale, sub, type Vec3 } from '../math/vec3';
+-import { clamp01 } from '../math/scalar';
++import { clamp, clamp01 } from '../math/scalar';
+ import type { CelestialBody } from './celestial-body';
+ 
+ // 手前側交点が対象点よりこの距離以上カメラ寄りのときだけ遮蔽と判定する余裕。対象点自身が
+@@ -45,7 +45,7 @@ export function occlusionOpacity(
+     if (tca >= dist - OCCLUSION_MARGIN) continue;
+ 
+     const centerDir = scale(oc, 1 / centerDistance);
+-    const separationCos = Math.max(-1, Math.min(1, dot(dir, centerDir)));
++    const separationCos = clamp(dot(dir, centerDir), -1, 1);
+     const separation = Math.acos(separationCos);
+     const apparentRadius = Math.asin(Math.min(1, radius / centerDistance));
+     const normalizedSeparation = separation / Math.max(apparentRadius, 1e-12);
+diff --git a/src/physics/shadow.ts b/src/physics/shadow.ts
+index 6524543f8..009a9b848 100644
+--- a/src/physics/shadow.ts
++++ b/src/physics/shadow.ts
+@@ -7,7 +7,7 @@
+ // 多数の位置で同じ区間の日照率を引くときは ShadowCasters を使う。影を落としえない天体を保守的な
+ // 幾何で先に除くだけで、値は全天体を走査した sunlitFactor と一致する。
+ import { distSq, type Vec3 } from '../math/vec3';
+-import { clamp01 } from '../math/scalar';
++import { clamp, clamp01 } from '../math/scalar';
+ import type { CelestialBody } from './celestial-body';
+ import type { KinematicState } from './kinematic-state';
+ 
+@@ -20,7 +20,7 @@ function circleOverlapArea(r1: number, r2: number, d: number): number {
+   if (d <= Math.abs(r1 - r2)) return Math.PI * Math.min(r1, r2) ** 2;
+   const d1 = (d * d - r2 * r2 + r1 * r1) / (2 * d);
+   const d2 = d - d1;
+-  const clampAcos = (x: number) => Math.acos(Math.min(1, Math.max(-1, x)));
++  const clampAcos = (x: number) => Math.acos(clamp(x, -1, 1));
+   return (
+     r1 * r1 * clampAcos(d1 / r1) - d1 * Math.sqrt(Math.max(0, r1 * r1 - d1 * d1)) +
+     r2 * r2 * clampAcos(d2 / r2) - d2 * Math.sqrt(Math.max(0, r2 * r2 - d2 * d2))
+@@ -67,7 +67,7 @@ function sphereShadowedFraction(
+   // LEO のように天体のすぐ近くでは R/d が 1 に近づくので、視半径は asin を取る
+   // (小角近似のままだと地球の影の境界が数十度ずれる)。
+   const bodyAngRadius = Math.asin(bodyRadius / dist);
+-  const sep = Math.acos(Math.min(1, Math.max(-1, along / dist)));
++  const sep = Math.acos(clamp(along / dist, -1, 1));
+   const overlap = circleOverlapArea(sunAngRadius, bodyAngRadius, sep);
+   return 1 - overlap / (Math.PI * sunAngRadius * sunAngRadius);
+ }
+diff --git a/src/render/camera/camera-view.ts b/src/render/camera/camera-view.ts
+index 8c144c64f..d7e479405 100644
+--- a/src/render/camera/camera-view.ts
++++ b/src/render/camera/camera-view.ts
+@@ -1,6 +1,7 @@
+ // 透視/平行の THREE カメラ実体を所有し、論理視点をそのフレームの表示値へ確定する。
+ // 投影行列・近遠クリップ面・描画原点は、1回の sync が作る CameraFrame にまとまる。
+ import * as THREE from 'three/webgpu';
++import { clamp } from '../../math/scalar';
+ import { CELESTIAL_SHELL_RADIUS } from '../celestial/starfield';
+ import { FloatingOrigin } from './floating-origin';
+ import { len, sub, type Vec3 } from '../../math/vec3';
+@@ -46,7 +47,7 @@ function nearClip(clipFovDeg: number, clipDistance: number, viewport: Viewport):
+ 
+ // 遠クリップ距離 [m]。引いたカメラでも、遠方天体と注視点より奥の軌道線を far の内に収める。
+ export function farClip(clipDistance: number): number {
+-  return Math.min(FAR_MAX, Math.max(FAR_MIN, clipDistance * FAR_RATIO));
++  return clamp(clipDistance * FAR_RATIO, FAR_MIN, FAR_MAX);
+ }
+ 
+ // 論理カメラの状態(Viewpoint)を、描画原点 origin を差し引いて THREE カメラへ反映する。
+diff --git a/src/render/celestial/aurora-field.ts b/src/render/celestial/aurora-field.ts
+index aa385a7bc..68a330528 100644
+--- a/src/render/celestial/aurora-field.ts
++++ b/src/render/celestial/aurora-field.ts
+@@ -1,7 +1,7 @@
+ // 決定論的なオーロラ場モデル。地磁気座標系と発光計算を担当し、描画バッファは Aurora クラスが持つ。
+ import { wrapAngle } from '../../math/angle';
+ import { dot, v3, type Vec3 } from '../../math/vec3';
+-import { clamp01 } from '../../math/scalar';
++import { clamp, clamp01 } from '../../math/scalar';
+ 
+ interface AuroraFieldOptions {
+   readonly ovalLatitudeDeg: number;
+@@ -68,7 +68,7 @@ export class AuroraField {
+     return {
+       magneticPoleLatitudeDeg: magneticPoleLatitudeDeg * sign,
+       magneticLocalTime: (localTimeAngle / (2 * Math.PI)) * 24,
+-      latitudeDeg: (Math.asin(Math.max(-1, Math.min(1, y))) * 180) / Math.PI,
++      latitudeDeg: (Math.asin(clamp(y, -1, 1)) * 180) / Math.PI,
+       longitudeDeg: (Math.atan2(z, x) * 180) / Math.PI,
+       altitudeScale,
+       intensity: activity * daySide * activityProxy * pulse,
+diff --git a/src/render/celestial/entity/point-celestial-view.ts b/src/render/celestial/entity/point-celestial-view.ts
+index 624948a4c..81afe6353 100644
+--- a/src/render/celestial/entity/point-celestial-view.ts
++++ b/src/render/celestial/entity/point-celestial-view.ts
+@@ -1,6 +1,7 @@
+ // 遠くでは輝点として見える惑星の見た目。見かけ直径が閾値未満なら実体を隠し、天球殻上の
+ // 輝点スプライトへ切り替える。積雲の殻・オーロラ・同期軌道リングも持てる。
+ import * as THREE from 'three/webgpu';
++import { clamp } from '../../../math/scalar';
+ import type { WebGPURenderer } from 'three/webgpu';
+ import { lambertSphereIrradiance } from '../../../physics/lambert-sphere';
+ import { CELESTIAL_SHELL_RADIUS, POINT_IMAGE_SIZE } from '../starfield';
+@@ -222,8 +223,7 @@ export class PointCelestialView extends SphereCelestialView {
+     // 位相角は天体から見た恒星方向と観測者方向(-p̂)の成す角。描画座標は ECI の平行移動なので、
+     // ECI の sunDir と描画座標の p̂ の向きを混ぜてよい。
+     tmpToObserver.copy(p).negate().normalize();
+-    const cosPhase = Math.max(-1, Math.min(1,
+-      sunDir.x * tmpToObserver.x + sunDir.y * tmpToObserver.y + sunDir.z * tmpToObserver.z));
++    const cosPhase = clamp(sunDir.x * tmpToObserver.x + sunDir.y * tmpToObserver.y + sunDir.z * tmpToObserver.z, -1, 1);
+     const irradiance = lambertSphereIrradiance(
+       this.surface.photometry?.bondAlbedo ?? rec709Luminance(DEFAULT_ALBEDO),
+       sunIrradianceAt(star, pos, displayTime), radius, observerDistance, Math.acos(cosPhase),
+diff --git a/src/render/celestial/orbit-guide/direction-markers.ts b/src/render/celestial/orbit-guide/direction-markers.ts
+index 8e9ec76f2..25c1327bd 100644
+--- a/src/render/celestial/orbit-guide/direction-markers.ts
++++ b/src/render/celestial/orbit-guide/direction-markers.ts
+@@ -2,6 +2,7 @@
+ // まとめて描く。animate のときは曲線のパラメータ(周期に対する経過時刻の割合)に沿って等速で
+ // 進める — 軌道上では近点で速く・遠点で遅く動く(SPEC/MAP.md)。
+ import * as THREE from 'three/webgpu';
++import { clamp } from '../../../math/scalar';
+ import type { GuideCurve } from './guide-curve';
+ import { metersPerPixelFromTanHalfFov, MIN_DEPTH } from '../../../math/projection';
+ import { InstancedPool } from '../../instanced-pool';
+@@ -121,7 +122,7 @@ export class DirectionMarkers {
+   // 'many' モードで並べる個数。周回数に比例させ、1〜MAX_MARKERS_PER_LOOP 個に収める。
+   private manyCount(revolutions: number): number {
+     const count = Math.round(revolutions * MANY_MARKERS_PER_REVOLUTION);
+-    return Math.max(1, Math.min(MAX_MARKERS_PER_LOOP, count));
++    return clamp(count, 1, MAX_MARKERS_PER_LOOP);
+   }
+ 
+   // 曲線のパラメータ phase(0..1)の位置に、描かれている曲線の接線を進行方向としたマーカーを
+diff --git a/src/render/celestial/ring.ts b/src/render/celestial/ring.ts
+index 78e8f043e..c9976b8e6 100644
+--- a/src/render/celestial/ring.ts
++++ b/src/render/celestial/ring.ts
+@@ -17,7 +17,7 @@ import {
+ } from 'three/tsl';
+ import type { RingArcDef, RingOpticsDef } from '../../physics/celestial-body-def';
+ import { viewRayAt } from '../pipeline/view-ray';
+-import { clamp01 } from '../../math/scalar';
++import { clamp, clamp01 } from '../../math/scalar';
+ import type { SunLight } from '../pipeline/sun-light';
+ import type { BodyShadow } from '../pipeline/shadow/body-shadow';
+ import type { FloatNode, Vec3Node } from '../tsl-types';
+@@ -150,7 +150,7 @@ function bakeRingOptics(geometry: THREE.BufferGeometry, optics: RingOpticsDef):
+   // 物理的にありえない値を丸める — グラフは属性をそのまま使う。
+   const tauNormal = Math.max(0, optics.normalOpticalDepth);
+   const albedo = clamp01(optics.singleScatteringAlbedo);
+-  const phaseG = Math.max(-0.999, Math.min(0.999, optics.phaseG));
++  const phaseG = clamp(optics.phaseG, -0.999, 0.999);
+   for (let i = 0; i < count; i++) {
+     values[i * 3] = tauNormal;
+     values[i * 3 + 1] = albedo;
+diff --git a/src/render/curve.ts b/src/render/curve.ts
+index 34dc84890..fce35c5bb 100644
+--- a/src/render/curve.ts
++++ b/src/render/curve.ts
+@@ -3,7 +3,7 @@
+ 
+ import * as THREE from 'three/webgpu';
+ import { MaxHeap } from '../math/max-heap';
+-import { clamp01 } from '../math/scalar';
++import { clamp, clamp01 } from '../math/scalar';
+ import { CameraScale } from './camera/camera-scale';
+ import type { LineStyle } from './lines/line-style';
+ import { markOverlay } from './pipeline/lit-layer';
+@@ -248,7 +248,7 @@ export class Curve {
+     const bx = x1 - mx, by = y1 - my, bz = z1 - mz;
+     const aLen = Math.hypot(ax, ay, az), bLen = Math.hypot(bx, by, bz);
+     const turn = aLen > 0 && bLen > 0
+-      ? Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by + az * bz) / (aLen * bLen))))
++      ? Math.acos(clamp((ax * bx + ay * by + az * bz) / (aLen * bLen), -1, 1))
+       : 0;
+ 
+     return Math.max(sagittaPx / MAX_SAGITTA_PX, turn / MAX_EDGE_TURN);
+diff --git a/src/render/dynamic/ship/weapon-drives.ts b/src/render/dynamic/ship/weapon-drives.ts
+index e50d5e01b..a13e69b9d 100644
+--- a/src/render/dynamic/ship/weapon-drives.ts
++++ b/src/render/dynamic/ship/weapon-drives.ts
+@@ -1,5 +1,6 @@
+ // 機関砲の砲身・給弾部・排莢部・後座部を、射撃と表示時刻に沿って動かす。
+ import * as THREE from 'three/webgpu';
++import { clamp } from '../../../math/scalar';
+ import { MAG_ROUNDS } from '../../../game/player/ammo-spec';
+ import type { ModularShipView } from './modular-ship-view';
+ import { semanticAnchorName } from './ship-module-models';
+@@ -125,7 +126,7 @@ export class WeaponDrives {
+     recoilInputs: readonly WeaponRecoilInput[] = [],
+   ): void {
+     const parts = drivenParts(ship, modules);
+-    const dt = this.lastDisplayTime === null ? 0 : Math.min(MAX_STEP, Math.max(0, displayTime - this.lastDisplayTime));
++    const dt = this.lastDisplayTime === null ? 0 : clamp(displayTime - this.lastDisplayTime, 0, MAX_STEP);
+     this.lastDisplayTime = displayTime;
+     forgetStale(this.states, parts.map(part => part.anchor));
+     this.syncRecoil(ship, modules, recoilInputs, gunFireRate > 0, displayTime, dt);
+@@ -295,7 +296,7 @@ function recoilDisplacement(
+ ): number {
+   const held = travel * RECOIL_SUSTAINED_SET_BACK * setBack;
+   const kick = shot === null ? 0 : kickProfile(shot, displayTime);
+-  return Math.min(travel, Math.max(0, held + (travel - held) * kick));
++  return clamp(held + (travel - held) * kick, 0, travel);
+ }
+ 
+ // 1発の後座の形。発射から後座端(1)まで素早く下がり、復座で 0 を越えて小さく押し戻されてから 0 へ収まる。
+diff --git a/src/render/earth-surface/resident.ts b/src/render/earth-surface/resident.ts
+index 19f89ef74..143146777 100644
+--- a/src/render/earth-surface/resident.ts
++++ b/src/render/earth-surface/resident.ts
+@@ -1,4 +1,5 @@
+ // 地表タイルの要求、同一層への色・地形投入、ページ表公開を1フレーム境界へ束ねる。
++import { clamp } from '../../math/scalar';
+ import type {
+   EarthSurfaceTiles,
+ } from './tiles';
+@@ -211,7 +212,7 @@ export class EarthSurfaceResidentCoordinator {
+     ]);
+     this.evictForCandidates(visible, known);
+     const freeLayers = this.freeLayerCount();
+-    const maxNewRequests = Math.min(freeLayers, Math.max(0, MAX_PENDING_TILES - this.pending.size));
++    const maxNewRequests = clamp(MAX_PENDING_TILES - this.pending.size, 0, freeLayers);
+     const requested: EarthTileKey[] = [];
+     const prefetchPending = [...this.pending.values()].filter((pending) => pending.kind === 'prefetch').length;
+     const maxNewPrefetch = Math.max(0, MAX_PREFETCH_PENDING_TILES - prefetchPending);
+diff --git a/src/render/lines/trajectory-line.ts b/src/render/lines/trajectory-line.ts
+index 4d02086a8..637c15b0e 100644
+--- a/src/render/lines/trajectory-line.ts
++++ b/src/render/lines/trajectory-line.ts
+@@ -2,6 +2,7 @@
+ // 座標系相対へ焼き(bake)、表示時刻の座標系の剛体運動で慣性系へ戻して(un-bake)描く。保持区間が
+ // to に届かないときは、先端を中心天体まわりの二体軌道とみなして to まで外挿し継ぎ足す。
+ import * as THREE from 'three/webgpu';
++import { clamp } from '../../math/scalar';
+ import { type KinematicState, kinematicState } from '../../physics/kinematic-state';
+ import { type FrameAnchorSource, type FrameTransform, framePoint, type ReferenceFrame, toFrameState, toInertialPoint } from '../../physics/frame';
+ import type { DynamicTrajectory, ExtrapolationCenter } from '../../physics/dynamic-trajectory';
+@@ -39,7 +40,7 @@ function extrapolatedTailStates(
+ ): KinematicState[] {
+   const span = to - tip.t;
+   const target = extrapolationTargetInterval(baseInterval, span);
+-  const count = Math.min(MAX_EXTRAPOLATED_SAMPLES, Math.max(2, Math.ceil(span / target)));
++  const count = clamp(Math.ceil(span / target), 2, MAX_EXTRAPOLATED_SAMPLES);
+   // 外挿は center 相対なので、各サンプルの時刻の center の ECI 状態を足し戻す。
+   return extrapolatedRelativeStates(tip, center.celestialBody, center.pivot, to, count).map((s) => {
+     const centerState = celestialBodies.stateAt(center.celestialBody.id, s.t);
+diff --git a/src/render/pipeline/lighting/planet-light-select.ts b/src/render/pipeline/lighting/planet-light-select.ts
+index d393737de..ea6774546 100644
+--- a/src/render/pipeline/lighting/planet-light-select.ts
++++ b/src/render/pipeline/lighting/planet-light-select.ts
+@@ -1,5 +1,6 @@
+ // 「どの天体を光源として扱うか」を決める。基準点へ届ける放射照度が強い順にスロット本数まで
+ // 返す。天体が枠から外れるのは、より明るい天体に追い越されたときだけ。
++import { clamp } from '../../../math/scalar';
+ import { lambertPhase } from '../../../physics/lambert-sphere';
+ import { sunlitFactor } from '../../../physics/shadow';
+ import { isStar } from '../../../physics/celestial-body-def';
+@@ -73,7 +74,7 @@ export function selectPlanetLights<T extends CelestialBody>(
+     const dist = Math.max(len(toReference), celestialBody.def.radius);
+     // 位相角: 天体から見た主星と基準点のなす角。
+     const cosAlpha = toSun === null ? 1 : dot(toSun, toReference) / (len(toSun) * dist);
+-    const phaseAngle = Math.acos(Math.min(1, Math.max(-1, cosAlpha)));
++    const phaseAngle = Math.acos(clamp(cosAlpha, -1, 1));
+     const base = planetRadiance(albedo, sunIrradiance);
+     // 順位づけは基準点へ届く明るさで測るので、位相も掛ける。
+     const bound = planetLightStrength(base, celestialBody.def.radius, dist, phaseAngle);
+diff --git a/src/render/pipeline/shadow/shadow-demand.ts b/src/render/pipeline/shadow/shadow-demand.ts
+index 982acd9bb..ec95ac7c5 100644
+--- a/src/render/pipeline/shadow/shadow-demand.ts
++++ b/src/render/pipeline/shadow/shadow-demand.ts
+@@ -5,6 +5,7 @@
+ // 影の実寸は影を落とすものの実寸に等しいので、画面上の粗さは影が落ちる面までの距離だけで決まる。
+ // 影を落とすものも受け手も外接球で近似する — 偽陽性は「余分に細かい枠を作る」側へ倒れるので安全。
+ import { metersPerPixelAtDepth } from '../../../math/projection';
++import { clamp } from '../../../math/scalar';
+ 
+ /**
+  * 受け手が要求する texel の実寸 [m]。小さいほど厳しい。texelsPerPixel は画面 1 px あたり何 texel
+@@ -61,5 +62,5 @@ export function insideBox(
+  */
+ export function anchorAxis(p: number, min: number, max: number, retreat: boolean): number {
+   if (retreat) return (min + max) / 2;
+-  return Math.min(Math.max(p, min), max);
++  return clamp(p, min, max);
+ }
+diff --git a/src/render/pipeline/sun-transmittance-tables.ts b/src/render/pipeline/sun-transmittance-tables.ts
+index 3700fd32f..3d1a80096 100644
+--- a/src/render/pipeline/sun-transmittance-tables.ts
++++ b/src/render/pipeline/sun-transmittance-tables.ts
+@@ -8,6 +8,7 @@
+ // であって、別モデルへの差し替えではない。
+ import * as THREE from 'three/webgpu';
+ import { clamp, sqrt, vec2 } from 'three/tsl';
++import { clamp01 } from '../../math/scalar';
+ import { cutoffAltitude, type AtmosphereBody, type AtmosphereOptics } from '../atmosphere';
+ import {
+   aerosolColumnShape, ozoneColumnDepth, rayleighColumnDepth, solarBandTransmittance,
+@@ -36,9 +37,9 @@ export interface SunTransmittanceTable {
+ export function sampleSunTransmittance(
+   data: Float32Array, altitudeMax: number, mu: number, altitude: number,
+ ): readonly [number, number, number] {
+-  const u = Math.min(Math.max((mu - SUN_TRANSMITTANCE_MU_MIN) / (1 - SUN_TRANSMITTANCE_MU_MIN), 0), 1)
++  const u = clamp01((mu - SUN_TRANSMITTANCE_MU_MIN) / (1 - SUN_TRANSMITTANCE_MU_MIN))
+     * (SUN_TRANSMITTANCE_MU_COUNT - 1);
+-  const v = Math.sqrt(Math.min(Math.max(altitude / altitudeMax, 0), 1))
++  const v = Math.sqrt(clamp01(altitude / altitudeMax))
+     * (SUN_TRANSMITTANCE_ALTITUDE_COUNT - 1);
+   const i0 = Math.min(Math.floor(u), SUN_TRANSMITTANCE_MU_COUNT - 2);
+   const j0 = Math.min(Math.floor(v), SUN_TRANSMITTANCE_ALTITUDE_COUNT - 2);
+diff --git a/src/render/scene-label.ts b/src/render/scene-label.ts
+index 66b47ccb8..96c17d430 100644
+--- a/src/render/scene-label.ts
++++ b/src/render/scene-label.ts
+@@ -1,5 +1,6 @@
+ // 3D 空間の点へ重ねる DOM ラベル(縮尺・天球の方角)の、画面座標への写像と配置。
+ import type * as THREE from 'three/webgpu';
++import { clamp } from '../math/scalar';
+ import { ndcToScreen } from '../math/projection';
+ import { FONT_SCENE_LABEL, Z_SCENE_LABEL } from '../theme';
+ import type { Viewport } from './viewport';
+@@ -31,8 +32,8 @@ export function placeScreenLabel(
+ ): boolean {
+   const s = projectToScreen(p, camera, viewport);
+   if (s === null) return false;
+-  el.style.left = `${Math.max(margin, Math.min(viewport.width - margin, s.x))}px`;
+-  el.style.top = `${Math.max(margin, Math.min(viewport.height - margin, s.y + dy))}px`;
++  el.style.left = `${clamp(s.x, margin, viewport.width - margin)}px`;
++  el.style.top = `${clamp(s.y + dy, margin, viewport.height - margin)}px`;
+   el.style.display = '';
+   return true;
+ }
+diff --git a/src/render/solar-spectrum.ts b/src/render/solar-spectrum.ts
+index 64e59efc7..925b0bada 100644
+--- a/src/render/solar-spectrum.ts
++++ b/src/render/solar-spectrum.ts
+@@ -6,6 +6,8 @@
+ // ---- 分光の物理定数 ----------------------------------------------------------
+ 
+ // 太陽の有効温度 [K]。直射日光の分光分布の近似として黒体を採る。
++import { clamp01 } from '../math/scalar';
++
+ export const SOLAR_TEMPERATURE = 5772;
+ 
+ // レイリー散乱の、海面 1013.25 hPa での波長ごとの光学的厚み。Bodhaine et al. (1999)
+@@ -283,9 +285,9 @@ export function solarSpectrumSrgb(
+     (lambdaUm) => planck(lambdaUm, SOLAR_TEMPERATURE) * Math.exp(-opticalDepthAt(lambdaUm)),
+   ));
+   return [
+-    Math.min(Math.max(transmitted[0] / SUN_OPEN_SRGB[0], 0), 1),
+-    Math.min(Math.max(transmitted[1] / SUN_OPEN_SRGB[1], 0), 1),
+-    Math.min(Math.max(transmitted[2] / SUN_OPEN_SRGB[2], 0), 1),
++    clamp01(transmitted[0] / SUN_OPEN_SRGB[0]),
++    clamp01(transmitted[1] / SUN_OPEN_SRGB[1]),
++    clamp01(transmitted[2] / SUN_OPEN_SRGB[2]),
+   ];
+ }
+ const SUN_OPEN_SRGB = xyzToLinearSrgb(...integrateSpectrum(
+-- 
+2.43.0
+

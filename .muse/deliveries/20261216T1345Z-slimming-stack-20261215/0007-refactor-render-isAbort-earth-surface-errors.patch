@@ -1,0 +1,124 @@
+From 0cd1326646ddd9b19f3183b8cc146350dde1f6c0 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Tue, 15 Dec 2026 22:57:09 +0000
+Subject: [PATCH 07/14] =?UTF-8?q?refactor(render):=20isAbort=20=E3=81=AE?=
+ =?UTF-8?q?=E9=87=8D=E8=A4=87=E5=AE=9A=E7=BE=A9=E3=82=92=20earth-surface/e?=
+ =?UTF-8?q?rrors=20=E3=81=B8=E9=9B=86=E7=B4=84=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+resident と tile-queue のローカル定義はどちらも DOMException かつ
+name が AbortError という同一判定だったため、同ディレクトリで
+共有エラー型を持つ errors へ移して一本化する。挙動は不変。
+あわせて errors の単体テストを追加する。
+---
+ src/render/earth-surface/errors.ts        |  7 +++++-
+ src/render/earth-surface/resident.ts      |  6 +----
+ src/render/earth-surface/tile-queue.ts    |  5 +----
+ tests/render/earth-surface-errors.test.ts | 27 +++++++++++++++++++++++
+ 4 files changed, 35 insertions(+), 10 deletions(-)
+ create mode 100644 tests/render/earth-surface-errors.test.ts
+
+diff --git a/src/render/earth-surface/errors.ts b/src/render/earth-surface/errors.ts
+index ffce9356c..60336977e 100644
+--- a/src/render/earth-surface/errors.ts
++++ b/src/render/earth-surface/errors.ts
+@@ -1,4 +1,4 @@
+-// 地表配信物のURL解決・HTTP要求・デコードで共有するエラー型。
++// 地表配信物のURL解決・HTTP要求・デコードで共有するエラー型とその判定。
+ export class EarthSurfaceDecodeError extends Error {
+   // 地表配信物を解釈できない理由をErrorとして公開する。
+   public constructor(message: string) {
+@@ -22,3 +22,8 @@ export class EarthSurfaceHttpError extends EarthSurfaceRequestError {
+     this.name = 'EarthSurfaceHttpError';
+   }
+ }
++
++// 中断を表す AbortError かどうか。
++export function isAbort(error: unknown): boolean {
++  return error instanceof DOMException && error.name === 'AbortError';
++}
+diff --git a/src/render/earth-surface/resident.ts b/src/render/earth-surface/resident.ts
+index f1139abfc..5137f9dec 100644
+--- a/src/render/earth-surface/resident.ts
++++ b/src/render/earth-surface/resident.ts
+@@ -7,6 +7,7 @@ import type { EarthTileKey } from './tile-key';
+ import type { EarthTileResident } from './tiles';
+ import type { EarthTileProjection } from './tile-projection';
+ import { closeEarthSurfaceImage } from './tile-decode';
++import { isAbort } from './errors';
+ import type { EarthSurfaceGpuAdapter } from './gpu';
+ import type { EarthLayerReservation, EarthSurfaceGpuTextures } from './gpu';
+ import type { EarthSurfaceTileRequestQueue } from './tile-queue';
+@@ -53,11 +54,6 @@ interface ResidentTile {
+ const MAX_PENDING_TILES = 8;
+ const MAX_PREFETCH_PENDING_TILES = 2;
+ 
+-// AbortErrorだけを通常の失敗と分ける。
+-function isAbort(error: unknown): boolean {
+-  return error instanceof DOMException && error.name === 'AbortError';
+-}
+-
+ export class EarthSurfaceResidentCoordinator {
+   // 要求中・常駐中のタイル。鍵は earthTileIndex。
+   private readonly pending = new Map<number, PendingTile>();
+diff --git a/src/render/earth-surface/tile-queue.ts b/src/render/earth-surface/tile-queue.ts
+index 380f71b36..35f53d77d 100644
+--- a/src/render/earth-surface/tile-queue.ts
++++ b/src/render/earth-surface/tile-queue.ts
+@@ -6,7 +6,7 @@ import { earthTileId } from './tile-key';
+ import type { EarthTileKey } from './tile-key';
+ import type { EarthSurfaceTileSource } from './tile-source';
+ import type { EarthSurfaceTileDescriptor } from './tile-source';
+-import { EarthSurfaceHttpError, EarthSurfaceRequestError } from './errors';
++import { EarthSurfaceHttpError, EarthSurfaceRequestError, isAbort } from './errors';
+ 
+ interface EarthSurfaceTileRequestMetrics {
+   readonly httpReserved: number;
+@@ -108,9 +108,6 @@ function reasonOf(error: unknown): string {
+   return error instanceof Error ? error.message : String(error);
+ }
+ 
+-// AbortErrorを再試行対象から分離する。
+-function isAbort(error: unknown): boolean { return error instanceof DOMException && error.name === 'AbortError'; }
+-
+ // ネットワーク一時失敗だけを再試行対象にする。
+ function isRetryable(error: unknown, timedOut: boolean): boolean {
+   if (timedOut || error instanceof TypeError) return true;
+diff --git a/tests/render/earth-surface-errors.test.ts b/tests/render/earth-surface-errors.test.ts
+new file mode 100644
+index 000000000..3e5a7f68e
+--- /dev/null
++++ b/tests/render/earth-surface-errors.test.ts
+@@ -0,0 +1,27 @@
++// earth-surface/errors.ts の性質テスト。期待値の正本は「中断を表す AbortError
++// かどうか」という isAbort の定義で、コードの現状ではない。
++import * as assert from 'node:assert/strict';
++import { test } from '../harness';
++import { EarthSurfaceHttpError, isAbort } from '../../src/render/earth-surface/errors';
++
++export function register(): void {
++  test('earth-surface-errors: isAbort は AbortError の DOMException だけを真とする', () => {
++    assert.equal(isAbort(new DOMException('aborted', 'AbortError')), true);
++    assert.equal(isAbort(new DOMException('invalid', 'InvalidStateError')), false);
++  });
++
++  test('earth-surface-errors: isAbort は名前が同じでも DOMException でなければ偽とする', () => {
++    const error = new Error('aborted');
++    error.name = 'AbortError';
++    assert.equal(isAbort(error), false);
++    assert.equal(isAbort({ name: 'AbortError' }), false);
++  });
++
++  test('earth-surface-errors: isAbort は通常の失敗と非エラー値を偽とする', () => {
++    assert.equal(isAbort(new EarthSurfaceHttpError(500)), false);
++    assert.equal(isAbort(new TypeError('failed to fetch')), false);
++    assert.equal(isAbort(null), false);
++    assert.equal(isAbort(undefined), false);
++    assert.equal(isAbort('AbortError'), false);
++  });
++}
+-- 
+2.43.0
+

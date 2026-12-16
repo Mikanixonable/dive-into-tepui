@@ -1,0 +1,549 @@
+From 4f4583b78bef9276a29e9a61101d685322793c2b Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Tue, 15 Dec 2026 13:01:30 +0000
+Subject: [PATCH 02/14] =?UTF-8?q?refactor(math):=20Vec3/Quat=20=E3=81=AE?=
+ =?UTF-8?q?=E6=9C=89=E9=99=90=E6=80=A7=E5=88=A4=E5=AE=9A=E3=81=AE=E9=87=8D?=
+ =?UTF-8?q?=E8=A4=87=E3=82=92=E9=9B=86=E7=B4=84=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+finiteVec / finiteQuat 相当の判定が physics・game の各所に
+11 定義とインライン展開で散っていたため、math/vec3 と
+math/quat へ一本化した。判定式は同一で挙動は不変。
+
+- null 許容の変種(dynamic-motion-collision)と非ゼロ条件つき
+  変種(ship-physics-shape)は名前を分けて残し、共通部だけ委譲
+- ship-assembly-transform の finiteVector / finiteQuaternion
+  export を削除し、利用側は math から直接引く
+- src 125010 → 124981 行(-29)。辺は 4984 → 4988
+  (contact-participant と ship-assembly-validation 等が
+  math を直接引くようになったぶん)
+---
+ src/game/dynamic/contact-participant.ts      |  6 ++----
+ src/game/dynamic/dynamic-motion-collision.ts | 10 +++++-----
+ src/game/dynamic/nan-watchdog.ts             | 11 +++--------
+ src/game/dynamic/predicted-arc.ts            |  5 ++---
+ src/game/dynamic/surface-contact-physics.ts  |  6 ++----
+ src/game/ship/ship-assembly-transform.ts     | 16 ++++------------
+ src/game/ship/ship-assembly-validation.ts    | 10 ++++++----
+ src/game/ship/ship-assembly.ts               | 10 +++++-----
+ src/game/ship/ship-module-definition.ts      |  9 ++++-----
+ src/game/ship/ship-physics-shape.ts          | 18 +++++++-----------
+ src/math/quat.ts                             |  6 ++++++
+ src/math/vec3.ts                             |  5 +++++
+ src/physics/capped-cylinder-contact.ts       |  8 +++-----
+ src/physics/compound-cylinder-contact.ts     | 13 ++-----------
+ src/physics/compound-sphere-contact.ts       |  6 +-----
+ src/physics/ship-mass-properties.ts          |  6 +-----
+ tests/math/quat.test.ts                      |  9 ++++++++-
+ tests/math/vec3.test.ts                      | 11 ++++++++++-
+ 18 files changed, 76 insertions(+), 89 deletions(-)
+
+diff --git a/src/game/dynamic/contact-participant.ts b/src/game/dynamic/contact-participant.ts
+index 2fe3736ce..782e46138 100644
+--- a/src/game/dynamic/contact-participant.ts
++++ b/src/game/dynamic/contact-participant.ts
+@@ -1,5 +1,6 @@
+ // 接触の参加者としての個体の、区間 [prevState, state] の読み方。表面接触と物体どうしの接触は
+ // 共有するものをほとんど持たないが、この2つだけは同じ規則で読まなければならない。
++import { finiteVec } from '../../math/vec3';
+ import type {
+   EntityContactParticipant, KinematicParticipant, SurfaceContactParticipant,
+ } from './dynamic-simulation-participant';
+@@ -11,10 +12,7 @@ import type {
+ function hasFiniteKinematics(e: KinematicParticipant): boolean {
+   const { r, v } = e.state;
+   const p = e.prevState.r;
+-  return Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.z)
+-    && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)
+-    && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)
+-    && Number.isFinite(e.radius);
++  return finiteVec(r) && finiteVec(v) && finiteVec(p) && Number.isFinite(e.radius);
+ }
+ 
+ export function isFiniteParticipant(e: EntityContactParticipant): boolean {
+diff --git a/src/game/dynamic/dynamic-motion-collision.ts b/src/game/dynamic/dynamic-motion-collision.ts
+index 7842f0b06..d994687df 100644
+--- a/src/game/dynamic/dynamic-motion-collision.ts
++++ b/src/game/dynamic/dynamic-motion-collision.ts
+@@ -1,4 +1,4 @@
+-import { len, type Vec3, v3 } from '../../math/vec3';
++import { finiteVec, len, type Vec3, v3 } from '../../math/vec3';
+ import type { CompoundCylinderShape } from '../../physics/compound-cylinder-contact';
+ import type { CompoundSphereShape } from '../../physics/compound-sphere-contact';
+ 
+@@ -23,9 +23,9 @@ function frozenVec(value: Vec3): Vec3 {
+   return Object.freeze(v3(value.x, value.y, value.z));
+ }
+ 
+-function finiteVec(value: Vec3): boolean {
+-  return value !== null && value !== undefined
+-    && Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
++// 型の外から null / undefined が紛れ込んでも有限でないものとして落とす。
++function presentFiniteVec(value: Vec3): boolean {
++  return value !== null && value !== undefined && finiteVec(value);
+ }
+ 
+ function validateMass(value: number): number {
+@@ -39,7 +39,7 @@ function validateRadius(value: number): number {
+ }
+ 
+ function validateVec(value: Vec3, name: string): Vec3 {
+-  if (!finiteVec(value)) throw new Error(`dynamic ${name} must be finite`);
++  if (!presentFiniteVec(value)) throw new Error(`dynamic ${name} must be finite`);
+   return value;
+ }
+ 
+diff --git a/src/game/dynamic/nan-watchdog.ts b/src/game/dynamic/nan-watchdog.ts
+index 4469bde37..cb90a2db4 100644
+--- a/src/game/dynamic/nan-watchdog.ts
++++ b/src/game/dynamic/nan-watchdog.ts
+@@ -3,12 +3,8 @@
+ // 表面化するので、最初に壊れたフェーズと対象をその場で記録する。一度検出したら以後の検査を止める。
+ import type { SimulationControlled, SimulationState } from './dynamic-simulation-participant';
+ import type { RunEventBody, RunEventSink } from '../run-events';
+-import type { Vec3 } from '../../math/vec3';
+-
+-// 全成分が有限値かどうかを返す。
+-function finiteVec(v: Vec3): boolean {
+-  return Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
+-}
++import { finiteVec } from '../../math/vec3';
++import { finiteQuat } from '../../math/quat';
+ 
+ export class NanWatchdog {
+   // 壊れた値を報告済みか。
+@@ -25,8 +21,7 @@ export class NanWatchdog {
+     // 位置・速度・姿勢・角速度と時刻がすべて有限か
+     const { q, w } = controlled.att;
+     const ok = finiteVec(controlled.state.r) && finiteVec(controlled.state.v)
+-      && Number.isFinite(q.x) && Number.isFinite(q.y) && Number.isFinite(q.z) && Number.isFinite(q.w)
+-      && finiteVec(w)
++      && finiteQuat(q) && finiteVec(w)
+       && Number.isFinite(simTime);
+     if (ok) return;
+     this.report({
+diff --git a/src/game/dynamic/predicted-arc.ts b/src/game/dynamic/predicted-arc.ts
+index 4e2009c3a..65de4cda3 100644
+--- a/src/game/dynamic/predicted-arc.ts
++++ b/src/game/dynamic/predicted-arc.ts
+@@ -8,7 +8,7 @@ import { keplerPeriod } from '../../physics/elements';
+ import { ApsisTrack } from '../../physics/trajectory-features';
+ import { ShadowCasters } from '../../physics/shadow';
+ import { isStar } from '../../physics/celestial-body-def';
+-import { dot, len, sub } from '../../math/vec3';
++import { dot, finiteVec, len, sub } from '../../math/vec3';
+ import { ArcCelestialBodies, type ArcCelestialBodyWindow } from './arc-celestial-bodies';
+ import { atmosphericMaxStep, SUBSTEP_MAX_DT, ARC_MIN_STEP_DT } from './time-step';
+ import type { CelestialBody } from '../../physics/celestial-body';
+@@ -163,8 +163,7 @@ export class PredictedArc {
+     );
+ 
+     const { r, v } = this._trajectory.state;
+-    const finite = Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.z)
+-      && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
++    const finite = finiteVec(r) && finiteVec(v);
+     if (!finite) {
+       this._truncated = true;
+       return true;
+diff --git a/src/game/dynamic/surface-contact-physics.ts b/src/game/dynamic/surface-contact-physics.ts
+index 215ee3c3a..302fd2571 100644
+--- a/src/game/dynamic/surface-contact-physics.ts
++++ b/src/game/dynamic/surface-contact-physics.ts
+@@ -4,7 +4,7 @@
+ import { distributeFixedContact } from '../../physics/collision-response';
+ import { firstSurfaceContact } from '../../physics/surface-contact';
+ import { kinematicState, type KinematicState } from '../../physics/kinematic-state';
+-import { add, sameVec, scale } from '../../math/vec3';
++import { add, finiteVec, sameVec, scale } from '../../math/vec3';
+ import type { DynamicReactionServices, SurfaceContactParticipant } from './dynamic-simulation-participant';
+ import { contactTime, isFiniteSurfaceParticipant } from './contact-participant';
+ import { SurfaceCandidates } from './surface-candidates';
+@@ -24,9 +24,7 @@ function isParticipant(e: SurfaceContactParticipant): boolean {
+ // 位置・速度・半径が有限か。
+ function isFiniteCelestialBody(a: CelestialBody, pivot: number): boolean {
+   const { r, v } = a.stateAt(pivot);
+-  return Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.z)
+-    && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)
+-    && Number.isFinite(a.def.radius);
++  return finiteVec(r) && finiteVec(v) && Number.isFinite(a.def.radius);
+ }
+ 
+ export class SurfaceContactPhysics {
+diff --git a/src/game/ship/ship-assembly-transform.ts b/src/game/ship/ship-assembly-transform.ts
+index 4e3bf35d4..4f5833757 100644
+--- a/src/game/ship/ship-assembly-transform.ts
++++ b/src/game/ship/ship-assembly-transform.ts
+@@ -1,7 +1,8 @@
+ import {
+-  LOCAL_FORWARD, Q_IDENTITY, qFromAxisAngle, qInvert, qMul, qNormalize, qRotate, type Quat,
++  finiteQuat, LOCAL_FORWARD, Q_IDENTITY, qFromAxisAngle, qInvert, qMul, qNormalize, qRotate,
++  type Quat,
+ } from '../../math/quat';
+-import { add, v3, type Vec3 } from '../../math/vec3';
++import { add, finiteVec, v3, type Vec3 } from '../../math/vec3';
+ import type { ShipModuleDefinition } from './ship-module-definition';
+ import type { ModuleTransform, SideSlot } from './ship-assembly-types';
+ import type { ShipModuleInstance } from './ship-module-instance';
+@@ -120,7 +121,7 @@ export function copyTransform(transform: ModuleTransform): ModuleTransform {
+ 
+ // 変換の有限性を検査し、回転を正規化して返す。非有限・ゼロ回転は失敗にする。
+ export function normalizedTransform(transform: ModuleTransform): ModuleTransform {
+-  if (!finiteVector(transform.position) || !finiteQuaternion(transform.rotation)) {
++  if (!finiteVec(transform.position) || !finiteQuat(transform.rotation)) {
+     throw new Error('module transform must be finite');
+   }
+   const length = Math.hypot(transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w);
+@@ -131,15 +132,6 @@ export function normalizedTransform(transform: ModuleTransform): ModuleTransform
+   };
+ }
+ 
+-export function finiteVector(value: Vec3): boolean {
+-  return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
+-}
+-
+-export function finiteQuaternion(value: Quat): boolean {
+-  return Number.isFinite(value.x) && Number.isFinite(value.y)
+-    && Number.isFinite(value.z) && Number.isFinite(value.w);
+-}
+-
+ export function isIdentityRotation(value: Quat): boolean {
+   return value.x === 0 && value.y === 0 && value.z === 0 && value.w === 1;
+ }
+diff --git a/src/game/ship/ship-assembly-validation.ts b/src/game/ship/ship-assembly-validation.ts
+index 1f2432f8f..f67f8182f 100644
+--- a/src/game/ship/ship-assembly-validation.ts
++++ b/src/game/ship/ship-assembly-validation.ts
+@@ -1,7 +1,9 @@
+ import type { ShipModuleCatalog } from './ship-module-catalog';
++import { finiteQuat } from '../../math/quat';
++import { finiteVec } from '../../math/vec3';
+ import {
+-  axialPlacementFromTransform, finiteQuaternion, finiteVector, inverseTransform, isSideChild,
+-  isSideParent, sideRollFromTransform,
++  axialPlacementFromTransform, inverseTransform, isSideChild, isSideParent,
++  sideRollFromTransform,
+ } from './ship-assembly-transform';
+ import {
+   isDockingModule, type ShipAssemblyNode, type ShipAssemblyValidation, type ShipConnection,
+@@ -18,7 +20,7 @@ export function validateShipAssembly(
+     const definition = catalog.get(node.instance.definitionId);
+     if (definition === null) errors.push(`unknown definition: ${node.instance.definitionId}`);
+     else if (definition.kind !== node.instance.kind) errors.push(`kind mismatch: ${id}`);
+-    if (!finiteVector(node.transform.position) || !finiteQuaternion(node.transform.rotation)) {
++    if (!finiteVec(node.transform.position) || !finiteQuat(node.transform.rotation)) {
+       errors.push(`non-finite transform: ${id}`);
+     }
+   }
+@@ -29,7 +31,7 @@ export function validateShipAssembly(
+     childIds.add(connection.childId);
+     if (parentIds.has(connection.id)) errors.push(`duplicate connection: ${connection.id}`);
+     parentIds.add(connection.id);
+-    if (!finiteVector(connection.childTransform.position) || !finiteQuaternion(connection.childTransform.rotation)) {
++    if (!finiteVec(connection.childTransform.position) || !finiteQuat(connection.childTransform.rotation)) {
+       errors.push(`non-finite connection transform: ${connection.id}`);
+     }
+     const parent = nodes.get(connection.parentId);
+diff --git a/src/game/ship/ship-assembly.ts b/src/game/ship/ship-assembly.ts
+index f4459a5c9..edad58b14 100644
+--- a/src/game/ship/ship-assembly.ts
++++ b/src/game/ship/ship-assembly.ts
+@@ -1,9 +1,9 @@
+ // 船体モジュールの木構造、接続変換、可変状態と分割・統合操作を所有する。
+ import { mulberry32 } from '../../math/random';
+ import {
+-  LOCAL_UP, Q_IDENTITY, qFromAxisAngle, qMul,
++  finiteQuat, LOCAL_UP, Q_IDENTITY, qFromAxisAngle, qMul,
+ } from '../../math/quat';
+-import { v3 } from '../../math/vec3';
++import { finiteVec, v3 } from '../../math/vec3';
+ import {
+   SHIP_MODULE_CATALOG, type ShipModuleCatalog,
+ } from './ship-module-catalog';
+@@ -26,8 +26,8 @@ import { shipAssemblyTotals } from './ship-assembly-totals';
+ import { validateShipAssembly } from './ship-assembly-validation';
+ import { graftEdgesInOrder, pieceOfModule, reachableModuleIds, rerootedAssembly } from './ship-assembly-graft';
+ import {
+-  applyTransformToPoint, copyTransform, finiteQuaternion, finiteVector, isIdentityRotation,
+-  normalizedTransform, sideMountTransform, sideSlotFromTransform,
++  applyTransformToPoint, copyTransform, isIdentityRotation, normalizedTransform,
++  sideMountTransform, sideSlotFromTransform,
+ } from './ship-assembly-transform';
+ 
+ export { isDockingModule, SIDE_SLOTS } from './ship-assembly-types';
+@@ -546,7 +546,7 @@ export class ShipAssembly {
+       if (this.connections.some(connection => connection.id === edge.id)) {
+         throw new Error(`duplicate connection: ${edge.id}`);
+       }
+-      if (!finiteVector(edge.childTransform.position) || !finiteQuaternion(edge.childTransform.rotation)) {
++      if (!finiteVec(edge.childTransform.position) || !finiteQuat(edge.childTransform.rotation)) {
+         throw new Error(`non-finite connection transform: ${edge.id}`);
+       }
+     }
+diff --git a/src/game/ship/ship-module-definition.ts b/src/game/ship/ship-module-definition.ts
+index a5b36d9fe..a8a5cb6ee 100644
+--- a/src/game/ship/ship-module-definition.ts
++++ b/src/game/ship/ship-module-definition.ts
+@@ -1,5 +1,5 @@
+ // 船体モジュールの不変な寸法・質量・能力・衝突プリミティブを定義する。
+-import { v3, type Vec3 } from '../../math/vec3';
++import { finiteVec, v3, type Vec3 } from '../../math/vec3';
+ 
+ // 建造可能な部品の種別。表示・物理・保存はこのタグを共有するが、振る舞いは instance の状態を読む。
+ export type ShipModuleKind =
+@@ -127,13 +127,12 @@ export function defineShipModule(
+   for (const primitive of definition.solidPrimitives) {
+     finitePositive(primitive.halfLength, 'primitive halfLength');
+     finitePositive(primitive.radius, 'primitive radius');
+-    if (!Number.isFinite(primitive.center.x) || !Number.isFinite(primitive.center.y)
+-      || !Number.isFinite(primitive.center.z)) throw new Error('primitive center must be finite');
++    if (!finiteVec(primitive.center)) throw new Error('primitive center must be finite');
+     const axisLength = Math.hypot(primitive.axis.x, primitive.axis.y, primitive.axis.z);
+     if (!(axisLength > 1e-12) || !Number.isFinite(axisLength)) throw new Error('primitive axis must be nonzero');
+   }
+   for (const muzzle of definition.muzzles) {
+-    if (!Number.isFinite(muzzle.x) || !Number.isFinite(muzzle.y) || !Number.isFinite(muzzle.z)) {
++    if (!finiteVec(muzzle)) {
+       throw new Error('muzzle position must be finite');
+     }
+   }
+@@ -142,7 +141,7 @@ export function defineShipModule(
+     ['ejection port', definition.ejectionPort],
+     ['link exit port', definition.linkExitPort],
+   ] as const) {
+-    if (!Number.isFinite(port.x) || !Number.isFinite(port.y) || !Number.isFinite(port.z)) {
++    if (!finiteVec(port)) {
+       throw new Error(`${label} must be finite`);
+     }
+   }
+diff --git a/src/game/ship/ship-physics-shape.ts b/src/game/ship/ship-physics-shape.ts
+index 2ea80ef01..8c2aa9c44 100644
+--- a/src/game/ship/ship-physics-shape.ts
++++ b/src/game/ship/ship-physics-shape.ts
+@@ -1,6 +1,6 @@
+ // 船体 assembly から COM 基準の compound shape と質量特性を同時に導出する。
+-import { qNormalize, qRotate, type Quat } from '../../math/quat';
+-import { add, v3, type Vec3 } from '../../math/vec3';
++import { finiteQuat, qNormalize, qRotate, type Quat } from '../../math/quat';
++import { add, finiteVec, v3, type Vec3 } from '../../math/vec3';
+ import type {
+   CompoundCylinderPrimitive,
+   CompoundCylinderShape,
+@@ -97,9 +97,9 @@ function expandModule(
+   definition: ShipModuleDefinition,
+   transform: { readonly position: Vec3; readonly rotation: Quat },
+ ): readonly ExpandedPrimitive[] | null {
+-  if (!finiteVec(transform.position) || !finiteQuat(transform.rotation)) return null;
++  if (!finiteVec(transform.position) || !finiteNonzeroQuat(transform.rotation)) return null;
+   const rotation = qNormalize(transform.rotation);
+-  if (!finiteQuat(rotation)) return null;
++  if (!finiteNonzeroQuat(rotation)) return null;
+ 
+   const totalVolume = definition.solidPrimitives.reduce((total, primitive) => {
+     const volume = cylinderVolume(primitive.halfLength, primitive.radius);
+@@ -154,12 +154,8 @@ function resourceMass(instance: ShipModuleInstance, definition: ShipModuleDefini
+   return Number.isFinite(result) && result >= 0 ? result : null;
+ }
+ 
+-function finiteVec(value: Vec3): boolean {
+-  return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
+-}
+-
+-function finiteQuat(value: Quat): boolean {
+-  return Number.isFinite(value.x) && Number.isFinite(value.y)
+-    && Number.isFinite(value.z) && Number.isFinite(value.w)
++// 有限で、かつ長さがゼロでない回転か。
++function finiteNonzeroQuat(value: Quat): boolean {
++  return finiteQuat(value)
+     && Math.hypot(value.x, value.y, value.z, value.w) > 1e-12;
+ }
+diff --git a/src/math/quat.ts b/src/math/quat.ts
+index 572f1af77..c9c55bddf 100644
+--- a/src/math/quat.ts
++++ b/src/math/quat.ts
+@@ -19,6 +19,12 @@ export interface Quat {
+ // 回さない回転。
+ export const Q_IDENTITY: Quat = { x: 0, y: 0, z: 0, w: 1 };
+ 
++// 全成分が有限値(NaN / ±Infinity でない)か。
++export function finiteQuat(q: Quat): boolean {
++  return Number.isFinite(q.x) && Number.isFinite(q.y)
++    && Number.isFinite(q.z) && Number.isFinite(q.w);
++}
++
+ // クォータニオンの積 a ⊗ b を返す。
+ export function qMul(a: Quat, b: Quat): Quat {
+   return {
+diff --git a/src/math/vec3.ts b/src/math/vec3.ts
+index e86bbfef8..9192966b9 100644
+--- a/src/math/vec3.ts
++++ b/src/math/vec3.ts
+@@ -46,6 +46,11 @@ export function sameVec(a: Vec3, b: Vec3): boolean {
+   return a.x === b.x && a.y === b.y && a.z === b.z;
+ }
+ 
++// 全成分が有限値(NaN / ±Infinity でない)か。
++export function finiteVec(a: Vec3): boolean {
++  return Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(a.z);
++}
++
+ // 内積
+ export function dot(a: Vec3, b: Vec3): number {
+   return a.x * b.x + a.y * b.y + a.z * b.z;
+diff --git a/src/physics/capped-cylinder-contact.ts b/src/physics/capped-cylinder-contact.ts
+index 010602e38..97308327c 100644
+--- a/src/physics/capped-cylinder-contact.ts
++++ b/src/physics/capped-cylinder-contact.ts
+@@ -1,5 +1,7 @@
+ // 平坦な端面を持つ有限円柱の接触幾何。軸は入力時に正規化し、円柱の外側だけを接触面とする。
+-import { add, addScaled, cross, dot, len, lenSq, norm, scale, sub, v3, type Vec3 } from '../math/vec3';
++import {
++  add, addScaled, cross, dot, finiteVec, len, lenSq, norm, scale, sub, v3, type Vec3,
++} from '../math/vec3';
+ 
+ export interface CappedCylinder {
+   readonly center: Vec3;
+@@ -51,10 +53,6 @@ function elementAt<T>(values: readonly T[], index: number): T {
+   return value;
+ }
+ 
+-function finiteVec(value: Vec3): boolean {
+-  return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
+-}
+-
+ function prepare(cylinder: CappedCylinder): PreparedCylinder | null {
+   if (!finiteVec(cylinder.center) || !finiteVec(cylinder.axis)
+     || !Number.isFinite(cylinder.halfLength) || !Number.isFinite(cylinder.radius)
+diff --git a/src/physics/compound-cylinder-contact.ts b/src/physics/compound-cylinder-contact.ts
+index 0e743f881..da64987d0 100644
+--- a/src/physics/compound-cylinder-contact.ts
++++ b/src/physics/compound-cylinder-contact.ts
+@@ -4,8 +4,8 @@ import {
+   cappedCylinderCylinderContact, cappedCylinderRaycast, cappedCylinderSphereContact,
+   type CappedCylinder,
+ } from './capped-cylinder-contact';
+-import { add, addScaled, dot, len, lenSq, sub, v3, type Vec3 } from '../math/vec3';
+-import { qNormalize, qRotate, qSlerp, type Quat } from '../math/quat';
++import { add, addScaled, dot, finiteVec, len, lenSq, sub, v3, type Vec3 } from '../math/vec3';
++import { finiteQuat, qNormalize, qRotate, qSlerp, type Quat } from '../math/quat';
+ 
+ export interface CompoundCylinderPrimitive extends CappedCylinder {
+   readonly moduleId: string;
+@@ -49,15 +49,6 @@ const IDENTITY_POSE: RigidPose = { position: v3(), rotation: { x: 0, y: 0, z: 0,
+ const sortedPrimitiveCache = new WeakMap<CompoundCylinderShape, readonly CompoundCylinderPrimitive[] | null>();
+ const shapeMetricsCache = new WeakMap<CompoundCylinderShape, { readonly bound: number; readonly minFeature: number } | null>();
+ 
+-function finiteVec(value: Vec3): boolean {
+-  return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
+-}
+-
+-function finiteQuat(value: Quat): boolean {
+-  return Number.isFinite(value.x) && Number.isFinite(value.y)
+-    && Number.isFinite(value.z) && Number.isFinite(value.w);
+-}
+-
+ function preparePose(pose: RigidPose): RigidPose | null {
+   if (!finiteVec(pose.position) || !finiteQuat(pose.rotation)) return null;
+   const norm = Math.hypot(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w);
+diff --git a/src/physics/compound-sphere-contact.ts b/src/physics/compound-sphere-contact.ts
+index 656671386..c40ff33de 100644
+--- a/src/physics/compound-sphere-contact.ts
++++ b/src/physics/compound-sphere-contact.ts
+@@ -3,7 +3,7 @@
+ // ある区間だけを選ぶための純粋な幾何を担当する。
+ import type { KinematicState } from './kinematic-state';
+ import { linearSphereContact, sweptSphereContact } from './sphere-contact';
+-import { len, type Vec3 } from '../math/vec3';
++import { finiteVec, len, type Vec3 } from '../math/vec3';
+ 
+ export interface CompoundSpherePrimitive {
+   readonly moduleId: string;
+@@ -21,10 +21,6 @@ interface SweptCompoundSphereContact {
+   readonly moduleIdA: string;
+ }
+ 
+-function finiteVec(value: Vec3): boolean {
+-  return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
+-}
+-
+ function finitePrimitive(primitive: CompoundSpherePrimitive): boolean {
+   return primitive.moduleId.length > 0
+     && finiteVec(primitive.center)
+diff --git a/src/physics/ship-mass-properties.ts b/src/physics/ship-mass-properties.ts
+index 26f01b248..d6d509e95 100644
+--- a/src/physics/ship-mass-properties.ts
++++ b/src/physics/ship-mass-properties.ts
+@@ -1,7 +1,7 @@
+ // capped-cylinder の集合を1つの剛体として見た質量特性。入力座標系はアセンブリ座標系
+ // (ワールドまたはローカル)に統一されていることを前提とする。各プリミティブの慣性テンソルを
+ // 指定座標軸へ射影した対角成分のみを返す。
+-import { type Vec3, v3 } from '../math/vec3';
++import { finiteVec, type Vec3, v3 } from '../math/vec3';
+ 
+ /** 質量特性を持つ均質 capped cylinder 1個。center/axis は同じ座標系で表す。 */
+ export interface ShipMassElement {
+@@ -121,7 +121,3 @@ function validateElement(element: ShipMassElement, ids: Set<string>): void {
+     throw new Error(`ship mass must be finite and positive: ${element.moduleId}`);
+   }
+ }
+-
+-function finiteVec(value: Vec3): boolean {
+-  return Number.isFinite(value.x) && Number.isFinite(value.y) && Number.isFinite(value.z);
+-}
+diff --git a/tests/math/quat.test.ts b/tests/math/quat.test.ts
+index d98e5cfd4..44818f676 100644
+--- a/tests/math/quat.test.ts
++++ b/tests/math/quat.test.ts
+@@ -3,11 +3,18 @@
+ import * as assert from 'node:assert/strict';
+ import { test } from '../harness';
+ import {
+-  LOCAL_FORWARD, LOCAL_UP, qFromAxisAngle, qFromBasis, qFromForwardUp, qNormalize, qRotate, qSlerp,
++  finiteQuat, LOCAL_FORWARD, LOCAL_UP, qFromAxisAngle, qFromBasis, qFromForwardUp, qNormalize,
++  qRotate, qSlerp,
+ } from '../../src/math/quat';
+ import { cross, len, norm, sub, v3 } from '../../src/math/vec3';
+ 
+ export function register(): void {
++  test('quat: finiteQuat は NaN / Infinity を含む成分を落とす', () => {
++    assert.equal(finiteQuat({ x: 0, y: 0, z: 0, w: 1 }), true);
++    assert.equal(finiteQuat({ x: Number.NaN, y: 0, z: 0, w: 1 }), false);
++    assert.equal(finiteQuat({ x: 0, y: 0, z: 0, w: Number.POSITIVE_INFINITY }), false);
++  });
++
+   test('quat: qFromBasis は fwd を +Z、up を +Y へ写す', () => {
+     const fwd = norm(v3(1, 2, 3));
+     const up = norm(cross(cross(fwd, v3(0, 1, 0)), fwd));
+diff --git a/tests/math/vec3.test.ts b/tests/math/vec3.test.ts
+index 479e128b0..3b9baaab5 100644
+--- a/tests/math/vec3.test.ts
++++ b/tests/math/vec3.test.ts
+@@ -1,7 +1,9 @@
+ // vec3.ts のスモークテスト(基本演算)。理論値(解析的に自明な値)で検証。
+ import * as assert from 'node:assert/strict';
+ import { test } from '../harness';
+-import { add, cross, distSq, dot, len, norm, rotateAxis, scale, sub, v3 } from '../../src/math/vec3';
++import {
++  add, cross, distSq, dot, finiteVec, len, norm, rotateAxis, scale, sub, v3,
++} from '../../src/math/vec3';
+ 
+ export function register(): void {
+   test('vec3: add/sub/scale', () => {
+@@ -12,6 +14,13 @@ export function register(): void {
+     assert.deepEqual(scale(a, 2), { x: 2, y: 4, z: 6 });
+   });
+ 
++  test('vec3: finiteVec は NaN / Infinity を含む成分を落とす', () => {
++    assert.equal(finiteVec(v3(1, -2, 3)), true);
++    assert.equal(finiteVec(v3(Number.NaN, 0, 0)), false);
++    assert.equal(finiteVec(v3(0, Number.POSITIVE_INFINITY, 0)), false);
++    assert.equal(finiteVec(v3(0, 0, Number.NEGATIVE_INFINITY)), false);
++  });
++
+   test('vec3: dot/cross of orthonormal basis', () => {
+     const x = v3(1, 0, 0);
+     const y = v3(0, 1, 0);
+-- 
+2.43.0
+

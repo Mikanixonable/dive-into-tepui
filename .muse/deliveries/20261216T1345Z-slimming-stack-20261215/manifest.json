@@ -1,0 +1,26 @@
+{
+  "id": "20261216T1345Z-slimming-stack-20261215",
+  "slug": "slimming-stack-20261215",
+  "base": "34bccfb95",
+  "tip": "a48ec8b3b",
+  "subjects": [
+    "refactor: 軽量化スライス14件（2026-12-15〜16）"
+  ],
+  "patches": [
+    "0001-refactor.patch",
+    "0002-refactor-math-Vec3-Quat.patch",
+    "0003-refactor-math-clamp.patch",
+    "0004-refactor-math-wrapAngle-math-angle.patch",
+    "0005-refactor-math-isRecord-math-record.patch",
+    "0006-refactor-math-percentile-math-sample-distribution.patch",
+    "0007-refactor-render-isAbort-earth-surface-errors.patch",
+    "0008-refactor-render-earth-surface-errors.patch",
+    "0009-refactor-math-math-error-message.patch",
+    "0010-refactor-math-0.1-clamp01.patch",
+    "0011-refactor-math-clamp.patch",
+    "0012-refactor-math-lerp.patch",
+    "0013-refactor-math-math-angle.patch",
+    "0014-refactor-math-smoothstep-math-scalar.patch"
+  ],
+  "deletion_message": "chore(muse-delivery): 削除反映"
+}
