@@ -1,5 +1,6 @@
 // 指している取り付け先へ手持ちを置いた場合の結果を、assembly の写しへ試しに適用して求める純関数。
 // 置いたモジュールの位置・適用後の総量・健全なコックピットの有無・重なる相手を返す。
+import { errorMessageOr } from '../../math/error-message';
 import { cappedCylinderCylinderContact } from '../../physics/capped-cylinder-contact';
 import { v3, type Vec3 } from '../../math/vec3';
 import type { ShipAssembly } from './ship-assembly';
@@ -111,7 +112,7 @@ export function tryConstructionPlacement(
       index => held.kind === 'catalog' ? freshModuleId(work, `placed-${index + 1}`) : `copy-${index + 1}`,
     ));
   } catch (error) {
-    return invalid(error instanceof Error ? error.message : '配置できません');
+    return invalid(errorMessageOr(error, '配置できません'));
   }
 
   const placed = placedIds.map((id): ConstructionTrialModule => {

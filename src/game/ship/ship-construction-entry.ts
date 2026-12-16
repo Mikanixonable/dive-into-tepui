@@ -1,5 +1,6 @@
 // 建造の入口: 指定・最寄りのドックから建造セッションを開く処理。始められない理由は
 // ヒントで通知する。
+import { errorMessageOr } from '../../math/error-message';
 import { lenSq, sub, type Vec3 } from '../../math/vec3';
 import type { ModularShip } from './modular-ship';
 import type { Notifier } from '../../hud-kit/notifier';
@@ -20,7 +21,7 @@ export class ConstructionEntry {
       this.construction.start(ship, dockId);
       return true;
     } catch (error) {
-      this.notifier.hint(error instanceof Error ? error.message : '建造を開始できません', undefined, 'warn');
+      this.notifier.hint(errorMessageOr(error, '建造を開始できません'), undefined, 'warn');
       return false;
     }
   }

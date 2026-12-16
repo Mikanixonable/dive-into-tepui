@@ -8,6 +8,7 @@ import {
 import {
   constructionTargetGuide, type ConstructionTargetGuide,
 } from './ship-construction-candidates';
+import { errorMessageOr } from '../../math/error-message';
 import { shipConstructionPanelModel } from './ship-construction-panel-model';
 import { constructionEstimate } from './ship-material-pricing';
 import { ShipConstructionPointer } from './ship-construction-pointer';
@@ -491,7 +492,7 @@ export class ShipConstruction implements OverlayHandle {
     try {
       work.detachPiece(moduleId, session.anchorId);
     } catch (error) {
-      this.commandOps.deny(error instanceof Error ? error.message : 'その部品は撤去できません');
+      this.commandOps.deny(errorMessageOr(error, 'その部品は撤去できません'));
       return;
     }
     const losesCockpit = !work.modules.some(module => module.kind === 'cockpit' && module.hp > 0);
@@ -612,7 +613,7 @@ export class ShipConstruction implements OverlayHandle {
       const piece = session.ship.assembly.clone().detachPiece(moduleId, session.anchorId);
       this.hold({ kind: 'copy', piece });
     } catch (error) {
-      this.commandOps.deny(error instanceof Error ? error.message : 'その部品は複製できません');
+      this.commandOps.deny(errorMessageOr(error, 'その部品は複製できません'));
     }
   }
 

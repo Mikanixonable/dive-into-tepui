@@ -1,4 +1,5 @@
 // 搭載モジュールごとのプロパティウィンドウの寿命と、確認・接舷候補の操作を管理する。
+import { errorMessageOr } from '../../math/error-message';
 import { PropertyWindow } from '../../hud-kit/windows/property-window';
 import { WindowLedger } from '../../hud-kit/windows/window-ledger';
 import { ModularShip } from '../ship/modular-ship';
@@ -240,7 +241,7 @@ export class ModuleWindows implements ModuleWindowOpener {
       }
       // 失敗を通知し、接舷条件の不成立では候補を出し直す。
       const error = state.error;
-      this.hud.hint(error instanceof Error ? error.message : this.failureText(pending.action), undefined, 'warn');
+      this.hud.hint(errorMessageOr(error, this.failureText(pending.action)), undefined, 'warn');
       const { entry } = pending;
       if (pending.action === 'dockCandidate' && error instanceof DockingEligibilityError
         && this.windows.get(`${entry.ship.id}:${entry.moduleId}`) === entry) {

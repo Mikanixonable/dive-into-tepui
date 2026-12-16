@@ -10,7 +10,7 @@ import {
 import type { EarthSurfaceGpuTextures } from './gpu';
 import { createEarthSurfaceNodeMaterial } from './material-node';
 import { configureEarthSurfaceTexture } from './texture';
-import { errorMessageOf } from './errors';
+import { errorMessageOf } from '../../math/error-message';
 import type { Mat3Uniform, Vec3Node, Vec3Uniform, BoolUniform } from '../tsl-types';
 
 interface EarthSurfaceMaterialBinding {

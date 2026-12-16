@@ -17,6 +17,7 @@ import {
   type PresentationObjectPlacementEvents,
   type PresentationObjectPlacementRoster,
 } from '../presentation-ports';
+import { errorMessageOr } from '../../math/error-message';
 import { elementsFormFromState } from './duplicate-form';
 import {
   ObjectPlacerPanel, type ElementsForm, type LagrangeForm, type ObjectPlacementSelection,
@@ -186,7 +187,7 @@ export class ObjectPlacement {
       this.assertFiniteEllipticState(state);
       this.placements.placeObject(name, form.selection, state);
     } catch (error) {
-      const message = error instanceof Error ? error.message : '入力を解釈できません';
+      const message = errorMessageOr(error, '入力を解釈できません');
       this.events.record({ kind: 'objectPlacementRejected', reason: message });
     }
   }

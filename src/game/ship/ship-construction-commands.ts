@@ -1,6 +1,7 @@
 // 建造の命令列と取り消し履歴の操作: 編集を命令として列へ積み、適用の成否を
 // 履歴・操作記録・拒否記録へ反映する。船体を戻す操作(取り消し・やり直し・任意の時点・
 // 全取り消し)も命令として積み、成功のあとで履歴の位置を確定する。
+import { errorMessageOr } from '../../math/error-message';
 import { CommandCompletion } from '../command-queue';
 import { serializeShipAssembly, type SerializedShipAssembly } from './ship-assembly-serialization';
 import type { CommandQueue } from '../command-queue';
@@ -100,7 +101,7 @@ export class ShipConstructionCommands {
       const state = command.completion.state;
       if (state.kind === 'pending') continue;
       if (state.kind === 'failed') {
-        const reason = state.error instanceof Error ? state.error.message : '建造操作に失敗しました';
+        const reason = errorMessageOr(state.error, '建造操作に失敗しました');
         this.deny(reason);
       } else if (session === command.session) {
         // 'blueprint' は船体を変えない記録系なので、履歴にも操作記録にも積まない。

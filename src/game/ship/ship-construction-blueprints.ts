@@ -1,6 +1,7 @@
 // 建造の設計図の操作: 棚の設計図を写しの手持ちにする・名前を変える・消す。
 // 名前の変更と削除は船体を変えない記録系の命令として列へ積む。
 // 手持ちが設計図の写しのあいだ、写し元の設計図の id を持つ。
+import { errorMessageOr } from '../../math/error-message';
 import { deserializeShipAssembly } from './ship-assembly-serialization';
 import type { ShipAssembly } from './ship-assembly';
 import type { ShipBlueprintShelf } from './ship-blueprint';
@@ -43,7 +44,7 @@ export class ShipConstructionBlueprints {
       this.host.hold({ kind: 'copy', piece: deserializeShipAssembly(blueprint.piece) });
       this.heldId = id;
     } catch (error) {
-      this.commands.deny(error instanceof Error ? error.message : 'その設計図は読み込めません');
+      this.commands.deny(errorMessageOr(error, 'その設計図は読み込めません'));
     }
   }
 

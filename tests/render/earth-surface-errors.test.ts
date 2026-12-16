@@ -2,7 +2,7 @@
 // かどうか」という isAbort の定義で、コードの現状ではない。
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
-import { EarthSurfaceHttpError, errorMessageOf, isAbort } from '../../src/render/earth-surface/errors';
+import { EarthSurfaceHttpError, isAbort } from '../../src/render/earth-surface/errors';
 
 export function register(): void {
   test('earth-surface-errors: isAbort は AbortError の DOMException だけを真とする', () => {
@@ -23,18 +23,5 @@ export function register(): void {
     assert.equal(isAbort(null), false);
     assert.equal(isAbort(undefined), false);
     assert.equal(isAbort('AbortError'), false);
-  });
-
-  test('earth-surface-errors: errorMessageOf は Error の message をそのまま返す', () => {
-    assert.equal(errorMessageOf(new Error('failed')), 'failed');
-    assert.equal(errorMessageOf(new EarthSurfaceHttpError(500)), 'Earth surface HTTP 500');
-    assert.equal(errorMessageOf(new Error('')), '');
-  });
-
-  test('earth-surface-errors: errorMessageOf は非エラー値を String 化する', () => {
-    assert.equal(errorMessageOf('failed'), 'failed');
-    assert.equal(errorMessageOf(500), '500');
-    assert.equal(errorMessageOf(null), 'null');
-    assert.equal(errorMessageOf(undefined), 'undefined');
   });
 }

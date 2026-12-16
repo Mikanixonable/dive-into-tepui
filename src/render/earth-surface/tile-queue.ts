@@ -6,7 +6,8 @@ import { earthTileId } from './tile-key';
 import type { EarthTileKey } from './tile-key';
 import type { EarthSurfaceTileSource } from './tile-source';
 import type { EarthSurfaceTileDescriptor } from './tile-source';
-import { EarthSurfaceHttpError, EarthSurfaceRequestError, errorMessageOf, isAbort } from './errors';
+import { errorMessageOf } from '../../math/error-message';
+import { EarthSurfaceHttpError, EarthSurfaceRequestError, isAbort } from './errors';
 
 interface EarthSurfaceTileRequestMetrics {
   readonly httpReserved: number;
