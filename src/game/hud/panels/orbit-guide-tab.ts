@@ -8,10 +8,11 @@ import { buildLabeledRow, Button, SegmentedControl, TabBar, ToggleSwitch, type V
 import {
   AMPLITUDE_MAPPING, COUNT_MAPPING, CYCLES_MAPPING, DIRECTION_ITEMS, OPACITY_MAPPING,
   PHASE_MAPPING, RANGE_MAPPING,
-  buildColorField, buildKindRowHeading, buildValueField, hexColorString, syncValueField,
+  buildColorField, buildKindRowHeading, buildValueField, syncValueField,
   type ValueField,
 } from './guide-value-field';
 import { buildKindDefs, defaultColorsFor, type CombinedKindDef, type KindDef } from './orbit-guide-kind-defs';
+import { hexColorString } from '../../../math/color';
 import { CriticalInclinationRow, DawnDuskRow, SunSyncRow } from './reference-orbit-rows';
 import {
   DEFAULT_ORBIT_GUIDE_SETTINGS,

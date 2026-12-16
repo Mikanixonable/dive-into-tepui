@@ -8,6 +8,7 @@ import { SCHEMATIC_LINE } from '../schematic-style';
 import { RenderStyleGate, type RenderStyle } from '../render-style';
 import { placeScreenLabel, SCENE_LABEL_STYLE } from '../scene-label';
 import { ndcToScreen } from '../../math/projection';
+import { hexColorString } from '../../math/color';
 import { Z_SCENE_LABEL } from '../../theme';
 import type { Viewport } from '../viewport';
 
@@ -168,7 +169,7 @@ class GridPlane {
 
   // 面 1 枚ぶんの線を scene へ、ラベル層を document.body へ組み立てる。
   public constructor(scene: THREE.Scene, private readonly basis: PlaneBasis, color: number, name: string) {
-    this.realisticColor = `#${color.toString(16).padStart(6, '0')}`;
+    this.realisticColor = hexColorString(color);
     this.labelLayer = document.createElement('div');
     this.labelLayer.className = 'celestial-grid-labels';
     Object.assign(this.labelLayer.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: String(Z_SCENE_LABEL) });
@@ -241,7 +242,7 @@ class GridPlane {
   // 模式図では区別の意味を持たない黒へ固定し、写実では元の色へ戻す。
   private applyStyle(style: RenderStyle): void {
     if (!this.styleGate.changed(style)) return;
-    const color = style === 'schematic' ? `#${SCHEMATIC_LINE.toString(16).padStart(6, '0')}` : this.realisticColor;
+    const color = style === 'schematic' ? hexColorString(SCHEMATIC_LINE) : this.realisticColor;
     for (const line of [this.planeLine, this.gridLine, this.poleLine]) {
       (line.material as THREE.LineBasicMaterial).color.set(color);
     }

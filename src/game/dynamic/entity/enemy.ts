@@ -9,6 +9,7 @@ import type { ModularShip } from '../../ship/modular-ship';
 import { ENTITY_GLYPH, enemyMarkerColor } from '../../marker/marker-identity';
 import { randomQuat, type Quat } from '../../../math/quat';
 import { randSym } from '../../../math/random';
+import { hexColorString } from '../../../math/color';
 import type { GroupedMarkerItem } from '../../marker/grouped-markers';
 import type { StageOutcome } from '../../stages/stage-outcome';
 import { MARKER_PRIORITY } from '../../marker/marker-priority';
@@ -225,8 +226,7 @@ export abstract class Enemy extends CombatShipEntity implements CombatTarget {
 
   // 個体色の CSS 表記。
   public get accentColor(): string {
-    if (typeof this.accent === 'string') return this.accent;
-    return '#' + this.accent.toString(16).padStart(6, '0');
+    return typeof this.accent === 'string' ? this.accent : hexColorString(this.accent);
   }
 
   // 画面マーカーと被選択判定が同じ個体を指すためのキー。表示名は敵どうしで重なりうるので id から作る。

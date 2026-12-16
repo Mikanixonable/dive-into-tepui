@@ -4,9 +4,10 @@ import { SegmentedControl, ToggleSwitch, type ValueInput, type Button } from '..
 import {
   DIRECTION_ITEMS, OPACITY_MAPPING, PERIGEE_ALTITUDE_MAPPING, RAAN_MAPPING,
   REPEAT_DAYS_MAPPING, REVS_PER_REPEAT_MAPPING,
-  buildColorField, buildKindRowHeading, buildValueField, hexColorString, syncSunSyncValidRange, syncValueField,
+  buildColorField, buildKindRowHeading, buildValueField, syncSunSyncValidRange, syncValueField,
   type ValueField,
 } from './guide-value-field';
+import { hexColorString } from '../../../math/color';
 import type {
   CriticalInclinationSettings, DawnDuskSettings, LocalTime, SunSyncSettings,
 } from '../../viewer/orbit-guide-settings';

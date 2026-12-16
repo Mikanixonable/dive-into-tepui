@@ -6,6 +6,7 @@ import { CameraScale } from './camera/camera-scale';
 import { markOverlay } from './pipeline/lit-layer';
 import { placeScreenLabel, SCENE_LABEL_STYLE } from './scene-label';
 import { smoothstep } from '../math/scalar';
+import { hexColorString } from '../math/color';
 import type { Viewport } from './viewport';
 
 // 4面ぶんの表示可否。
@@ -104,7 +105,7 @@ class ScaleGridPlane {
     this.label.className = 'scale-grid-label';
     Object.assign(this.label.style, SCENE_LABEL_STYLE, {
       display: 'none',
-      color: `#${color.toString(16).padStart(6, '0')}`, opacity: '0.8',
+      color: hexColorString(color), opacity: '0.8',
     });
     this.label.textContent = name;
     document.body.appendChild(this.label);

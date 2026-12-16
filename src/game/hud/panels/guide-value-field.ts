@@ -7,6 +7,7 @@ import {
 import { sunSyncRevsPerDayRange } from '../../../physics/earth-reference-orbits';
 import { J2_EARTH, MU_EARTH, R_EARTH_EQ } from '../../celestial/solar-system/earth-system';
 import { clampFinite } from '../../../math/scalar';
+import { hexColorString } from '../../../math/color';
 import type { DirectionMarkerMode } from '../../../render/celestial/orbit-guide/direction-markers';
 
 // 太陽同期条件が成立する「1日あたり周回数」の範囲。
@@ -176,11 +177,6 @@ export function buildColorField(label: string, value: number, onCommit: (value: 
   input.setValue(hexColorString(value));
   row.appendChild(input.element);
   return { row, input };
-}
-
-// 0xRRGGBB の数値を '#rrggbb' の文字列にする。
-export function hexColorString(value: number): string {
-  return `#${value.toString(16).padStart(6, '0')}`;
 }
 
 // 太陽同期準回帰軌道・ドーンダスク軌道の回帰日数(整数日)。実用域の1〜30日を取る。
