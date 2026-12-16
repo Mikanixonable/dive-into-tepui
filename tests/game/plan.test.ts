@@ -6,8 +6,10 @@ import { strongestAttractor } from '../../src/physics/attractor';
 import { apsisAltitudes, keplerPeriod, orbitalElementsOf } from '../../src/physics/elements';
 import { kinematicState } from '../../src/physics/kinematic-state';
 import { add, v3 } from '../../src/math/vec3';
-import { orbitPeriodOf, Plan } from '../../src/game/plan/plan';
+import { orbitPeriodOf, Plan, type NavigationCommandGoal } from '../../src/game/plan/plan';
 import { test } from '../harness';
+
+const COMMAND_GOAL: NavigationCommandGoal = { targetId: 'earth', maxDeltaV: null };
 
 export function register(): void {
   test('plan: 月周回の区間長・アプシスが月中心の状態と重力定数で求まる', () => {
@@ -133,5 +135,174 @@ export function register(): void {
     // 判定に使う起点は引数で決まるので、これから効く起点を渡せばその起点で答える。
     const laterAnchor = kinematicState<'eci'>(250, ship.r, ship.v);
     assert.equal(plan.nodeIndexFor(200, laterAnchor), -1);
+  });
+
+  test('plan: 航行指令の到着は末尾ノードの時刻として記録され、直列化で往復する', () => {
+    const ship = kinematicState<'eci'>(0, v3(R_EARTH + 400e3, 0, 0), v3(0, 0, 7670));
+    const depart = kinematicState<'eci'>(100, ship.r, ship.v);
+    const arrive = kinematicState<'eci'>(900, ship.r, ship.v);
+    const plan = Plan.create();
+    assert.equal(plan.navigationCommandArrival, null);
+
+    plan.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    assert.equal(plan.navigationCommandArrival, 900);
+
+    const restored = Plan.deserialize(plan.serialize()!);
+    assert.equal(restored.navigationCommandArrival, 900);
+    assert.deepEqual(restored.serialize(), plan.serialize());
+  });
+
+  test('plan: 航行指令の記録は手編集で消え、途中の消化では残る', () => {
+    const ship = kinematicState<'eci'>(0, v3(R_EARTH + 400e3, 0, 0), v3(0, 0, 7670));
+    const depart = kinematicState<'eci'>(100, ship.r, ship.v);
+    const arrive = kinematicState<'eci'>(900, ship.r, ship.v);
+    const plan = Plan.create();
+    plan.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+
+    // 途中のノードを消化しても、到着ノードが残るあいだ記録は残る。
+    plan.consumeNodesUpTo(100, depart);
+    assert.equal(plan.navigationCommandArrival, 900);
+
+    // 到着ノードを消化すると、計画ごと記録も消える。
+    plan.consumeNodesUpTo(900, arrive);
+    assert.equal(plan.navigationCommandArrival, null);
+  });
+
+  test('plan: 航行指令の記録はノードの追加・差し替え・削除・破棄で消える', () => {
+    const ship = kinematicState<'eci'>(0, v3(R_EARTH + 400e3, 0, 0), v3(0, 0, 7670));
+    const depart = kinematicState<'eci'>(100, ship.r, ship.v);
+    const arrive = kinematicState<'eci'>(900, ship.r, ship.v);
+    const edited = kinematicState<'eci'>(900, ship.r, v3(0, 0, 7600));
+
+    const added = Plan.create();
+    added.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    added.addNode(kinematicState<'eci'>(1200, ship.r, ship.v), ship);
+    assert.equal(added.navigationCommandArrival, null);
+
+    const replaced = Plan.create();
+    replaced.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    replaced.replaceNode(1, edited);
+    assert.equal(replaced.navigationCommandArrival, null);
+
+    const removed = Plan.create();
+    removed.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    removed.removeNode(1);
+    assert.equal(removed.navigationCommandArrival, null);
+
+    const cleared = Plan.create();
+    cleared.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    cleared.clear();
+    assert.equal(cleared.navigationCommandArrival, null);
+
+    const interrupted = Plan.create();
+    interrupted.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    interrupted.interruptNavigationCommand();
+    assert.equal(interrupted.navigationCommandArrival, null);
+    assert.equal(interrupted.nodes.length, 2);
+  });
+
+  test('plan: 末尾を保つ書き換えでは指令の記録が残り、末尾が変われば消える', () => {
+    const ship = kinematicState<'eci'>(0, v3(R_EARTH + 400e3, 0, 0), v3(0, 0, 7670));
+    const depart = kinematicState<'eci'>(100, ship.r, ship.v);
+    const arrive = kinematicState<'eci'>(900, ship.r, ship.v);
+    const correction = kinematicState<'eci'>(200, ship.r, ship.v);
+
+    // 修正ノードを先頭へ挿す書き換えは、到着ノードを保つので記録が残る。
+    const kept = Plan.create();
+    kept.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    kept.replaceAll(ship, [correction, depart, arrive]);
+    assert.equal(kept.navigationCommandArrival, 900);
+
+    // 末尾を別の時刻へ書き換えると、記録は古いものとして消える。
+    const changed = Plan.create();
+    changed.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    changed.replaceAll(ship, [depart, kinematicState<'eci'>(1500, ship.r, ship.v)]);
+    assert.equal(changed.navigationCommandArrival, null);
+  });
+
+  test('plan: 中断した指令の目標と制約は残り、進行中のあいだは問いかけに出ない', () => {
+    const ship = kinematicState<'eci'>(0, v3(R_EARTH + 400e3, 0, 0), v3(0, 0, 7670));
+    const depart = kinematicState<'eci'>(100, ship.r, ship.v);
+    const arrive = kinematicState<'eci'>(900, ship.r, ship.v);
+    const plan = Plan.create();
+    plan.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+
+    // 進行中の指令は問いかけの対象にならない。
+    assert.equal(plan.interruptedNavigationCommand, null);
+
+    // 中断すると到着の記録は消えるが、目標と制約は問いかけのために残る。ノード列も残る。
+    plan.interruptNavigationCommand();
+    assert.equal(plan.navigationCommandArrival, null);
+    assert.deepEqual(plan.interruptedNavigationCommand, COMMAND_GOAL);
+    assert.equal(plan.nodes.length, 2);
+
+    // 取り消すと目標と制約も消える。ノード列は残る。
+    plan.cancelNavigationCommand();
+    assert.equal(plan.interruptedNavigationCommand, null);
+    assert.equal(plan.nodes.length, 2);
+  });
+
+  test('plan: 中断した指令の目標と制約は手編集でも残る', () => {
+    const ship = kinematicState<'eci'>(0, v3(R_EARTH + 400e3, 0, 0), v3(0, 0, 7670));
+    const depart = kinematicState<'eci'>(100, ship.r, ship.v);
+    const arrive = kinematicState<'eci'>(900, ship.r, ship.v);
+    const edited = kinematicState<'eci'>(900, ship.r, v3(0, 0, 7600));
+
+    const added = Plan.create();
+    added.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    added.addNode(kinematicState<'eci'>(1200, ship.r, ship.v), ship);
+    assert.deepEqual(added.interruptedNavigationCommand, COMMAND_GOAL);
+
+    const replaced = Plan.create();
+    replaced.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    replaced.replaceNode(1, edited);
+    assert.deepEqual(replaced.interruptedNavigationCommand, COMMAND_GOAL);
+
+    const removed = Plan.create();
+    removed.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    removed.removeNode(0);
+    assert.deepEqual(removed.interruptedNavigationCommand, COMMAND_GOAL);
+
+    const cleared = Plan.create();
+    cleared.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    cleared.clear();
+    assert.deepEqual(cleared.interruptedNavigationCommand, COMMAND_GOAL);
+  });
+
+  test('plan: 指令の到着ノードを消化すると目標と制約も消える', () => {
+    const ship = kinematicState<'eci'>(0, v3(R_EARTH + 400e3, 0, 0), v3(0, 0, 7670));
+    const depart = kinematicState<'eci'>(100, ship.r, ship.v);
+    const arrive = kinematicState<'eci'>(900, ship.r, ship.v);
+    const plan = Plan.create();
+    plan.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    plan.consumeNodesUpTo(900, arrive);
+    assert.equal(plan.navigationCommandArrival, null);
+    assert.equal(plan.interruptedNavigationCommand, null);
+  });
+
+  test('plan: 指令の目標と制約は直列化で往復し、中断したままの記録は復元しない', () => {
+    const ship = kinematicState<'eci'>(0, v3(R_EARTH + 400e3, 0, 0), v3(0, 0, 7670));
+    const depart = kinematicState<'eci'>(100, ship.r, ship.v);
+    const arrive = kinematicState<'eci'>(900, ship.r, ship.v);
+    const plan = Plan.create();
+    plan.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    const restored = Plan.deserialize(plan.serialize()!);
+    assert.equal(restored.navigationCommandArrival, 900);
+    assert.equal(restored.interruptedNavigationCommand, null);
+    assert.deepEqual(restored.serialize(), plan.serialize());
+
+    // 中断したまま保存された目標と制約は、問いかけが開いていない状態では引き継がない。
+    const interrupted = Plan.create();
+    interrupted.applyNavigationCommand(ship, [depart, arrive], COMMAND_GOAL);
+    interrupted.interruptNavigationCommand();
+    const restoredInterrupted = Plan.deserialize(interrupted.serialize()!);
+    assert.equal(restoredInterrupted.interruptedNavigationCommand, null);
+
+    // 目標と制約の無い古い記録は、そのまま復元する。
+    const anchor = { t: 0, r: { x: ship.r.x, y: 0, z: 0 }, v: { x: 0, y: 7670, z: 0 } };
+    const node = { t: 900, r: { x: ship.r.x, y: 0, z: 0 }, v: { x: 0, y: 7670, z: 0 } };
+    const legacy = Plan.deserialize({ anchor, nodes: [node], navigationCommandArrival: 900 });
+    assert.equal(legacy.navigationCommandArrival, 900);
+    assert.equal(legacy.interruptedNavigationCommand, null);
   });
 }
