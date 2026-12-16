@@ -23,6 +23,11 @@ export class EarthSurfaceHttpError extends EarthSurfaceRequestError {
   }
 }
 
+// 失敗を診断表示用の文字列へ正規化する。Error は message、それ以外は String 化する。
+export function errorMessageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 // 中断を表す AbortError かどうか。
 export function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';

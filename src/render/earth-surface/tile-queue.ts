@@ -6,7 +6,7 @@ import { earthTileId } from './tile-key';
 import type { EarthTileKey } from './tile-key';
 import type { EarthSurfaceTileSource } from './tile-source';
 import type { EarthSurfaceTileDescriptor } from './tile-source';
-import { EarthSurfaceHttpError, EarthSurfaceRequestError, isAbort } from './errors';
+import { EarthSurfaceHttpError, EarthSurfaceRequestError, errorMessageOf, isAbort } from './errors';
 
 interface EarthSurfaceTileRequestMetrics {
   readonly httpReserved: number;
@@ -101,11 +101,6 @@ interface QueueItem {
   waitingRelease: (() => void) | null;
   done: boolean;
   timedOut: boolean;
-}
-
-// 失敗を診断表示用の文字列へ正規化する。
-function reasonOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 // ネットワーク一時失敗だけを再試行対象にする。
@@ -291,12 +286,12 @@ export class EarthSurfaceTileRequestQueue {
         if (attempt < retries && isRetryable(error, item.timedOut)) {
           item.timedOut = false;
           this.counters.retries++;
-          this.emit({ type: 'retry', resource: 'tile', id: item.id, generation: item.generation, reason: reasonOf(error) });
+          this.emit({ type: 'retry', resource: 'tile', id: item.id, generation: item.generation, reason: errorMessageOf(error) });
           continue;
         }
-        const failure = error instanceof Error ? error : new EarthSurfaceRequestError(reasonOf(error));
+        const failure = error instanceof Error ? error : new EarthSurfaceRequestError(errorMessageOf(error));
         this.permanentFailures.set(item.id, failure);
-        this.emit({ type: 'failure', resource: 'tile', id: item.id, generation: item.generation, reason: reasonOf(error) });
+        this.emit({ type: 'failure', resource: 'tile', id: item.id, generation: item.generation, reason: errorMessageOf(error) });
         throw failure;
       }
     }
@@ -333,7 +328,7 @@ export class EarthSurfaceTileRequestQueue {
 
   // 恒久失敗を公開用の文字列へ変換する。
   private *permanentFailuresEntries(): IterableIterator<[string, string]> {
-    for (const [id, error] of this.permanentFailures) yield [id, reasonOf(error)];
+    for (const [id, error] of this.permanentFailures) yield [id, errorMessageOf(error)];
   }
 
   // 計測イベントを上限付きの履歴へ保存し、任意の監視へ通知する。

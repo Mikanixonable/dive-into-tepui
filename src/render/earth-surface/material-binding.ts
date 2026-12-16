@@ -10,6 +10,7 @@ import {
 import type { EarthSurfaceGpuTextures } from './gpu';
 import { createEarthSurfaceNodeMaterial } from './material-node';
 import { configureEarthSurfaceTexture } from './texture';
+import { errorMessageOf } from './errors';
 import type { Mat3Uniform, Vec3Node, Vec3Uniform, BoolUniform } from '../tsl-types';
 
 interface EarthSurfaceMaterialBinding {
@@ -68,7 +69,7 @@ export function createEarthSurfaceMaterialBinding(
   // base 画像の取得失敗を記録する。理由として残すのは最初の1件で、dispose 後は記録しない。
   const recordBaseFailure = (label: string, error: unknown): void => {
     if (disposed || baseFailureReason !== null) return;
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = errorMessageOf(error);
     baseFailureReason = `${label}: ${detail}`;
   };
   // base画像のテクスチャと、フレームごとに書き換える天体の形・姿勢のuniform。

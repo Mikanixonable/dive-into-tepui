@@ -1,6 +1,7 @@
 // 地表地形のgzip展開、hash検証、形式検証を描画スレッド外で行う。
 import { decodeEarthTerrainBytes } from './terrain-codec';
 import { earthTileKey } from './tile-key';
+import { errorMessageOf } from './errors';
 
 interface TerrainWorkerRequest {
   readonly id: number;
@@ -28,7 +29,7 @@ scope.onmessage = (event) => {
   ).then((terrain) => {
     scope.postMessage({ id: request.id, terrain: terrain.buffer }, [terrain.buffer]);
   }).catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessageOf(error);
     scope.postMessage({ id: request.id, error: message }, []);
   });
 };

@@ -7,7 +7,7 @@ import type { EarthTileKey } from './tile-key';
 import type { EarthTileResident } from './tiles';
 import type { EarthTileProjection } from './tile-projection';
 import { closeEarthSurfaceImage } from './tile-decode';
-import { isAbort } from './errors';
+import { errorMessageOf, isAbort } from './errors';
 import type { EarthSurfaceGpuAdapter } from './gpu';
 import type { EarthLayerReservation, EarthSurfaceGpuTextures } from './gpu';
 import type { EarthSurfaceTileRequestQueue } from './tile-queue';
@@ -294,7 +294,7 @@ export class EarthSurfaceResidentCoordinator {
       // backend状態でも起こり得るため、coordinator側では直近の診断だけへ記録する。
       if (this.disposed || isAbort(error) || signal?.aborted || pending.generation !== this.activeGeneration) return;
       if (!this.dependencies.queue.metrics.failures.has(earthTileId(pending.key))) {
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = errorMessageOf(error);
         this.recentFailureReason = `tile ${earthTileId(pending.key)}: ${reason}`;
       }
     }).finally(() => {

@@ -7,6 +7,7 @@ import type {
   EarthSurfaceMaterialAttachment, EarthSurfaceStatus,
 } from './earth-surface';
 import { EARTH_TILE_LAYERS } from './tile-key';
+import { errorMessageOf } from './errors';
 import { EarthSurfaceResidentCoordinator } from './resident';
 import type { EarthSurfaceColorToRgba8 } from './resident';
 import { EarthSurfaceTileRequestQueue } from './tile-queue';
@@ -144,7 +145,7 @@ function coordinatorFor(
   } catch (error: unknown) {
     queue.dispose();
     gpu.dispose();
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessageOf(error);
     return { coordinator: null, status: 'fallback', material: null, reason: `detail material unavailable: ${message}` };
   }
   return {
@@ -188,7 +189,7 @@ export function createEarthSurfaceRuntime(options: EarthSurfaceFactoryOptions = 
     return { surface, state: connection.status, bootstrap: result };
   }).catch((error: unknown) => {
     const fallback = options.fallback ?? EARTH_SURFACE_FIXTURE_SOURCE;
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessageOf(error);
     surface.attach(fallback, null, 'error', null, reason);
     return {
       surface,
