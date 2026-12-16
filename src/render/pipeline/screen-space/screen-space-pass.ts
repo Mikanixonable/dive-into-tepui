@@ -11,6 +11,7 @@ import { GPU_PASS, type GpuPassId, type GpuTimings } from '../../gpu-timings';
 import { BlueNoise } from '../../blue-noise';
 import { ShadingSample } from '../lighting/shading-sample';
 import { compileInto } from '../compile-into';
+import { withClearColor } from '../clear-color';
 import { lambertianRadianceAt } from '../material-pass';
 import {
   REPRESENTATIVE_STEPS, gbufferUVOf, projectedRadius, resolvesNearby, scanHemisphere, type PlanetIllumination,
@@ -162,8 +163,6 @@ export class ScreenSpacePass {
   // render が描く段の範囲(setStageRange)。
   private stageRange: ScreenSpaceStageRange = 'all';
   private experiment: { readonly variant: ScreenSpaceExperimentVariant; readonly sparseTapCount: number } | null = null;
-  // 空へ戻すときに退避する消去色。毎フレーム確保しないよう 1 つだけ持つ。
-  private readonly savedClearColor = new THREE.Color();
   // device.limits.maxColorAttachmentBytesPerSample。取得できなければ WebGPU の既定値。
   private readonly deviceAttachmentByteLimit: number;
 
@@ -669,16 +668,13 @@ export class ScreenSpacePass {
   private clearUnwritten(): void {
     if (this.mode !== SCREEN_SPACE_DIFFUSE.off) return;
     const unwritten = [...this.surfaces.targets, ...this.output.targets];
-    // 消去色はレンダラーを共有する他のパスのものなので、退避して黒の透明で消し、戻す。
-    const savedClearAlpha = this.renderer.getClearAlpha();
-    this.renderer.getClearColor(this.savedClearColor);
-    this.renderer.setClearColor(0x000000, 0);
-    for (const target of unwritten) {
-      this.renderer.setRenderTarget(target);
-      this.renderer.clear(true, false, false);
-    }
-    this.renderer.setRenderTarget(null);
-    this.renderer.setClearColor(this.savedClearColor, savedClearAlpha);
+    withClearColor(this.renderer, 0x000000, 0, () => {
+      for (const target of unwritten) {
+        this.renderer.setRenderTarget(target);
+        this.renderer.clear(true, false, false);
+      }
+      this.renderer.setRenderTarget(null);
+    });
   }
 
   private qTargetsOf(): readonly [THREE.RenderTarget, THREE.RenderTarget, THREE.RenderTarget] {

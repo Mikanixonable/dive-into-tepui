@@ -9,6 +9,7 @@ import type { FloatUniform, Vec2Uniform, Vec3Node } from '../tsl-types';
 import { APERTURE_PSF_DIRECTIONS, APERTURE_PSF_PASSES } from './aperture-psf';
 import { apertureGhosts, diffractionPass, downsample, tentUpsample } from './lens-kernels';
 import { compileInto } from './compile-into';
+import { withClearColor } from './clear-color';
 
 // 縮小チェーンの段数。いちばん粗い段の 1 テクセルが画面の 1/32 を覆う。
 const LEVELS = 5;
@@ -92,8 +93,6 @@ export class LensPass {
   // 直前のフレームで出力を書いたか。設定で切られたあと 1 度だけ空へ戻すために持つ
   // (shadow/shadow-maps.ts のスロットの空戻しと同じ)。
   private drawn = false;
-  // clear が退避する描画先の消去色。毎フレーム確保しないよう 1 つだけ持つ。
-  private readonly clearColor = new THREE.Color();
 
   // source は world パスまでが描き終えた HDR の絵。
   public constructor(
@@ -202,15 +201,13 @@ export class LensPass {
     // 前フレームの出力を一度だけ消去し、無効中の残像を残さない。
     if (!this.drawn) return;
     this.resize(width, height);
-    const savedColor = this.renderer.getClearColor(this.clearColor).clone();
-    const savedAlpha = this.renderer.getClearAlpha();
-    this.renderer.setClearColor(0x000000, 0);
-    for (const target of [this.up[0]!.target, this.diffractionTarget, this.ghosts.target]) {
-      this.renderer.setRenderTarget(target);
-      this.renderer.clear(true, false, false);
-    }
-    this.renderer.setRenderTarget(null);
-    this.renderer.setClearColor(savedColor, savedAlpha);
+    withClearColor(this.renderer, 0x000000, 0, () => {
+      for (const target of [this.up[0]!.target, this.diffractionTarget, this.ghosts.target]) {
+        this.renderer.setRenderTarget(target);
+        this.renderer.clear(true, false, false);
+      }
+      this.renderer.setRenderTarget(null);
+    });
     this.drawn = false;
   }
 

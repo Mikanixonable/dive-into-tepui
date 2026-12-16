@@ -17,6 +17,7 @@ import type { RingShadow } from './ring-shadow';
 import type { CloudShadowRenderer } from './cloud-shadow-renderer';
 import type { MeshShadow } from './mesh-shadow';
 import { compileInto } from '../compile-into';
+import { withClearColor } from '../clear-color';
 
 // 画素の覆う実寸を伸ばす入射角の余弦の下限。地平線では 0 へ落ちるので、伸びしろに天井を張る。
 const MIN_INCIDENCE_COSINE = 0.05;
@@ -59,8 +60,6 @@ export class ShadowPass {
   // 画面 1 px が 1 m 先で張る実寸 [m]。受け手までの視距離を掛けると、その画素が地表で覆う
   // 実寸になる。
   private readonly pixelAngle: FloatUniform;
-  // クリア色の退避先。毎フレーム確保しないよう 1 つだけ持つ。
-  private readonly savedClearColor = new THREE.Color();
 
   // 透過率の書き込み先を確保し、深度から復元した位置で源ごとの透過率を評価するグラフを
   // 一度だけ組む。
@@ -123,26 +122,24 @@ export class ShadowPass {
   public render(camera: THREE.Camera, width: number, height: number): void {
     this.writeCamera(camera, width, height);
 
-    // 乗算合成の土台は 1。クリア色は共有状態なので退避して戻す。
-    const savedClearAlpha = this.renderer.getClearAlpha();
-    this.renderer.getClearColor(this.savedClearColor);
-    this.renderer.setClearColor(0xffffff, 1);
-    this.renderer.setRenderTarget(this.target);
-    let cleared = false;
-    for (const source of this.sources) {
-      if (!source.casts()) continue;
-      this.quad.material = source.material;
-      this.renderer.autoClear = !cleared;
-      cleared = true;
-      // beginPass は render() 呼び出しごとに申告する。同じパスの複数回ぶんは計測側が足し合わせる。
-      this.gpu.beginPass(source.gpuPass);
-      this.quad.render(this.renderer);
-    }
-    // 影を落とす源が 1 つも無いフレームでも、前のフレームの透過率を残さない。
-    if (!cleared) this.renderer.clear(true, false, false);
-    this.renderer.autoClear = true;
-    this.renderer.setRenderTarget(null);
-    this.renderer.setClearColor(this.savedClearColor, savedClearAlpha);
+    // 乗算合成の土台は 1。
+    withClearColor(this.renderer, 0xffffff, 1, () => {
+      this.renderer.setRenderTarget(this.target);
+      let cleared = false;
+      for (const source of this.sources) {
+        if (!source.casts()) continue;
+        this.quad.material = source.material;
+        this.renderer.autoClear = !cleared;
+        cleared = true;
+        // beginPass は render() 呼び出しごとに申告する。同じパスの複数回ぶんは計測側が足し合わせる。
+        this.gpu.beginPass(source.gpuPass);
+        this.quad.render(this.renderer);
+      }
+      // 影を落とす源が 1 つも無いフレームでも、前のフレームの透過率を残さない。
+      if (!cleared) this.renderer.clear(true, false, false);
+      this.renderer.autoClear = true;
+      this.renderer.setRenderTarget(null);
+    });
   }
 
   // 源ごとの全マテリアルを透過率ターゲットへ事前コンパイルする。

@@ -19,6 +19,7 @@ import { SHADOW_CASTER_LAYER } from '../lit-layer';
 import { COLUMN_SPAN, ShadowCasters, type ShadowCaster } from './shadow-casters';
 import type { SunLight } from '../sun-light';
 import { compileInto } from '../compile-into';
+import { withClearColor } from '../clear-color';
 
 // 深度マップを確保するスロットの上限。設定で選べる枚数の上限でもある。
 export const MAX_SHADOW_SLOTS = 4;
@@ -117,7 +118,6 @@ export class ShadowMaps {
   private readonly size = new THREE.Vector3();
   private readonly center = new THREE.Vector3();
   private readonly lightDirection = new THREE.Vector3();
-  private readonly clearColor = new THREE.Color();
   private readonly emptyDepth = new THREE.Color().setScalar(EMPTY_DEPTH);
   // 前フレームに中身を書いたスロットの数。使わなくなったスロットを 1 度だけ空へ戻すために持つ
   // — 戻さないと、デバッグ表示「影」に前フレームの深度マップが残って読み手を欺く。**確保直後の
@@ -215,30 +215,28 @@ export class ShadowMaps {
     const savedOverride = scene.overrideMaterial;
     const savedTarget = this.renderer.getRenderTarget();
     const savedAutoClear = this.renderer.autoClear;
-    const savedClearColor = this.renderer.getClearColor(this.clearColor).clone();
-    const savedClearAlpha = this.renderer.getClearAlpha();
-    try {
-      this.renderer.autoClear = true;
-      scene.overrideMaterial = this.depthMaterial;
-      this.lightCamera.layers.set(SHADOW_CASTER_LAYER);
-      // メッシュの居ない範囲が影にならないよう、空の texel はどの受け手よりも遠い深度で埋める。
-      this.renderer.setClearColor(this.emptyDepth, 1);
-      // beginPass はこのあとの renderer.render() 呼び出しの直前に呼び、GPU 計測の対象パスを申告する。
-      this.gpu.beginPass(GPU_PASS.shadowMap);
-      for (const [index, cluster] of this.clusters.entries()) {
-        this.drawSlot(scene, sun, index, cluster, this.clusterCaps[index]!);
+    // メッシュの居ない範囲が影にならないよう、空の texel はどの受け手よりも遠い深度で埋める。
+    withClearColor(this.renderer, this.emptyDepth, 1, () => {
+      try {
+        this.renderer.autoClear = true;
+        scene.overrideMaterial = this.depthMaterial;
+        this.lightCamera.layers.set(SHADOW_CASTER_LAYER);
+        // beginPass はこのあとの renderer.render() 呼び出しの直前に呼び、GPU 計測の対象パスを申告する。
+        this.gpu.beginPass(GPU_PASS.shadowMap);
+        for (const [index, cluster] of this.clusters.entries()) {
+          this.drawSlot(scene, sun, index, cluster, this.clusterCaps[index]!);
+        }
+        // 前フレームに使っていて今フレームは使わないスロットを空へ戻す。
+        for (let index = this.clusters.length; index < this.drawnSlots; index++) {
+          for (const target of [this.target, this.farTarget]) this.drawLayer(this.emptyScene, target, index);
+        }
+        this.drawnSlots = this.clusters.length;
+      } finally {
+        scene.overrideMaterial = savedOverride;
+        this.renderer.setRenderTarget(savedTarget);
+        this.renderer.autoClear = savedAutoClear;
       }
-      // 前フレームに使っていて今フレームは使わないスロットを空へ戻す。
-      for (let index = this.clusters.length; index < this.drawnSlots; index++) {
-        for (const target of [this.target, this.farTarget]) this.drawLayer(this.emptyScene, target, index);
-      }
-      this.drawnSlots = this.clusters.length;
-    } finally {
-      scene.overrideMaterial = savedOverride;
-      this.renderer.setRenderTarget(savedTarget);
-      this.renderer.autoClear = savedAutoClear;
-      this.renderer.setClearColor(savedClearColor, savedClearAlpha);
-    }
+    });
   }
 
   // 影キャスターを深度マップの添付形式で事前コンパイルする。

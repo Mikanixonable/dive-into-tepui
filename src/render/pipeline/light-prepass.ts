@@ -15,6 +15,7 @@ import type { GBufferPass } from './gbuffer';
 import { DIFFUSE_OUTPUT, FAR_DIFFUSE_OUTPUT, SPECULAR_OUTPUT, type LightSource } from './lighting/light-source';
 import { ShadingSample } from './lighting/shading-sample';
 import { compileInto } from './compile-into';
+import { withClearColor } from './clear-color';
 import { MrtTexturePool } from './mrt-texture-pool';
 
 // 1 度に結べるテクスチャの数。添付 1 枚あたりのバイト数の既定の上限 32 を、rgba16float の 8 で割った数。
@@ -36,8 +37,6 @@ export class LightPrepass {
   private readonly farSpecular: THREE.Texture;
   private readonly undirectedFarDiffuse: THREE.Texture;
   private readonly directionalPlanetDiffuse: readonly THREE.Texture[];
-  // クリア色の退避先。毎フレーム確保しないよう 1 つだけ持つ。
-  private readonly savedClearColor = new THREE.Color();
 
   // 照度バッファと、光源が共有するシェーディング入力を組む。積む順は sun、planetSlots、others、onDemandSources。
   // sun・planetSlots・others は事前コンパイルでマテリアルを組み、onDemandSources は寄与を持った最初のフレームで組む。
@@ -92,25 +91,23 @@ export class LightPrepass {
     this.pool.setSize(width, height);
     this.sample.sync(camera);
 
-    // 加算合成の土台は 0。クリア色は共有状態なので退避して戻す(lens-pass.ts と同じ)。
-    const savedClearAlpha = this.renderer.getClearAlpha();
-    this.renderer.getClearColor(this.savedClearColor);
-    this.renderer.setClearColor(0x000000, 0);
-    this.clearBound(directionalSlotCount);
+    // 加算合成の土台は 0。
+    withClearColor(this.renderer, 0x000000, 0, () => {
+      this.clearBound(directionalSlotCount);
 
-    this.renderer.autoClear = false;
-    for (const source of this.sources) {
-      if (!source.hasContribution()) continue;
-      this.renderer.setRenderTarget(this.targetOf(source, directionalSlotCount));
-      this.quad.material = source.material(this.sample);
-      // beginPass は render() 呼び出しごとに申告する。同じパスの複数回ぶんは計測側が足し合わせる。
-      this.gpu.beginPass(GPU_PASS.lighting);
-      this.quad.render(this.renderer);
-    }
-    this.renderer.autoClear = true;
-    this.renderer.setRenderTarget(null);
-    this.pool.select(this.basicTextures);
-    this.renderer.setClearColor(this.savedClearColor, savedClearAlpha);
+      this.renderer.autoClear = false;
+      for (const source of this.sources) {
+        if (!source.hasContribution()) continue;
+        this.renderer.setRenderTarget(this.targetOf(source, directionalSlotCount));
+        this.quad.material = source.material(this.sample);
+        // beginPass は render() 呼び出しごとに申告する。同じパスの複数回ぶんは計測側が足し合わせる。
+        this.gpu.beginPass(GPU_PASS.lighting);
+        this.quad.render(this.renderer);
+      }
+      this.renderer.autoClear = true;
+      this.renderer.setRenderTarget(null);
+      this.pool.select(this.basicTextures);
+    });
   }
 
   // 事前コンパイルする光源ごとの全マテリアルを、directionalSlotCount で本番に描く組へ結んだ照度ターゲットへ

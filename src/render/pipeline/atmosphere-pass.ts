@@ -21,6 +21,7 @@ import type { BodyShadow } from './shadow/body-shadow';
 import type { CloudShadowRenderer } from './shadow/cloud-shadow-renderer';
 import type { SunLight } from './sun-light';
 import { compileInto } from './compile-into';
+import { withClearColor } from './clear-color';
 
 // 1 枚を画面いっぱいへ写すだけのマテリアル。
 function copyMaterial(source: THREE.Texture): THREE.MeshBasicNodeMaterial {
@@ -50,9 +51,8 @@ export class AtmospherePass {
   private readonly viewToWorld: Mat4Uniform;
   // このフレームに重ねる層。視点に近い順。
   private draws: readonly AtmosphereDraw[] = [];
-  // 裾球と、クリア色の退避先。フレームごとに確保しない使い回し領域。
+  // 裾球。フレームごとに確保しない使い回し領域。
   private readonly cutoffSphere = new THREE.Sphere();
-  private readonly savedClearColor = new THREE.Color();
   private readonly frustum = new THREE.Frustum();
   private readonly viewProjection = new THREE.Matrix4();
 
@@ -201,15 +201,13 @@ export class AtmospherePass {
     this.renderer.setRenderTarget(null);
   }
 
-  // ターゲットを黒で塗り潰す。クリア色はレンダラの共有状態なので、退避して戻す。
+  // ターゲットを黒で塗り潰す。
   private clearToBlack(target: THREE.RenderTarget): void {
-    const savedClearAlpha = this.renderer.getClearAlpha();
-    this.renderer.getClearColor(this.savedClearColor);
-    this.renderer.setClearColor(0x000000, 1);
-    this.renderer.setRenderTarget(target);
-    this.renderer.clear(true, false, false);
-    this.renderer.setRenderTarget(null);
-    this.renderer.setClearColor(this.savedClearColor, savedClearAlpha);
+    withClearColor(this.renderer, 0x000000, 1, () => {
+      this.renderer.setRenderTarget(target);
+      this.renderer.clear(true, false, false);
+      this.renderer.setRenderTarget(null);
+    });
   }
 
   // 中間の1枚を共有ターゲットと同じ寸法へ合わせる。**点検用の1枚は、点検が要求されたときだけ

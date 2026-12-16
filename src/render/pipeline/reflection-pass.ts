@@ -14,6 +14,7 @@ import { ShadingSample } from './lighting/shading-sample';
 import { ggxAlbedo } from './lighting/ltc';
 import { createLtcTables } from './lighting/ltc-table.generated';
 import { compileInto } from './compile-into';
+import { withClearColor } from './clear-color';
 import { reflectionRayOf, thicknessFarZ, traceReflection, viewZOf } from './screen-space/reflection-trace';
 import { ReflectionDenoise } from './screen-space/reflection-denoise';
 import { encodedRawReflection, type ScreenSpaceReflection } from './screen-space/screen-space-reflection';
@@ -60,8 +61,6 @@ export class ReflectionPass {
   // 直前に render したときのオン / オフと、そのフレームで均したか。null はまだ render していないこと。
   private renderedEnabled: boolean | null = null;
   private renderedDenoised: boolean | null = null;
-  // 空へ戻すときに退避する消去色。毎フレーム確保しないよう 1 つだけ持つ。
-  private readonly savedClearColor = new THREE.Color();
 
   // reflectionSource は当たった点の像を読む像の元(放射輝度、描画バッファの解像度)。enabled / denoised は構築時点の
   // オン / オフと均すか。traceScale は追跡する深度の解像度の描画バッファに対する比で、1 / 整数に限る — 深度の画素
@@ -275,15 +274,12 @@ export class ReflectionPass {
   // 描画先 targets を空へ戻す。映り込みの w が 0 になるので、遠方の鏡面光は厳密にそのまま残る。残すと、切る直前の
   // 映り込みが凍ったまま遠方の鏡面光を置き換え続ける。
   private clear(targets: readonly THREE.RenderTarget[]): void {
-    // 消去色はレンダラーを共有する他のパスのものなので、退避して黒の透明で消し、戻す。
-    const savedClearAlpha = this.renderer.getClearAlpha();
-    this.renderer.getClearColor(this.savedClearColor);
-    this.renderer.setClearColor(0x000000, 0);
-    for (const target of targets) {
-      this.renderer.setRenderTarget(target);
-      this.renderer.clear(true, false, false);
-    }
-    this.renderer.setRenderTarget(null);
-    this.renderer.setClearColor(this.savedClearColor, savedClearAlpha);
+    withClearColor(this.renderer, 0x000000, 0, () => {
+      for (const target of targets) {
+        this.renderer.setRenderTarget(target);
+        this.renderer.clear(true, false, false);
+      }
+      this.renderer.setRenderTarget(null);
+    });
   }
 }

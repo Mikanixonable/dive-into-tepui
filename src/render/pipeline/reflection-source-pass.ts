@@ -5,6 +5,7 @@ import { QuadMesh, type WebGPURenderer } from 'three/webgpu';
 import { mrt, screenUV, select, vec4 } from 'three/tsl';
 import { GPU_PASS, type GpuTimings } from '../gpu-timings';
 import { compileInto } from './compile-into';
+import { withClearColor } from './clear-color';
 import { lambertianRadianceAt, receivedIrradiance } from './material-pass';
 import type { GBufferPass } from './gbuffer';
 import type { LightPrepass } from './light-prepass';
@@ -36,8 +37,6 @@ export class ReflectionSourcePass {
   private readonly quad = new QuadMesh();
   // 直前に render したときのオン / オフ。null はまだ render していないこと。
   private renderedEnabled: boolean | null = null;
-  // 空へ戻すときに退避する消去色。毎フレーム確保しないよう 1 つだけ持つ。
-  private readonly savedClearColor = new THREE.Color();
 
   // enabled / corrected は構築時点の描画設定 screenSpaceSpecular / 「遮蔽と照り返し」がオフでないか、の値。
   public constructor(
@@ -108,14 +107,12 @@ export class ReflectionSourcePass {
     if (this.target.width !== width || this.target.height !== height) this.target.setSize(width, height);
   }
 
-  // 描画先を黒の透明へ戻す。消去色はレンダラーを共有する他のパスのものなので、退避して戻す。
+  // 描画先を黒の透明へ戻す。
   private clear(): void {
-    const savedClearAlpha = this.renderer.getClearAlpha();
-    this.renderer.getClearColor(this.savedClearColor);
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.setRenderTarget(this.target);
-    this.renderer.clear(true, false, false);
-    this.renderer.setRenderTarget(null);
-    this.renderer.setClearColor(this.savedClearColor, savedClearAlpha);
+    withClearColor(this.renderer, 0x000000, 0, () => {
+      this.renderer.setRenderTarget(this.target);
+      this.renderer.clear(true, false, false);
+      this.renderer.setRenderTarget(null);
+    });
   }
 }
