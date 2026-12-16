@@ -18,6 +18,7 @@ import {
   type PresentationObjectPlacementRoster,
 } from '../presentation-ports';
 import { errorMessageOr } from '../../math/error-message';
+import { DEG_TO_RAD } from '../../math/angle';
 import { elementsFormFromState } from './duplicate-form';
 import {
   ObjectPlacerPanel, type ElementsForm, type LagrangeForm, type ObjectPlacementSelection,
@@ -54,8 +55,6 @@ export function reachesPlacedShipLimit(selection: ObjectPlacementSelection, curr
 const PREVIEW_LINE_STYLE: LineStyle = {
   color: 0xffffff, opacity: 0.6, renderOrder: LINE_RENDER_ORDER.plan,
 };
-
-const DEG = Math.PI / 180;
 
 // 配置プレビューの ▷ マーカーの id。
 const PREVIEW_MARKER_ID = 'creative-preview';
@@ -233,10 +232,10 @@ export class ObjectPlacement {
     );
     // フォームの真近点角から、元期の平均近点角へ換算する。
     const meanAnomaly0 = meanMotionFromSemiMajor(a, center.def.mu)
-      * timeSincePeriapsis(elements, form.nuDeg * DEG);
+      * timeSincePeriapsis(elements, form.nuDeg * DEG_TO_RAD);
     return {
       kind: 'elements', bodyId: form.celestialBody, epoch: t, a, e,
-      i: form.incDeg * DEG, raan: form.raanDeg * DEG, argPeriapsis: form.argpDeg * DEG,
+      i: form.incDeg * DEG_TO_RAD, raan: form.raanDeg * DEG_TO_RAD, argPeriapsis: form.argpDeg * DEG_TO_RAD,
       meanAnomaly0,
     };
   }
@@ -276,8 +275,8 @@ export class ObjectPlacement {
 
     // 基準天体中心の相対状態を ECI へ直す。
     const rel = stateFromOrbitalElements(
-      this.roster.simTime, a, e, form.incDeg * DEG, form.raanDeg * DEG, form.argpDeg * DEG,
-      form.nuDeg * DEG, center.def.mu,
+      this.roster.simTime, a, e, form.incDeg * DEG_TO_RAD, form.raanDeg * DEG_TO_RAD, form.argpDeg * DEG_TO_RAD,
+      form.nuDeg * DEG_TO_RAD, center.def.mu,
     );
     return addPrimaryRelative(centerState, kinematicState<'primaryRel'>(rel.t, rel.r, rel.v));
   }

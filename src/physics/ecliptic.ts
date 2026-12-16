@@ -3,6 +3,7 @@
 // (自転軸・J2 対称軸・大気の共回転・天球グリッドが揃って前提とする基準)を動かす設計判断が
 // 別途必要なため、この近似の範囲外として扱う。
 import { type Quat, qFromAxisAngle } from '../math/quat';
+import { DEG_TO_RAD } from '../math/angle';
 import { type Vec3, v3 } from '../math/vec3';
 
 export const ECLIPTIC_OBLIQUITY_RAD = (23.439291 * Math.PI) / 180;
@@ -21,8 +22,8 @@ function stdToEci(xs: number, ys: number, zs: number): Vec3 {
 
 // 赤経・赤緯 [deg] が指す方向の単位ベクトル(ECI)。
 export function raDecToEci(raDeg: number, decDeg: number): Vec3 {
-  const ra = raDeg * (Math.PI / 180);
-  const dec = decDeg * (Math.PI / 180);
+  const ra = raDeg * DEG_TO_RAD;
+  const dec = decDeg * DEG_TO_RAD;
   const cd = Math.cos(dec);
   return stdToEci(cd * Math.cos(ra), cd * Math.sin(ra), Math.sin(dec));
 }

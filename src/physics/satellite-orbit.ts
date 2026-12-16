@@ -8,8 +8,7 @@ import { eclToEci, eciToEcl } from './ecliptic';
 import { ECLIPTIC_BASIS, type KeplerOrbit, keplerOrbitForSimZero, keplerOrbitState, type PlanetAngles } from './kepler-orbit';
 import { type KinematicState, kinematicState } from './kinematic-state';
 import { dot, len } from '../math/vec3';
-
-const DEG = Math.PI / 180;
+import { DEG_TO_RAD } from '../math/angle';
 
 // 周期項の引数(基本角の線形結合)。d = 太陽からの平均離角、m = 太陽(惑星)の平均近点角、
 // mp = 衛星の平均近点角、f = 衛星の昇交点からの緯度引数。
@@ -60,13 +59,13 @@ export function satelliteOrbit(p: {
       aRate: 0,
       e: p.e,
       eRate: 0,
-      inc: p.incDeg * DEG,
+      inc: p.incDeg * DEG_TO_RAD,
       incRate: 0,
-      raan0: p.raan0Deg * DEG,
+      raan0: p.raan0Deg * DEG_TO_RAD,
       raanRate: precessionRate(p.nodePeriodSec, -1),
-      lonPeri0: p.lonPeri0Deg * DEG,
+      lonPeri0: p.lonPeri0Deg * DEG_TO_RAD,
       lonPeriRate: precessionRate(p.perigeePeriodSec, 1),
-      l0: p.l0Deg * DEG,
+      l0: p.l0Deg * DEG_TO_RAD,
       lRate: (2 * Math.PI) / p.periodSec,
     },
     lonTerms: p.lonTerms,

@@ -34,6 +34,7 @@ import { MOON_DIST_TERMS, MOON_LAT_TERMS, MOON_LON_TERMS } from './moon-terms';
 import type { AtmosphereOptics } from '../../../render/atmosphere';
 import { CelestialEntity } from '../entity/celestial-entity';
 import { AU } from '../../../physics/astronomical-unit';
+import { DEG_TO_RAD } from '../../../math/angle';
 
 // 地球系に登録された天体の id。表示名も構築の網羅性もこの集合が決める。
 export type EarthSystemBodyId = 'earth' | 'moon';
@@ -52,7 +53,7 @@ export const J2_MOON = 203.3e-6;
 export const C22_MOON = 22.4e-6;
 export const R_MOON_GRAVITY = 1.7380e6; // [m]
 // 月の赤道が黄道に対して傾く角(カッシーニ第2法則)。
-export const MOON_OBLIQUITY = 1.543 * (Math.PI / 180); // [rad]
+export const MOON_OBLIQUITY = 1.543 * DEG_TO_RAD; // [rad]
 
 // 地球の大気。基準楕円体は海面の回転楕円体(WGS84)で、衝突球の半径(radius)や 2 次重力場の
 // 基準半径(refRadius)とは別の理由で選ばれた別の量なので、値が一致していても別に宣言する。

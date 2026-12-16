@@ -5,10 +5,9 @@ import {
   type OrbitalElements, meanMotionFromSemiMajor, timeSincePeriapsis,
 } from '../../physics/elements';
 import { cross, dot, norm, v3 } from '../../math/vec3';
+import { DEG_TO_RAD } from '../../math/angle';
 import type { CollinearPoint } from '../../physics/lagrange';
 import type { OrbitSlotFamilyOrbit, OrbitSlotOrbit } from './orbit-slot';
-
-const DEG = Math.PI / 180;
 
 // 接触軌道要素 el を標識の軌道要素記述へ写す。位相点は位相の基準(phaseRef)が指す
 // 対象の現在位相に揃える。位相の基準を持たない(形だけの)要素・閉じない軌道では null。
@@ -31,7 +30,7 @@ export function orbitSlotFromContactElements(el: OrbitalElements): OrbitSlotOrbi
     * timeSincePeriapsis(el, phaseRef.nu);
   return {
     kind: 'elements', bodyId: el.center.id, epoch: phaseRef.t,
-    a: el.a, e: el.e, i: el.incDeg * DEG, raan, argPeriapsis, meanAnomaly0,
+    a: el.a, e: el.e, i: el.incDeg * DEG_TO_RAD, raan, argPeriapsis, meanAnomaly0,
   };
 }
 

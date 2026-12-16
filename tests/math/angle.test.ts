@@ -2,11 +2,17 @@
 // 畳んだ値は [0, 2π) に収まる」という数学的な性質で、コードの現状ではない。
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
-import { wrapAngle, wrapAnglePi } from '../../src/math/angle';
+import { DEG_TO_RAD, RAD_TO_DEG, wrapAngle, wrapAnglePi } from '../../src/math/angle';
 
 const TAU = 2 * Math.PI;
 
 export function register(): void {
+  test('angle: 度とラジアンの換算係数は互いに逆数で、180° = π rad', () => {
+    assert.equal(180 * DEG_TO_RAD, Math.PI);
+    assert.equal(Math.PI * RAD_TO_DEG, 180);
+    assert.equal(DEG_TO_RAD * RAD_TO_DEG, 1);
+  });
+
   test('angle: 畳んだ位相は [0, 2π) に収まる', () => {
     for (const angle of [-100, -7.5, -TAU, -1e-9, 0, 1e-9, Math.PI, TAU - 1e-9, TAU, 123.4]) {
       const wrapped = wrapAngle(angle);

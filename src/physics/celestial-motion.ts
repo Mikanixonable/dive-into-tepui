@@ -4,6 +4,7 @@
 // 組む。恒星/惑星/衛星の違いはクラスで表し、衛星・惑星と系の重心の関係は PlanetSystem が持つ。
 import type { Atmosphere } from './atmosphere';
 import { qFromForwardUp } from '../math/quat';
+import { DEG_TO_RAD } from '../math/angle';
 import { type PointEphemeris, boundBaryStateAt } from './ephemeris/point';
 import { cassiniSpinAxis, meridianBasisToEci, meridianDirection, orthogonalizedTo, spinPhaseOf } from './body-orientation';
 import { ECI_POLE, ECL_POLE_ECI, raDecToEci } from './ecliptic';
@@ -314,7 +315,7 @@ export abstract class OrbitingMotion extends CelestialMotion implements Orbiting
     // 'eciPole' は ECI の極軸そのもの。軸が ECI に固定されているため、ここを時刻に依らない
     // 位相にすると spinRotationAt() の omega だけが進み、フレーム姿勢 q が時間変化しなくなる。
     if (model.kind === 'eciPole') {
-      return { axis: ECI_POLE, spinAngle: model.w0Deg * (Math.PI / 180) + model.spinRate * t };
+      return { axis: ECI_POLE, spinAngle: model.w0Deg * DEG_TO_RAD + model.spinRate * t };
     }
     if (model.kind === 'iau') {
       const cy = t / JULIAN_CENTURY;
@@ -322,7 +323,7 @@ export abstract class OrbitingMotion extends CelestialMotion implements Orbiting
         model.ra0Deg + model.ra1DegPerCentury * cy,
         model.dec0Deg + model.dec1DegPerCentury * cy,
       );
-      const w = (model.w0Deg + model.wRateDegPerDay * (t / SECONDS_PER_DAY)) * (Math.PI / 180);
+      const w = (model.w0Deg + model.wRateDegPerDay * (t / SECONDS_PER_DAY)) * DEG_TO_RAD;
       return { axis, spinAngle: w };
     }
     // 同期回転する衛星は、軌道面法線から傾いた自転軸のまわりで本初子午線が親を向き続ける。

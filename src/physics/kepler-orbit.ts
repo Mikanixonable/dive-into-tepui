@@ -5,7 +5,7 @@
 // 使うと公転が歳差ぶんだけ遅速し、長期積分で位置が大きくずれる。
 // 傾斜・昇交点・近点はすべて basisToEci が指す基準面(黄道面、あるいは親惑星の赤道面)の上で測る。
 // 位置・速度も軌道法線も回転基準系も、この1つの回転だけを経由して ECI へ出る。
-import { wrapAngle } from '../math/angle';
+import { DEG_TO_RAD, wrapAngle } from '../math/angle';
 import { AU } from './astronomical-unit';
 import { type Quat, qFromAxisAngle, qMul, qRotate } from '../math/quat';
 import { Q_ECL_TO_ECI } from './ecliptic';
@@ -199,7 +199,6 @@ export function keplerOrbitMeanDirection(orbit: KeplerOrbit, t: number): Vec3 {
   return directionFromAngles(orbit, a, a.uMean);
 }
 
-const DEG = Math.PI / 180;
 
 // 度・世紀単位で入力された惑星-衛星系重心の軌道要素を、KeplerOrbit のラジアン・秒単位へ変換する。
 // 乗るのは惑星本体ではなく惑星と衛星の共通重心(地球は月に対し 1:81 と十分に軽くはなく、
@@ -225,14 +224,14 @@ export function planetOrbit(p: {
     aRate: (p.aRatePerCenturyAu * AU) / JULIAN_CENTURY,
     e: p.e,
     eRate: p.eRatePerCentury / JULIAN_CENTURY,
-    inc: p.incDeg * DEG,
-    incRate: (p.incRateDegPerCentury * DEG) / JULIAN_CENTURY,
-    raan0: p.raanDeg * DEG,
-    raanRate: (p.raanRateDegPerCentury * DEG) / JULIAN_CENTURY,
-    lonPeri0: p.lonPeriDeg * DEG,
-    lonPeriRate: (p.lonPeriRateDegPerCentury * DEG) / JULIAN_CENTURY,
-    l0: p.l0Deg * DEG,
-    lRate: (p.lRateDegPerCentury * DEG) / JULIAN_CENTURY,
+    inc: p.incDeg * DEG_TO_RAD,
+    incRate: (p.incRateDegPerCentury * DEG_TO_RAD) / JULIAN_CENTURY,
+    raan0: p.raanDeg * DEG_TO_RAD,
+    raanRate: (p.raanRateDegPerCentury * DEG_TO_RAD) / JULIAN_CENTURY,
+    lonPeri0: p.lonPeriDeg * DEG_TO_RAD,
+    lonPeriRate: (p.lonPeriRateDegPerCentury * DEG_TO_RAD) / JULIAN_CENTURY,
+    l0: p.l0Deg * DEG_TO_RAD,
+    lRate: (p.lRateDegPerCentury * DEG_TO_RAD) / JULIAN_CENTURY,
   };
 }
 

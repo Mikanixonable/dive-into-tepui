@@ -7,10 +7,10 @@ import { strongestAttractor } from '../../physics/attractor';
 import { frameOfCelestialBody, toFrameState } from '../../physics/frame';
 import { type OrbitalElements, apsisAltitudes, trueAnomalyAt, orbitalElementsOf } from '../../physics/elements';
 import { type Vec3, cross, dot, len, norm, v3 } from '../../math/vec3';
+import { RAD_TO_DEG } from '../../math/angle';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import type { ElementsForm } from './object-placer-panel';
 
-const RAD_TO_DEG = 180 / Math.PI;
 const Y_POLE: Vec3 = v3(0, 1, 0);
 const wrap360 = (deg: number): number => ((deg % 360) + 360) % 360;
 

@@ -2,6 +2,7 @@
 // 軌道要素は「どの天体を中心に取ったか」まで含めて初めて意味が定まるため、OrbitalElements 自身が
 // 中心天体とその瞬間の状態を保持する。THREE/DOM 非依存の純粋関数群。
 import { clamp } from '../math/scalar';
+import { DEG_TO_RAD } from '../math/angle';
 import { frameOfCelestialBody, toFrameState } from './frame';
 import { type KinematicState, kinematicState } from './kinematic-state';
 import { type Vec3, addScaled, cross, dot, len, norm, rotateAxis, scale, sub, v3 } from '../math/vec3';
@@ -217,8 +218,7 @@ export function orbitalElementsFromClassical(
   a: number, e: number, incDeg: number, raanDeg: number, argpDeg: number,
   center: CelestialBody, centerState: KinematicState,
 ): OrbitalElements {
-  const deg = Math.PI / 180;
-  const { pHat, qHat, hHat } = orbitPlaneBasis(incDeg * deg, raanDeg * deg, argpDeg * deg);
+  const { pHat, qHat, hHat } = orbitPlaneBasis(incDeg * DEG_TO_RAD, raanDeg * DEG_TO_RAD, argpDeg * DEG_TO_RAD);
   return {
     a, e, p: a * (1 - e * e), incDeg, period: keplerPeriod(a, center.def.mu), pHat, qHat, hHat,
     phaseRef: null, center, centerState,

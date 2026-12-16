@@ -3,6 +3,7 @@
 import { OrbitingMotion } from '../../physics/celestial-motion';
 import { EARTH, J2_EARTH, MU_EARTH, R_EARTH } from '../celestial/solar-system/earth-system';
 import { LAGRANGE_MIN_CLEARANCE_RATIO } from '../celestial/lagrange-id';
+import { DEG_TO_RAD } from '../../math/angle';
 import type { CelestialClass } from '../celestial/entity/celestial-class';
 import type { ObjectPickerGroup } from '../../hud-kit/windows/object-picker';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
@@ -57,7 +58,6 @@ export function primaryDistanceKm(def: {
   return orbit.a / 1e3;
 }
 
-const DEG = Math.PI / 180;
 
 // 太陽同期軌道の傾斜角: その高度の円軌道が J2 摂動で受ける昇交点歳差が、地球の公転角速度
 // (地球の公転要素そのもの)にちょうど一致する条件から逆算する。retrograde 解(i>90°)が太陽同期の側。
@@ -66,5 +66,5 @@ export function sunSyncInclinationDeg(altKm: number): number {
   const n = Math.sqrt(MU_EARTH / (a * a * a));
   const earthOrbitRate = EARTH.orbit.lRate;
   const cosI = earthOrbitRate / (-1.5 * n * J2_EARTH * (R_EARTH / a) ** 2);
-  return Math.acos(cosI) / DEG;
+  return Math.acos(cosI) / DEG_TO_RAD;
 }

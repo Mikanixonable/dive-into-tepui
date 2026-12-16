@@ -4,6 +4,7 @@
 import { AU } from '../../../physics/astronomical-unit';
 import { MU_SUN } from './sun';
 import { mulberry32 } from '../../../math/random';
+import { DEG_TO_RAD } from '../../../math/angle';
 import type { PointElements } from '../../../physics/point-orbit';
 import type { PointField } from '../../../render/celestial/point-field-view';
 import type { KeplerOrbit } from '../../../physics/kepler-orbit';
@@ -42,7 +43,6 @@ interface PointFieldDef {
 
 const ASTEROID_SEED = 0x5eed_a571;
 
-const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
 
 // カークウッド空隙のガウス棄却の標準偏差 [AU]。
@@ -60,7 +60,7 @@ const POINT_FIELD_DEFS: readonly PointFieldDef[] = [
     // 木星との 4:1 / 3:1 / 5:2 / 7:3 / 2:1 平均運動共鳴によるカークウッドの空隙。
     gapsAu: [2.06, 2.5, 2.82, 2.958, 3.28],
     eRange: [0, 0.25],
-    incRange: [0, 20 * DEG],
+    incRange: [0, 20 * DEG_TO_RAD],
   },
   {
     id: 'trojan-l4',
@@ -69,7 +69,7 @@ const POINT_FIELD_DEFS: readonly PointFieldDef[] = [
     count: 800,
     size: { kind: 'jupiterSemiMajor' },
     eRange: [0, 0.15],
-    incRange: [0, 25 * DEG],
+    incRange: [0, 25 * DEG_TO_RAD],
     resonance: { meanMotionRatio: [1, 1], librationCenterDeg: -60, librationWidthDeg: 30 },
   },
   {
@@ -79,7 +79,7 @@ const POINT_FIELD_DEFS: readonly PointFieldDef[] = [
     count: 800,
     size: { kind: 'jupiterSemiMajor' },
     eRange: [0, 0.15],
-    incRange: [0, 25 * DEG],
+    incRange: [0, 25 * DEG_TO_RAD],
     resonance: { meanMotionRatio: [1, 1], librationCenterDeg: 60, librationWidthDeg: 30 },
   },
   {
@@ -92,7 +92,7 @@ const POINT_FIELD_DEFS: readonly PointFieldDef[] = [
     count: 600,
     size: { kind: 'semiMajor', aRangeAu: [3.972, 3.972] },
     eRange: [0.1, 0.3],
-    incRange: [0, 20 * DEG],
+    incRange: [0, 20 * DEG_TO_RAD],
     resonance: { meanMotionRatio: [2, 3], librationCenterDeg: 0, librationWidthDeg: 30 },
   },
   {
@@ -102,7 +102,7 @@ const POINT_FIELD_DEFS: readonly PointFieldDef[] = [
     count: 2500,
     size: { kind: 'semiMajor', aRangeAu: [39, 48] },
     eRange: [0, 0.1],
-    incRange: [0, 5 * DEG],
+    incRange: [0, 5 * DEG_TO_RAD],
   },
   {
     // hot 群と別の PointFieldDef にするのは、両者が力学的に別起源で、1つの分布にまとめると
@@ -113,9 +113,9 @@ const POINT_FIELD_DEFS: readonly PointFieldDef[] = [
     count: 1500,
     size: { kind: 'semiMajor', aRangeAu: [39, 48] },
     eRange: [0, 0.3],
-    incRange: [0, 30 * DEG],
+    incRange: [0, 30 * DEG_TO_RAD],
     // hot 群は低傾斜の散逸・衝突起源と高傾斜の散乱起源が混ざる二峰性を持つ。
-    incModes: [[0, 5 * DEG], [15 * DEG, 30 * DEG]],
+    incModes: [[0, 5 * DEG_TO_RAD], [15 * DEG_TO_RAD, 30 * DEG_TO_RAD]],
   },
   {
     id: 'scattered-disk',
@@ -124,7 +124,7 @@ const POINT_FIELD_DEFS: readonly PointFieldDef[] = [
     count: 1000,
     size: { kind: 'perihelion', qRangeAu: [30, 40] },
     eRange: [0.3, 0.9],
-    incRange: [0, 40 * DEG],
+    incRange: [0, 40 * DEG_TO_RAD],
   },
 ];
 
@@ -178,7 +178,7 @@ function resonantAngles(
   jupiterLRate: number,
 ): { readonly lonPeri: number; readonly l0: number; readonly meanMotion: number } {
   const [p, q] = resonance.meanMotionRatio;
-  const sigma = (resonance.librationCenterDeg + (rand() * 2 - 1) * resonance.librationWidthDeg) * DEG;
+  const sigma = (resonance.librationCenterDeg + (rand() * 2 - 1) * resonance.librationWidthDeg) * DEG_TO_RAD;
   if (p === q) {
     // 1:1 共鳴(トロヤ群): (p−q) 項が消えるので σ が直接 λ_H を決め、ϖ_H は自由。
     const l0 = jupiterLambda0 - sigma / p;

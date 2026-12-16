@@ -4,6 +4,7 @@ import { JULIAN_CENTURY, type KeplerOrbit, keplerOrbitForSimZero } from './keple
 import { type SatelliteOrbit, satelliteOrbitForSimZero } from './satellite-orbit';
 import { SECONDS_PER_DAY } from './time';
 import { type Vec3, v3 } from '../math/vec3';
+import { RAD_TO_DEG } from '../math/angle';
 import type { AtmosphereDef } from './atmosphere';
 import type { CelestialBody } from './celestial-body';
 
@@ -32,7 +33,7 @@ export type PoleModel =
 function poleModelForSimZero(pole: PoleModel | null, simZeroEt: number): PoleModel | null {
   if (pole === null || pole.kind === 'cassini') return pole;
   if (pole.kind === 'eciPole') {
-    return { ...pole, w0Deg: wrapDegrees(pole.w0Deg + pole.spinRate * simZeroEt * (180 / Math.PI)) };
+    return { ...pole, w0Deg: wrapDegrees(pole.w0Deg + pole.spinRate * simZeroEt * RAD_TO_DEG) };
   }
   const centuries = simZeroEt / JULIAN_CENTURY;
   const days = simZeroEt / SECONDS_PER_DAY;
