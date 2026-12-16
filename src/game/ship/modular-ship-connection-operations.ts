@@ -2,11 +2,12 @@
 // ModularShip は entity としての公開口を残し、このクラスが接続 identity と衝突猶予を保持する。
 import type * as THREE from 'three/webgpu';
 import { LOCAL_FORWARD, qInvert, qMul, qRotate, type Quat } from '../../math/quat';
-import { add, cross, len, norm, scale, sub, v3, type Vec3 } from '../../math/vec3';
+import { add, len, norm, scale, sub, v3, type Vec3 } from '../../math/vec3';
 import { randSym } from '../../math/random';
+import { pointVelocityAt } from '../../physics/attitude';
 import { kinematicState } from '../../physics/kinematic-state';
 import type { EntityRegistry } from '../dynamic/entity-registry';
-import { DebrisPiece } from '../dynamic/dynamic-entity/debris-piece';
+import { DebrisPiece } from '../dynamic/entity/debris-piece';
 import type { ControlSelection } from '../control-selection';
 import type { ModularShip, ModularShipInit } from './modular-ship';
 import type { ModularShipMotion } from './modular-ship-motion';
@@ -14,10 +15,12 @@ import type { ShipAssembly, ShipConnection } from './ship-assembly';
 import { shipPhysicsShape } from './ship-physics-shape';
 import {
   SHIP_DECOUPLING_COLLISION_GRACE, decoupledMasses, separationImpulseVelocities, splitAtDecoupler,
-} from './ship-decoupling';
-import { dockingEligibility } from './ship-docking';
-import { repairDockedAssembly } from './ship-repair';
+} from './ship-connection-rules';
+import { dockingEligibility } from './ship-connection-rules';
+import { assertRepairableDock, planRepairStep, repairDockedAssembly, repairProgressOf } from './ship-repair';
+import type { RepairProgress } from './ship-repair';
 import type { ShipCapabilities } from './ship-capabilities';
+import { applyTransformToPoint } from './ship-assembly-transform';
 import {
   deserializeDockedVessels,
   type SerializedCollisionGrace,
@@ -27,9 +30,12 @@ import {
 interface DockedVesselRecord {
   readonly id: string;
   readonly name: string;
+  // この接舷で生き残る船の id の下へ寄せた備蓄の持ち主の id。寄せた備蓄が
+  // 無ければ無い。分離とラン決着で持ち主の id へ戻すためのもので、直列化される。
+  readonly stockpileOwnerId?: string;
 }
 
-export interface ModularShipConnectionHost {
+interface ModularShipConnectionHost {
   readonly ship: ModularShip;
   readonly id: string;
   readonly name: string;
@@ -37,6 +43,7 @@ export interface ModularShipConnectionHost {
   readonly assembly: ShipAssembly;
   readonly capabilities: ShipCapabilities;
   readonly motion: ModularShipMotion;
+  readonly registry: EntityRegistry;
   createShip(init: ModularShipInit, registry: EntityRegistry): ModularShip;
   clearTransientCommands(): void;
   syncAssemblyDerivedState(): void;
@@ -45,6 +52,8 @@ export interface ModularShipConnectionHost {
 export class ModularShipConnectionOperations {
   private readonly dockedVessels = new Map<string, DockedVesselRecord>();
   private readonly collisionGrace = new Map<string, number>();
+  // 進行中のドック修理。dockId が修理に使う接舷部。1 船 1 ジョブで、別ドックでの開始は切り替える。
+  private repairJob: { readonly dockId: string } | null = null;
 
   public constructor(private readonly host: ModularShipConnectionHost) {}
 
@@ -58,6 +67,10 @@ export class ModularShipConnectionOperations {
     if (!eligibility.eligible) throw new Error(eligibility.reasons[0] ?? '接舷できません');
     const anchor = other.motion.mass > this.host.motion.mass ? other : this.host.ship;
     const moving = anchor === this.host.ship ? other : this.host.ship;
+    // 合体前の積載量と、基地側の拠点を押さえる。moving は合体で消えるので、積載は anchor へ引き継ぐか備蓄へ移す。
+    const anchorCarried = anchor.carriedMaterialKg;
+    const movingCarried = moving.carriedMaterialKg;
+    const base = this.stockpileOwnerAtDock(anchor, moving);
     const anchorPortId = anchor === this.host.ship ? localPortId : otherPortId;
     const movingPortId = anchor === this.host.ship ? otherPortId : localPortId;
     const anchorCockpitId = anchor.capabilities.operatingCockpitId;
@@ -97,7 +110,71 @@ export class ModularShipConnectionOperations {
     selection.remove(moving);
     if (selectedParticipant) selection.select(anchor);
     anchor.connections.syncAssemblyDerivedState();
+    const parkedOwnerId = this.transferCarriedMaterial(anchor, anchorCarried, movingCarried, base);
+    if (parkedOwnerId !== null) {
+      anchor.connections.noteStockpileParked(merged.connectionId, parkedOwnerId);
+    }
     return anchor;
+  }
+
+  // 接舷で備蓄を扱う側。役割が基地の側が第一で、どちらも基地でなければ自分の id の
+  // 下に備蓄を持つ側(役割を失った基地)を備蓄の持ち主とする。持ち主が両側にいれば、
+  // 消えない anchor 側を先に見る — moving 側の備蓄は合体で消えるため anchor へ寄せ、
+  // anchor 側の備蓄はそのまま anchor の id に残る。
+  private stockpileOwnerAtDock(anchor: ModularShip, moving: ModularShip): ModularShip | null {
+    if (anchor.assembly.role === 'base') return anchor;
+    if (moving.assembly.role === 'base') return moving;
+    const stockpiles = this.host.registry.stockpiles;
+    if (stockpiles === undefined) return null;
+    if (stockpiles.amountOf(anchor.id) > 0) return anchor;
+    if (stockpiles.amountOf(moving.id) > 0) return moving;
+    return null;
+  }
+
+  // 合体した船の積載素材を、基地への接舷ならその基地の備蓄へ移し、そうでなければ合体船に残す。
+  // 備蓄の作業写しが無ければ、素材を失わないよう合体船へ残す。基地の備蓄を生き残る船の
+  // id の下へ寄せたとき、その持ち主の id を返す。寄せなければ null。
+  private transferCarriedMaterial(
+    anchor: ModularShip, anchorCarried: number, movingCarried: number, base: ModularShip | null,
+  ): string | null {
+    const total = anchorCarried + movingCarried;
+    const stockpiles = this.host.registry.stockpiles;
+    if (base !== null && stockpiles !== undefined) {
+      // 基地が消える側だった場合、その拠点の既存の備蓄を生き残る船の拠点へ寄せる。
+      // 寄せなければ備蓄は消えた船の id の下に残り、合体船から読めなくなる。
+      let parkedOwnerId: string | null = null;
+      if (base !== anchor) {
+        const moved = stockpiles.withdraw(base.id, stockpiles.amountOf(base.id));
+        if (moved > 0) {
+          stockpiles.deposit(anchor.id, moved);
+          this.host.registry.events.record({
+            kind: 'materialStockpileSpent', baseId: base.id, baseName: base.name, amount: moved,
+          });
+          this.host.registry.events.record({
+            kind: 'materialStockpiled', baseId: anchor.id, baseName: anchor.name, amount: moved,
+          });
+          parkedOwnerId = this.stockpileOwnerOf(base);
+        }
+      }
+      if (total > 0) {
+        const stockpileId = base === anchor ? base.id : anchor.id;
+        stockpiles.deposit(stockpileId, total);
+        anchor.clearCarriedMaterial();
+        this.host.registry.events.record({
+          kind: 'materialStockpiled', baseId: stockpileId, baseName: anchor.name, amount: total,
+        });
+      }
+      return parkedOwnerId;
+    }
+    if (movingCarried > 0) anchor.stowMaterial(movingCarried);
+    return null;
+  }
+
+  // base の id の下にある備蓄の持ち主。base 自身が持ち主でなければ、base が合体船として
+  // 抱える接舷記録が指す持ち主を返す。合体を繰り返しても、備蓄の持ち主は基地の id のまま追える。
+  private stockpileOwnerOf(base: ModularShip): string {
+    const owners = base.connections.parkedStockpileOwnerIds();
+    return owners.length === 1 ? owners[0]! : base.id;
   }
 
   // portId が関わる接舷接続を切り離し、外側の部分を新しい船として返す。
@@ -132,10 +209,16 @@ export class ModularShipConnectionOperations {
     const retainedPosition = this.host.motion.assemblyToEci(retainedShape.centerOffset);
     const detachedQ = qMul(q, detachedRoot.rotation);
     const detachedRootPosition = this.host.motion.assemblyToEci(detachedRoot.position);
-    const detachedPosition = add(detachedRootPosition, qRotate(detachedQ, detachedShape.centerOffset));
+    const detachedPosition = applyTransformToPoint(
+      { position: detachedRootPosition, rotation: detachedQ }, detachedShape.centerOffset,
+    );
     const omegaWorld = qRotate(q, w);
-    const retainedVelocity = add(this.host.motion.state.v, cross(omegaWorld, sub(retainedPosition, this.host.motion.state.r)));
-    const detachedBaseVelocity = add(this.host.motion.state.v, cross(omegaWorld, sub(detachedPosition, this.host.motion.state.r)));
+    const retainedVelocity = pointVelocityAt(
+      this.host.motion.state.v, omegaWorld, sub(retainedPosition, this.host.motion.state.r),
+    );
+    const detachedBaseVelocity = pointVelocityAt(
+      this.host.motion.state.v, omegaWorld, sub(detachedPosition, this.host.motion.state.r),
+    );
     const separationAxisLocal = norm(sub(detachedRoot.position, parentRoot.position));
     const separationAxisWorld = len(separationAxisLocal) > 1e-12
       ? qRotate(q, separationAxisLocal)
@@ -146,6 +229,7 @@ export class ModularShipConnectionOperations {
     );
     // 分離船の構築。identity か接舷記録があれば id・name を引き継ぐ。
     const record = identity ?? this.dockedVessels.get(connection.id);
+    const parkedStockpileOwnerId = this.dockedVessels.get(connection.id)?.stockpileOwnerId;
     const detached = this.host.createShip({
       id: record?.id,
       name: record?.name ?? `${this.host.name} 分離船`,
@@ -178,14 +262,87 @@ export class ModularShipConnectionOperations {
     const collisionEnableAt = t + SHIP_DECOUPLING_COLLISION_GRACE;
     this.ignoreCollisionsWith(detached, collisionEnableAt);
     registry.add(detached);
+    this.returnStockpileToDetachedBase(retainedAssembly, detached, registry, parkedStockpileOwnerId);
     return detached;
   }
 
-  // portId の接舷接続で繋がる両側を修理し、実際に回復した HP を返す。
-  public repairAtDock(portId: string): number {
-    const repaired = repairDockedAssembly(this.host.assembly, portId);
+  // 分離した側が、接舷時に生き残る船へ寄せた備蓄の持ち主なら、寄せた備蓄を分離した
+  // 基地の id へ戻す。持ち主は接舷記録が指す。コックピットを失って物資の役割になって
+  // いても、実体が持ち主なら備蓄は戻る — 役割が戻れば備蓄はそのまま使える。
+  // 記録が無い分離(旧い記録からの復元など)では、従来どおり役割で判定する。
+  // 戻さなければ分離後の基地が自分の備蓄を読めない。備蓄の移動は接舷時と同じく
+  // 出来事へ記録し、スロットへの書き戻しへ載せる。
+  private returnStockpileToDetachedBase(
+    retainedAssembly: ShipAssembly, detached: ModularShip, registry: EntityRegistry,
+    stockpileOwnerId?: string,
+  ): void {
+    const stockpiles = registry.stockpiles;
+    if (stockpiles === undefined) return;
+    if (stockpileOwnerId !== undefined) {
+      if (detached.id !== stockpileOwnerId && !detached.connections.hasDockedVessel(stockpileOwnerId)) return;
+    } else if (detached.assembly.role !== 'base' || retainedAssembly.role === 'base') {
+      return;
+    }
+    const moved = stockpiles.withdraw(this.host.id, stockpiles.amountOf(this.host.id));
+    if (moved <= 0) return;
+    stockpiles.deposit(detached.id, moved);
+    registry.events.record({
+      kind: 'materialStockpileSpent', baseId: this.host.id, baseName: this.host.name, amount: moved,
+    });
+    registry.events.record({
+      kind: 'materialStockpiled', baseId: detached.id, baseName: detached.name, amount: moved,
+    });
+  }
+
+  // portId の接舷接続で繋がる両側の修理を始める。修理はドック接続中にシミュレーション時間で
+  // 進み、進むぶんだけ素材を支払う。1 船 1 ジョブで、別ドックでの開始は切り替える。
+  public repairAtDock(portId: string): void {
+    assertRepairableDock(this.host.assembly, portId);
+    this.repairJob = { dockId: portId };
+  }
+
+  // 進行中のドック修理の進捗。ジョブが無いか、直すところが残っていなければ null。
+  public repairProgress(): RepairProgress | null {
+    if (this.repairJob === null) return null;
+    const progress = repairProgressOf(this.host.assembly, this.host.ship.availableMaterialKg);
+    return progress.missingHp > 0 ? progress : null;
+  }
+
+  // 進行中のドック修理を simDt [秒]だけ進める。無料なら即時全回復し、そうでなければ
+  // 10 HP/秒で修理する。ドックが使えなくなれば修理は止まる。使える素材が足りなくなれば
+  // そこで止まり、素材が入ればまた進む。全モジュールが満タンになればジョブは終わる。
+  public advanceRepair(simDt: number, free: boolean): void {
+    const job = this.repairJob;
+    if (job === null) return;
+    try {
+      assertRepairableDock(this.host.assembly, job.dockId);
+    } catch {
+      this.repairJob = null;
+      return;
+    }
+    if (free) {
+      repairDockedAssembly(this.host.assembly, job.dockId);
+      this.repairJob = null;
+      this.host.syncAssemblyDerivedState();
+      return;
+    }
+    if (!(simDt > 0)) return;
+    const step = planRepairStep(this.host.assembly, simDt, this.host.ship.availableMaterialKg);
+    if (step.items.length === 0) {
+      if (step.complete) this.repairJob = null;
+      return;
+    }
+    const spent = this.host.ship.spendMaterial(step.cost);
+    if (spent <= 0) return;
+    // 支払いが費用に満たない端数(浮動小数の切り上げ)では、支払えた割合だけ修理を縮める。
+    const ratio = step.cost > 0 ? Math.min(1, spent / step.cost) : 1;
+    for (const item of step.items) {
+      const module = this.host.assembly.module(item.moduleId);
+      if (module === null) continue;
+      this.host.assembly.setHp(item.moduleId, module.hp + item.hp * ratio);
+    }
     this.host.syncAssemblyDerivedState();
-    return repaired;
+    if (step.complete && ratio >= 1) this.repairJob = null;
   }
 
   // decouplerId のデカプラーで船を切り離し、先端部を新しい船として返す。
@@ -203,13 +360,15 @@ export class ModularShipConnectionOperations {
     const detachedQ = qMul(q, split.detachedRoot.rotation);
     const detachedRootPosition = this.host.motion.assemblyToEci(split.detachedRoot.position);
     const decouplerPosition = this.host.motion.assemblyToEci(split.decouplerTransform.position);
-    const detachedPosition = add(detachedRootPosition, qRotate(detachedQ, detachedShape.centerOffset));
-    const angularVelocityWorld = qRotate(q, w);
-    const retainedBaseVelocity = add(
-      this.host.motion.state.v, cross(angularVelocityWorld, sub(retainedPosition, this.host.motion.state.r)),
+    const detachedPosition = applyTransformToPoint(
+      { position: detachedRootPosition, rotation: detachedQ }, detachedShape.centerOffset,
     );
-    const detachedBaseVelocity = add(
-      this.host.motion.state.v, cross(angularVelocityWorld, sub(detachedPosition, this.host.motion.state.r)),
+    const angularVelocityWorld = qRotate(q, w);
+    const retainedBaseVelocity = pointVelocityAt(
+      this.host.motion.state.v, angularVelocityWorld, sub(retainedPosition, this.host.motion.state.r),
+    );
+    const detachedBaseVelocity = pointVelocityAt(
+      this.host.motion.state.v, angularVelocityWorld, sub(detachedPosition, this.host.motion.state.r),
     );
     const separationAxisWorld = qRotate(q, split.separationAxis);
     const velocities = separationImpulseVelocities(
@@ -307,6 +466,32 @@ export class ModularShipConnectionOperations {
     this.dockedVessels.set(connectionId, record);
   }
 
+  // 接舷中の船として id の船を抱えているか。分離で記録は消える。
+  public hasDockedVessel(id: string): boolean {
+    for (const vessel of this.dockedVessels.values()) {
+      if (vessel.id === id) return true;
+    }
+    return false;
+  }
+
+  // connectionId の接舷記録へ、合体船の id の下へ寄せた備蓄の持ち主を書き込む。
+  // 分離とラン決着で持ち主の id へ戻すためのもので、接舷記録と一緒に直列化される。
+  public noteStockpileParked(connectionId: string, ownerId: string): void {
+    const record = this.dockedVessels.get(connectionId);
+    if (record === undefined) return;
+    this.dockedVessels.set(connectionId, { ...record, stockpileOwnerId: ownerId });
+  }
+
+  // 接舷記録に残る、寄せられた備蓄の持ち主の id を重複なく返す。記録が無ければ空。
+  public parkedStockpileOwnerIds(): readonly string[] {
+    const owners: string[] = [];
+    for (const vessel of this.dockedVessels.values()) {
+      if (vessel.stockpileOwnerId === undefined || owners.includes(vessel.stockpileOwnerId)) continue;
+      owners.push(vessel.stockpileOwnerId);
+    }
+    return owners;
+  }
+
   // otherId の船との衝突猶予の期限を記録する。
   public setCollisionGrace(otherId: string, until: number): void {
     this.collisionGrace.set(otherId, until);
@@ -324,7 +509,10 @@ export class ModularShipConnectionOperations {
     simTime: number,
   ): void {
     for (const record of deserializeDockedVessels(dockedVessels, this.host.assembly)) {
-      this.dockedVessels.set(record.connectionId, { id: record.id, name: record.name });
+      this.dockedVessels.set(record.connectionId, {
+        id: record.id, name: record.name,
+        ...(record.stockpileOwnerId === undefined ? {} : { stockpileOwnerId: record.stockpileOwnerId }),
+      });
     }
     for (const grace of collisionGrace) {
       if (typeof grace.otherId === 'string' && Number.isFinite(grace.until) && grace.until > simTime) {

@@ -8,8 +8,11 @@ let query = '?stage=00';
 let expectCreative = false;
 let creativePreset = 'combat';
 let smokeConstruction = false;
+let layoutRender = true;
 
-function configureScenario(nextQuery, nextCreativePreset = 'combat', nextSmokeConstruction = false) {
+function configureScenario(
+  nextQuery, nextCreativePreset = 'combat', nextSmokeConstruction = false, nextLayoutRender = true,
+) {
   if (!nextQuery.startsWith('?') || nextQuery.includes('#')) {
     throw new Error('SMOKE_QUERY must be a query string beginning with "?" and must not contain a fragment.');
   }
@@ -24,6 +27,7 @@ function configureScenario(nextQuery, nextCreativePreset = 'combat', nextSmokeCo
   expectCreative = nextExpectCreative;
   creativePreset = nextCreativePreset;
   smokeConstruction = nextSmokeConstruction;
+  layoutRender = nextLayoutRender;
 }
 
 configureScenario(
@@ -33,10 +37,12 @@ configureScenario(
 );
 
 const layoutSuite = process.env.SMOKE_LAYOUT_SUITE === '1';
+// 描画を組むのは先頭の1本だけ。起動の大半は本番ビルドのシェーダ事前コンパイル(SwiftShader で数分)で、
+// 描画経路の起動を1回確かめれば足りる。残りは描画を止めて DOM の幾何と入力だけを検査する。
 const layoutScenarios = [
-  { query: '?stage=00', creativePreset: 'combat', smokeConstruction: false },
-  { query: '?stage=creative', creativePreset: 'combat', smokeConstruction: false },
-  { query: '?stage=creative', creativePreset: 'base', smokeConstruction: true },
+  { query: '?stage=00', creativePreset: 'combat', smokeConstruction: false, render: true },
+  { query: '?stage=creative', creativePreset: 'combat', smokeConstruction: false, render: false },
+  { query: '?stage=creative', creativePreset: 'base', smokeConstruction: true, render: false },
 ];
 const emulateTouch = process.env.SMOKE_TOUCH === '1';
 const layoutOnly = process.env.SMOKE_LAYOUT_ONLY === '1';
@@ -66,6 +72,13 @@ const LAYOUT_HELPERS = `
     .filter((el) => el.tagName === 'INPUT' || el.tagName === 'SELECT' || (el.textContent?.trim().length ?? 0) > 0)
     .map((el) => ({ tag: el.tagName, id: el.id, text: el.textContent?.trim().slice(0, 32) ?? '', size: parseFloat(getComputedStyle(el).fontSize) }))
     .filter((item) => Number.isFinite(item.size) && item.size < 10);
+  const undersizedTouchTargets = (scope = document) => {
+    if (!matchMedia('(pointer: coarse)').matches) return [];
+    return [...scope.querySelectorAll('.w-hit, #touch-ui.shown .tbtn, button, input, select, [role="button"], [role="switch"]')]
+      .filter(visible)
+      .map((el) => ({ tag: el.tagName, id: el.id, text: el.textContent?.trim().slice(0, 32) ?? '', ...rect(el) }))
+      .filter((item) => item.width < 44 || item.height < 44);
+  };
 `;
 
 async function pressKey(key, code, keyCode) {
@@ -196,10 +209,15 @@ async function checkOverlayGeometry(selector, label) {
     const state = await devTools.evaluate(`(() => {
       ${LAYOUT_HELPERS}
       const el = document.querySelector(${JSON.stringify(selector)});
-      if (!visible(el)) return { visible: false, inside: false, tiny: [] };
-      return { visible: true, inside: insideViewport(rect(el)), tiny: tinyInteractiveText(el) };
+      if (!visible(el)) return { visible: false, inside: false, tiny: [], undersized: [] };
+      return {
+        visible: true,
+        inside: insideViewport(rect(el)),
+        tiny: tinyInteractiveText(el),
+        undersized: undersizedTouchTargets(el),
+      };
     })()`);
-    if (!state.visible || !state.inside || state.tiny.length) {
+    if (!state.visible || !state.inside || state.tiny.length || state.undersized.length) {
       throw new Error(`${label} geometry failed at ${viewport.name} ${viewport.width}x${viewport.height}: ${JSON.stringify(state)}`);
     }
   }
@@ -324,7 +342,9 @@ async function checkCombatLayout() {
       }
       const tiny = tinyInteractiveText(document.getElementById('hud'));
       if (tiny.length) errors.push('interactive text below 10px: ' + JSON.stringify(tiny));
-      return { errors, shelf, rails, shelfPanels, floating, chromeRect, tiny };
+      const undersized = undersizedTouchTargets();
+      if (undersized.length) errors.push('touch target below 44px: ' + JSON.stringify(undersized));
+      return { errors, shelf, rails, shelfPanels, floating, chromeRect, tiny, undersized };
     })()`);
     if (layout.errors.length) {
       throw new Error(`Combat layout failed at ${viewport.name} ${width}x${height}: ${layout.errors.join('; ')}; ${JSON.stringify(layout)}`);
@@ -369,10 +389,10 @@ async function checkMapLayout() {
         const el = document.getElementById(id);
         if (visible(el) && !insideViewport(rect(el))) errors.push('outside viewport: ' + id);
       }
-      const objectList = document.getElementById('hud-physical-object-list');
+      const objectPanel = document.getElementById('hud-orbital-objects');
       const plan = document.getElementById('hud-plan');
-      if (visible(objectList) && visible(plan) && overlaps(rect(objectList), rect(plan))) {
-        errors.push('object list overlaps maneuver plan');
+      if (visible(objectPanel) && visible(plan) && overlaps(rect(objectPanel), rect(plan))) {
+        errors.push('orbital object panel overlaps maneuver plan');
       }
       const predict = document.getElementById('hud-predict-wrap');
       const predictRect = visible(predict) ? rect(predict) : null;
@@ -405,7 +425,9 @@ async function checkMapLayout() {
       }
       const tiny = tinyInteractiveText(document.getElementById('hud'));
       if (tiny.length) errors.push('interactive text below 10px: ' + JSON.stringify(tiny));
-      return { errors, rails, panels, predictRect, chromeRect, occupied, actual, tiny };
+      const undersized = undersizedTouchTargets();
+      if (undersized.length) errors.push('touch target below 44px: ' + JSON.stringify(undersized));
+      return { errors, rails, panels, predictRect, chromeRect, occupied, actual, tiny, undersized };
     })()`);
     if (layout.errors.length) {
       throw new Error(`Map layout failed at ${viewport.name} ${width}x${height}: ${layout.errors.join('; ')}; ${JSON.stringify(layout)}`);
@@ -517,6 +539,24 @@ async function checkPauseMenu() {
   })()`);
   expectAll('Pause menu shielding failed', state);
   await checkOverlayGeometry('#hud-pause-menu', 'Pause menu');
+  await applyViewport({ width: 320, height: 568 });
+  const settingsScroll = await devTools.evaluate(`(() => {
+    const settingsTab = [...document.querySelectorAll('#hud-pause-menu .pm-tabs .w-btn')]
+      .find((button) => button.textContent?.trim() === '設定');
+    settingsTab?.click();
+    const content = document.querySelector('#hud-pause-menu .pm-tab-content');
+    if (!content) return { exists: false, scrollable: false, reachedEnd: false };
+    const scrollable = ['auto', 'scroll'].includes(getComputedStyle(content).overflowY)
+      && content.scrollHeight > content.clientHeight;
+    content.scrollTop = content.scrollHeight;
+    return {
+      exists: true,
+      scrollable,
+      reachedEnd: scrollable && content.scrollTop + content.clientHeight >= content.scrollHeight - 1,
+    };
+  })()`);
+  expectAll('Pause menu settings content must scroll to its end on a compact viewport', settingsScroll);
+  await clearViewport();
   await pressKey('Escape', 'Escape', 27);
   await waitFor(
     `(document.getElementById('hud-pause-menu') === null || getComputedStyle(document.getElementById('hud-pause-menu')).display === 'none')`,
@@ -732,7 +772,9 @@ async function checkConstructionLayout() {
       }
       const tiny = tinyInteractiveText(workspace);
       if (tiny.length) errors.push('interactive text below 10px: ' + JSON.stringify(tiny));
-      return { errors, rects, tiny };
+      const undersized = undersizedTouchTargets(workspace);
+      if (undersized.length) errors.push('touch target below 44px: ' + JSON.stringify(undersized));
+      return { errors, rects, tiny, undersized };
     })()`);
     if (state.errors.length) {
       throw new Error(`Construction layout failed at ${viewport.name} ${viewport.width}x${viewport.height}: ${state.errors.join('; ')}; ${JSON.stringify(state)}`);
@@ -877,25 +919,107 @@ async function constructMaterialFromBaseDock() {
 
 async function bootAndCheckReady() {
   let state;
-  for (let attempt = 0; attempt < 300; attempt++) {
+  const deadline = Date.now() + 600_000;
+  let lastLog = 0;
+  while (Date.now() < deadline) {
     state = await devTools.evaluate(`({
       ready: document.documentElement.dataset.gameReady === 'true',
       fatal: Boolean(document.getElementById('fatal-error-overlay')),
       fatalText: document.getElementById('fatal-error-overlay')?.textContent ?? '',
+      loading: [...document.querySelectorAll('body > div')].find((d) => d.textContent?.includes('Dive into Tepui'))?.textContent?.slice(0, 120) ?? '',
     })`);
-    if (state.fatal) throw new Error(`Fatal error overlay appeared during browser smoke test: ${state.fatalText}`);
+    if (state.fatal) {
+      throw new Error(`Fatal error overlay appeared during browser smoke test: ${state.fatalText}`);
+    }
     if (state.ready) break;
-    await sleep(100);
+    if (Date.now() - lastLog > 10_000) {
+      lastLog = Date.now();
+      console.error(`waiting for boot: loading="${state.loading}"`);
+    }
+    await sleep(500);
   }
-  if (!state?.ready) throw new Error('Game did not complete 60 animation frames within 30 seconds.');
+  if (!state?.ready) {
+    // 起動がどこで止まっているかを残す。rAF とアダプタ要求は応答待ちを短く区切り、
+    // ハングそのものを掴めるようにする(CI の WebGPU 初期化ハング切り分け用)。
+    const diag = await devTools.evaluate(`(async () => {
+      const raf = await Promise.race([
+        new Promise((resolve) => requestAnimationFrame(() => resolve('alive'))),
+        new Promise((resolve) => setTimeout(() => resolve('no-raf'), 2000)),
+      ]);
+      const frameMs = await Promise.race([
+        new Promise((resolve) => {
+          requestAnimationFrame(() => {
+            const t1 = performance.now();
+            requestAnimationFrame(() => resolve(Math.round(performance.now() - t1)));
+          });
+        }),
+        new Promise((resolve) => setTimeout(() => resolve('>5000'), 5000)),
+      ]);
+      let adapter = 'none';
+      if (navigator.gpu) {
+        adapter = await Promise.race([
+          navigator.gpu.requestAdapter({ featureLevel: 'compatibility' })
+            .then((a) => a === null ? 'null' : 'ok maxSampledTextures=' + a.limits.maxSampledTexturesPerShaderStage)
+            .catch((e) => 'error:' + e.message),
+          new Promise((resolve) => setTimeout(() => resolve('requestAdapter-hang'), 5000)),
+        ]);
+      }
+      return {
+        raf,
+        frameMs,
+        adapter,
+        combatView: Boolean(document.querySelector('.hud-combat-root.active')),
+        loading: [...document.querySelectorAll('body > div')].find((d) => d.textContent?.includes('Dive into Tepui'))?.textContent?.slice(0, 120) ?? 'none',
+        stageSelect: Boolean(document.querySelector('.ss-window')),
+        uploads: window.__smokeUploads ?? 'unset',
+        canvases: document.querySelectorAll('canvas').length,
+      };
+    })()`);
+    console.error(`boot diagnostics: ${JSON.stringify(diag)}\nfatalEvents:\n  ${describeFatalEvents() || '(none)'}`);
+    throw new Error(`Game did not complete 60 animation frames within the boot deadline. diagnostics: ${JSON.stringify(diag)}`);
+  }
   throwIfFatal('Browser reported page exception(s) or console error(s) during boot');
 }
 
 async function runConfiguredScenario() {
-  if (emulateTouch) await devTools.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  if (emulateTouch) {
+    await devTools.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await waitFor(`matchMedia('(pointer: coarse)').matches`, 'coarse pointer emulation');
+  }
   const pageQuery = layoutOnly
-    ? `${query}${query.includes('?') ? '&' : '?'}layout-smoke=1`
+    ? `${query}${query.includes('?') ? '&' : '?'}layout-smoke=${layoutRender ? '1' : 'hud'}`
     : query;
+  // mappedAtCreation バッファはレンダラ↔GPU プロセス間の共有メモリ上に確保され、実装ごとの
+  // 総量上限を超えると createBuffer が "too large for the implementation" で失敗する。
+  // SwiftShader(Vulkan)ではホストメモリの直接インポートがなく必ずその経路を通るうえ、
+  // このゲームは起動時に千を超えるバッファを mappedAtCreation で作るため上限へ達する。
+  // 検証したいのはレイアウトであってアップロード経路ではないので、JS 側に用意した
+  // ArrayBuffer へ書かせて unmap で queue.writeBuffer へ振り替え、共有メモリを使わない形にする。
+  await devTools.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      if (typeof GPUDevice === 'undefined') return;
+      window.__smokeUploads = 0;
+      const orig = GPUDevice.prototype.createBuffer;
+      GPUDevice.prototype.createBuffer = function (desc) {
+        if (!desc.mappedAtCreation) return orig.call(this, desc);
+        window.__smokeUploads++;
+        const buffer = orig.call(this, { ...desc, mappedAtCreation: false });
+        const queue = this.queue;
+        let staging = new ArrayBuffer(desc.size);
+        buffer.getMappedRange = (offset = 0, size) => {
+          if (offset === 0 && size === undefined) return staging;
+          // 部分レンジは呼ばれない想定。来たら書き込みが本体へ載らないので警告する。
+          console.warn('smoke upload shim: partial getMappedRange', offset, size);
+          return staging.slice(offset, size === undefined ? undefined : offset + size);
+        };
+        buffer.unmap = () => {
+          if (staging !== null) queue.writeBuffer(buffer, 0, staging);
+          staging = null;
+        };
+        return buffer;
+      };
+    })()`,
+  });
   await devTools.send('Page.navigate', { url: `${session.baseUrl}/${pageQuery}` });
   await bootAndCheckReady();
   if (emulateTouch) await revealTouchPad();
@@ -937,7 +1061,7 @@ async function runConfiguredScenario() {
         mapView: Boolean(document.querySelector('.hud-map-root.active')),
         viewOptionsShown: visible(document.getElementById('hud-view-options')),
         frameControlsShown: [...document.querySelectorAll('.hud-map-root.active .hud-frame-controls')].some(visible),
-        objectListShown: visible(document.getElementById('hud-physical-object-list')),
+        objectPanelShown: visible(document.getElementById('hud-orbital-objects')),
         predictShown: visible(document.getElementById('hud-predict')),
         statusHidden: !visible(document.getElementById('hud-status')),
         placerClosed: !visible(document.getElementById('hud-object-placer')),
@@ -1007,49 +1131,47 @@ async function runConfiguredScenario() {
       })()`);
     }
 
-    // 配置した自艦の一覧行を右クリックするとプロパティウィンドウが開き、画面を狭めても
-    // 視界内に留まる。カメラ姿勢次第で天体マーカーがレールの下へ入ることには依存しない。
+    // 配置した自艦の検索結果からプロパティ窓を開き、狭い画面でも表示内に収まることを確認する。
     await devTools.evaluate(`(() => {
       const rail = document.querySelector('.hud-map-root.active .hud-rail-right');
       if (rail?.classList.contains('collapsed')) {
         document.querySelector('.hud-map-root.active .rail-toggle-right')?.click();
       }
+      const panel = document.getElementById('hud-orbital-objects');
+      panel?.querySelector('[aria-label="名前で探す"]')?.click();
+      const input = panel?.querySelector('.oo-search input');
+      if (input) {
+        input.value = ${JSON.stringify(placedName)};
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
     })()`);
+    const findPlacedRow = `[...document.querySelectorAll('#hud-orbital-objects .oo-search-row')]
+      .find((row) => row.querySelector(':scope > span:not(.w-btn-icon)')?.textContent === ${JSON.stringify(placedName)})`;
     let placedRowReady = false;
     for (let attempt = 0; attempt < 80; attempt++) {
-      placedRowReady = await devTools.evaluate(`[...document.querySelectorAll(
-        '#hud-physical-object-list-section-player .erow, #hud-physical-object-list-section-base .erow'
-      )].some((row) => row.querySelector('.physical-object-list-name')?.textContent === ${JSON.stringify(placedName)})`);
+      placedRowReady = await devTools.evaluate(`Boolean(${findPlacedRow})`);
       if (placedRowReady) break;
       await sleep(100);
     }
     if (!placedRowReady) {
       const diagnostic = await devTools.evaluate(`(() => ({
         hint: document.getElementById('hud-hint')?.textContent ?? '',
-        tracked: document.querySelector('.physical-object-list-tracked')?.textContent ?? '',
-        playerRows: [...document.querySelectorAll('#hud-physical-object-list-section-player .physical-object-list-name')]
-          .map((el) => el.textContent),
-        baseRows: [...document.querySelectorAll('#hud-physical-object-list-section-base .physical-object-list-name')]
-          .map((el) => el.textContent),
+        rows: [...document.querySelectorAll('#hud-orbital-objects .oo-search-row')].map((el) => el.textContent),
       }))()`);
-      throw new Error(`Placed object ${placedName} did not populate the physical object list: ${JSON.stringify(diagnostic)}`);
+      throw new Error(`Placed object ${placedName} did not appear in the orbital object search: ${JSON.stringify(diagnostic)}`);
     }
     const shipRowState = await devTools.evaluate(`(() => {
-      const row = [...document.querySelectorAll(
-        '#hud-physical-object-list-section-player .erow, #hud-physical-object-list-section-base .erow'
-      )].find((candidate) => candidate.querySelector('.physical-object-list-name')?.textContent === ${JSON.stringify(placedName)});
+      const row = ${findPlacedRow};
       if (!row || getComputedStyle(row).display === 'none') return { row: null };
       const r = row.getBoundingClientRect();
-      return { row: { x: r.left + r.width / 2, y: r.top + r.height / 2, label: row.getAttribute('aria-label') } };
+      return { row: { x: r.left + r.width / 2, y: r.top + r.height / 2, label: row.textContent } };
     })()`);
     const shipRow = shipRowState.row;
     if (!shipRow) {
-      throw new Error(`The placed object ${placedName} row was hidden in the physical object list.`);
+      throw new Error(`The placed object ${placedName} row was hidden in the orbital object search.`);
     }
     await devTools.evaluate(`(() => {
-      const row = [...document.querySelectorAll(
-        '#hud-physical-object-list-section-player .erow, #hud-physical-object-list-section-base .erow'
-      )].find((candidate) => candidate.querySelector('.physical-object-list-name')?.textContent === ${JSON.stringify(placedName)});
+      const row = ${findPlacedRow};
       if (!row) throw new Error('placed object row disappeared before context menu');
       const r = row.getBoundingClientRect();
       row.dispatchEvent(new MouseEvent('contextmenu', {
@@ -1088,8 +1210,8 @@ async function runConfiguredScenario() {
   console.log(`Browser smoke passed (${mode}): production build ran and its HUD held together without page/console fatal errors.`);
 }
 
-try {
-  session = await openChromeSession({
+function launchSession() {
+  return openChromeSession({
     serveDir: path.join(root, 'docs'),
     port,
     debugPort,
@@ -1109,14 +1231,23 @@ try {
       if (event.method === 'Inspector.targetCrashed') fatalEvents.push(event);
     },
   });
-  devTools = session.devTools;
+}
+
+try {
   if (layoutSuite) {
     for (const scenario of layoutScenarios) {
-      configureScenario(scenario.query, scenario.creativePreset, scenario.smokeConstruction);
+      // 1シナリオぶんの描画で GPU プロセスが落ちると、以後のナビゲートでアダプタを
+      // 取れなくなる。シナリオごとにセッションを立て直してクラッシュを持ち越さない。
+      await session?.close();
+      session = await launchSession();
+      devTools = session.devTools;
+      configureScenario(scenario.query, scenario.creativePreset, scenario.smokeConstruction, scenario.render);
       fatalEvents.length = 0;
       await runConfiguredScenario();
     }
   } else {
+    session = await launchSession();
+    devTools = session.devTools;
     fatalEvents.length = 0;
     await runConfiguredScenario();
   }

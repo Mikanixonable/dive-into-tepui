@@ -1,22 +1,22 @@
-// 常設 VESSEL パネル(#hud-vessel-status)の同期: RCS燃料・出力・動圧・太陽電池パドル・放熱板・
-// RCS制動・微調整・進行方向ホールド・視点のRCS追従・弾薬。操作対象が無ければ隠す。
-// 装填/姿勢リセット/視点追従切替/ターゲット選択の4操作と、タッチ時のみのスロットル段は、
+// 常設 VESSEL パネル(#hud-vessel-status)の同期: 主燃料・RCS燃料・出力・動圧・太陽電池パドル・放熱板・
+// RCS制動・微調整・進行方向ホールド。操作対象が無ければ隠す。
+// 姿勢リセット/ターゲット選択の2操作と、タッチ時のみのスロットル段は、
 // キー押下と同じ経路で発火するボタンとしてここに持つ — タッチでも到達できるようにするための、
-// キー入力の代替 UI。
-import { KEY_MAPPING as K } from '../../../input/key-mapping';
-import { Button, Meter, SegmentedControl } from '../../../hud/widgets';
-import { applyAlarmLevel, worstAlarmLevel, type AlarmLevel } from '../../../hud/alarm-level';
-import { createKeyCap } from '../../../hud/key-cap';
-import { setReadout } from '../../../hud/readout';
-import { setStatePip } from '../../../hud/state-pip';
+// キー入力の代替 UI。視点追従はカメラの問いなので戦闘カメラパネルに、弾薬は武装の帯に置く(UI-DESIGN.md §8)。
+import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
+import { Button, Meter, SegmentedControl } from '../../../hud-kit/widgets';
+import { applyAlarmLevel, worstAlarmLevel, type AlarmLevel } from '../../../hud-kit/alarm-level-ui';
+import { createKeyCap } from '../../../hud-kit/dom-elements';
+import { setReadout } from '../../../hud-kit/dom-elements';
+import { setStatePip } from '../../../hud-kit/dom-elements';
 import {
   DYNAMIC_PRESSURE_CAUTION_RATIO, DYNAMIC_PRESSURE_WARNING_RATIO, FUEL_CAUTION_RATIO, FUEL_WARNING_RATIO,
-  ammoAlarmLevel, dynamicPressureAlarmLevel, fuelAlarmLevel,
-} from '../../alarm/alarm-level';
-import { fmtAmmoStatus } from '../ammo-status';
-import { SyncThrottle } from '../sync-throttle';
+  dynamicPressureAlarmLevel, fuelAlarmLevel,
+} from '../../alarm-level';
+import { SyncThrottle } from '../../../hud-kit/sync-throttle';
+import type { PanelChrome } from '../panel-chrome';
 import type { HudEls, HudElId } from '../hud-els';
-import type { KeyBinding } from '../../../input/key-mapping';
+import type { KeyBinding } from '../../../input-devices/key-mapping';
 import type { RadiatorSide } from '../../player/radiator';
 import type { SolarSide } from '../../player/power';
 import { THROTTLE_LEVELS, THROTTLE_LABELS } from '../../player/throttle';
@@ -37,21 +37,26 @@ export interface VesselPanelViewModel {
   // 大気を受けない操作対象では null。
   readonly dynamicPressurePa: number | null;
   readonly fineAttitude: boolean;
-  readonly cameraFollowsAttitude: boolean;
   readonly progradeHold: boolean;
-  readonly totalFuel: number;
-  readonly totalMaxFuel: number;
-  // 機関砲を積んでいない操作対象では null。
-  readonly ammo: { readonly rounds: number; readonly mags: number; readonly cooldown: number } | null;
-  // 太陽電池パドル・放熱板を積んでいない操作対象では null。
-  readonly solar: Record<SolarSide, DeployState> | null;
-  readonly radiator: Record<RadiatorSide, DeployState> | null;
+  // 主推進燃料の残量と容量。RCS/主の区別を持たない操作対象では全推進剤。
+  readonly mainFuel: number;
+  readonly maxMainFuel: number;
+  // RCS 燃料の残量と容量。区別を持たない操作対象では mainFuel と同じ値。
+  readonly rcsFuel: number;
+  readonly maxRcsFuel: number;
+  // 太陽電池パドル・放熱板を積んでいない操作対象では null。片側だけを積む船では、
+  // 積んでいない側が null になる。
+  readonly solar: Record<SolarSide, DeployState | null> | null;
+  readonly radiator: Record<RadiatorSide, DeployState | null> | null;
+  // 冷却ダンプが流し中かどうか。冷却回路を持たない操作対象では null。
+  readonly coolingDumpRunning: boolean | null;
   // 操作対象の船体に使える建造ドックがある間だけ非 null。押すと建造を始める。
   readonly startConstruction: (() => void) | null;
   // キー入力と同じ経路で発火する代替操作。
   tapKey(key: KeyBinding): void;
   toggleSolar(side: SolarSide): void;
   toggleRadiator(side: RadiatorSide): void;
+  toggleCoolingDump(): void;
 }
 
 const THROTTLE_KEYS: readonly KeyBinding[] = [K.throttleLow, K.throttleMid, K.throttleHigh, K.throttleMax];
@@ -75,6 +80,30 @@ interface VesselMeterDom {
   readonly value: HTMLElement;
 }
 
+// 展開部品のボタンごとの表示条件を決める純粋関数。装備していない側のボタンだけ畳み、区画は
+// どちらか一方でも装備していれば残す。両方なければ区画ごと畳む。群単位の有無だけでは片側だけの
+// 船を表せないため、側ごとの有無を引数に取る。
+export function deployGroupVisibility(
+  hasSolarUp: boolean,
+  hasSolarDown: boolean,
+  hasRadiatorUp: boolean,
+  hasRadiatorDown: boolean,
+): {
+  readonly showSolarUp: boolean;
+  readonly showSolarDown: boolean;
+  readonly showRadiatorUp: boolean;
+  readonly showRadiatorDown: boolean;
+  readonly showContainer: boolean;
+} {
+  return {
+    showSolarUp: hasSolarUp,
+    showSolarDown: hasSolarDown,
+    showRadiatorUp: hasRadiatorUp,
+    showRadiatorDown: hasRadiatorDown,
+    showContainer: hasSolarUp || hasSolarDown || hasRadiatorUp || hasRadiatorDown,
+  };
+}
+
 // 展開ボタン1つぶんの表示要素。name は部品名と左右(読み上げ名の前半)で、last* は、変わったときだけ
 // 書き直すための直近の表示値。
 interface DeployButtonDom {
@@ -92,45 +121,44 @@ export class VesselPanel {
   // 直近の sync で受け取った状態。ボタン押下はフレーム外で発生するため、現在のコールバックをここから取得する。
   private view: VesselPanelViewModel | null = null;
   private readonly constructionRow: HTMLElement;
-  private followButton: Button | null = null;
   private readonly throttleControl: SegmentedControl<number>;
   private readonly throttleMeter: VesselMeterDom;
   private readonly qdynMeter: VesselMeterDom;
-  private readonly fuelMeter: Meter;
+  private readonly mainFuelMeter: VesselMeterDom;
+  private readonly rcsFuelMeter: VesselMeterDom;
   private readonly solarButtons: Record<SolarSide, DeployButtonDom>;
   private readonly radiatorButtons: Record<RadiatorSide, DeployButtonDom>;
+  private readonly coolingDumpButton: Button;
 
   // els が指す DOM の中へ、計器のバー・代替操作ボタン・展開ボタンを組み込む。
-  public constructor(private readonly els: HudEls) {
+  // chrome はパネル外枠で、表示/非表示はその setHidden だけが決める。
+  public constructor(private readonly els: HudEls, private readonly chrome: PanelChrome) {
     this.throttleMeter = this.buildMeter('throttle-meter', 'throttle-value', '並進出力');
     this.qdynMeter = this.buildMeter('qdyn-gauge', 'qdyn-value', '動圧');
     this.qdynMeter.meter.setMarks(DYNAMIC_PRESSURE_CAUTION_RATIO, DYNAMIC_PRESSURE_WARNING_RATIO);
-    this.fuelMeter = this.mountMeter('rcs-fuel-meter', 'RCS 燃料');
-    // 動圧とRCS燃料には、それぞれの危険境界を示す目盛りを持たせる。
-    this.fuelMeter.setMarks(FUEL_CAUTION_RATIO, FUEL_WARNING_RATIO);
+    this.mainFuelMeter = this.buildMeter('main-fuel-meter', 'main-fuel-value', '主燃料');
+    this.rcsFuelMeter = this.buildMeter('rcs-fuel-meter', 'rcs-fuel-value', 'RCS 燃料');
+    // 警報の閾値を持つ量(動圧・RCS燃料)だけ、危険境界を示す目盛りを持たせる。
+    this.rcsFuelMeter.meter.setMarks(FUEL_CAUTION_RATIO, FUEL_WARNING_RATIO);
     this.constructionRow = this.els.get('vessel-construction-row');
-    this.buildActionButtons();
+    this.coolingDumpButton = this.buildActionButtons();
     this.throttleControl = this.buildThrottleControl();
     const deployContainer = this.els.get('vessel-deploy-controls');
     this.solarButtons = this.buildSolarButtons(deployContainer);
     this.radiatorButtons = this.buildRadiatorButtons(deployContainer);
   }
 
-  // Meter ウィジェットを容器要素へ差し込む。
-  private mountMeter(containerId: HudElId, label: string): Meter {
-    const meter = new Meter(label);
-    this.els.get(containerId).appendChild(meter.element);
-    return meter;
-  }
-
   // 行の中のメーターを gaugeId の要素へ差し込み、値を書く要素 valueId と組にして返す。
   private buildMeter(gaugeId: HudElId, valueId: HudElId, label: string): VesselMeterDom {
-    return { meter: this.mountMeter(gaugeId, label), value: this.els.get(valueId) };
+    const meter = new Meter(label);
+    this.els.get(gaugeId).appendChild(meter.element);
+    return { meter, value: this.els.get(valueId) };
   }
 
-  // 建造の入口(主操作のボタンと説明1行)と、R/F/G/T の代替操作ボタンを組み立てて
+  // 建造の入口(主操作のボタンと説明1行)と、F/T の代替操作ボタンを組み立てて
   // status-actions プレースホルダへ足す。建造の行は区画の先頭に置く。
-  private buildActionButtons(): void {
+  // 戻り値は冷却ダンプのトグルボタン。
+  private buildActionButtons(): Button {
     const container = this.els.get('status-actions');
     const constructionButton = new Button(
       '建造', () => this.view?.startConstruction?.(),
@@ -155,9 +183,13 @@ export class VesselPanel {
       return button;
     };
     addAction('進行方向', 'プログレード姿勢リセット（機首を進行方向へ即座に向ける）', K.progradeReset);
-    this.followButton = addAction('視点追従', '視点のRCS追従を切り替える', K.followAttitudeToggle);
     addAction('ターゲット', '照準に近い敵を第一ターゲットにする', K.targetSelect, true);
-    addAction('装填', 'マニュアル装填', K.reload);
+    // 冷却ダンプは状態を持つトグル操作。キー割り当ては持たず、押して流し/停止を反転する。
+    const dumpButton = new Button('冷却ダンプ', () => this.view?.toggleCoolingDump(), undefined, 'dense');
+    dumpButton.element.title = '主燃料を冷却回路へ流して外殻を冷やす（推力は出ない）';
+    dumpButton.element.setAttribute('aria-label', '冷却ダンプ');
+    container.appendChild(dumpButton.element);
+    return dumpButton;
   }
 
   // スロットル 1-4 の SegmentedControl を組み立てて status-throttle-touch プレースホルダへ足す。
@@ -215,19 +247,20 @@ export class VesselPanel {
   public sync(view: VesselPanelViewModel | null, nowMs: number): void {
     this.view = view;
     if (!view) {
-      this.els.get('hud-vessel-status').classList.add('hidden');
+      this.chrome.setHidden(true);
       return;
     }
-    // CSS 側でも表示条件を持つが、未配置状態からの復帰時は JS で明示的に戻す。
-    this.els.get('hud-vessel-status').classList.remove('hidden');
+    this.chrome.setHidden(false);
 
     if (!this.throttle.due(nowMs)) return;
 
     // 建造の入口は、使えるドックがある間だけ出す。
     this.constructionRow.classList.toggle('hidden', view.startConstruction === null);
+    this.coolingDumpButton.element.classList.toggle('hidden', view.coolingDumpRunning === null);
+    if (view.coolingDumpRunning !== null) this.coolingDumpButton.setOn(view.coolingDumpRunning);
     this.syncDeployButtons(view);
 
-    // 制動・微調整・進行方向ホールドは自分が掛けているモード(自分の色)、視点追従は中立。
+    // 制動・微調整・進行方向ホールドは自分が掛けているモード(自分の色)。
     setStatePip(this.els.get('rcs'), view.rcsDamp, true);
     const throttleIdx = view.throttleIdx;
     this.syncMeter(
@@ -253,41 +286,38 @@ export class VesselPanel {
       this.syncMeter(this.qdynMeter, qdyn, MAX_DYN_PRESSURE, parts, qdynLevel);
     }
 
-    // 微調整・視点追従・進行方向ホールドの状態。
+    // 微調整・進行方向ホールドの状態。
     setStatePip(this.els.get('fine'), view.fineAttitude, true);
-    setStatePip(this.els.get('camfollow'), view.cameraFollowsAttitude);
-    this.followButton?.setOn(view.cameraFollowsAttitude);
     setStatePip(this.els.get('prohold'), view.progradeHold, true);
 
-    const maxFuel = view.totalMaxFuel;
-    const clampedFuel = Math.max(0, Math.min(maxFuel, view.totalFuel));
-    const fuelLevel = fuelAlarmLevel(clampedFuel, maxFuel);
+    // 主燃料は警報の閾値を持たないので、中立のまま残量だけを示す。
+    const maxMainFuel = view.maxMainFuel;
+    const clampedMainFuel = Math.max(0, Math.min(maxMainFuel, view.mainFuel));
     this.syncMeter(
-      { meter: this.fuelMeter, value: this.els.get('rcs-fuel-value') },
-      clampedFuel, maxFuel, { value: `${Math.round(clampedFuel)}`, unit: `/ ${Math.round(maxFuel)}` }, fuelLevel,
+      this.mainFuelMeter,
+      clampedMainFuel, maxMainFuel,
+      { value: `${Math.round(clampedMainFuel)}`, unit: `/ ${Math.round(maxMainFuel)}` }, 'normal',
     );
 
-    // 機関砲を持たない操作対象では、同じ行に燃料の読み値を出す。
-    const ammoEl = this.els.get('ammo');
-    const ammo = view.ammo;
-    let ammoLevel: AlarmLevel = 'normal';
-    let ammoSummary = '';
-    if (ammo) {
-      ammoLevel = ammoAlarmLevel(ammo.rounds, ammo.mags);
-      ammoSummary = ammo.rounds <= 0 && ammo.mags <= 0 ? '弾切れ' : `予備 ${ammo.mags}連`;
-      this.els.setText('ammo', fmtAmmoStatus(ammo.rounds, ammo.mags, ammo.cooldown));
-    } else {
-      this.els.setText('ammo', `Fuel: ${Math.round(view.totalFuel)} / ${maxFuel}`);
-    }
-    applyAlarmLevel(ammoEl, ammoLevel);
+    const maxRcsFuel = view.maxRcsFuel;
+    const clampedRcsFuel = Math.max(0, Math.min(maxRcsFuel, view.rcsFuel));
+    const rcsFuelLevel = fuelAlarmLevel(clampedRcsFuel, maxRcsFuel);
+    this.syncMeter(
+      this.rcsFuelMeter,
+      clampedRcsFuel, maxRcsFuel,
+      { value: `${Math.round(clampedRcsFuel)}`, unit: `/ ${Math.round(maxRcsFuel)}` }, rcsFuelLevel,
+    );
 
-    // 畳んだ見出しには、最も重い状態を残す。平常なら燃料の残量。
+    // 畳んだ見出しには、最も重い状態を残す。平常なら主燃料の残量。
     const candidates = [
-      { level: fuelLevel, text: `燃料 ${maxFuel > 0 ? Math.round((clampedFuel / maxFuel) * 100) : 0}%` },
+      {
+        level: 'normal' as AlarmLevel,
+        text: `主燃料 ${maxMainFuel > 0 ? Math.round((clampedMainFuel / maxMainFuel) * 100) : 0}%`,
+      },
+      { level: rcsFuelLevel, text: `RCS燃料 ${maxRcsFuel > 0 ? Math.round((clampedRcsFuel / maxRcsFuel) * 100) : 0}%` },
       { level: qdynLevel, text: qdynText },
-      { level: ammoLevel, text: ammoSummary },
     ];
-    const worstLevel = worstAlarmLevel(fuelLevel, qdynLevel, ammoLevel);
+    const worstLevel = worstAlarmLevel(rcsFuelLevel, qdynLevel);
     const summary = candidates.find((entry) => entry.level === worstLevel)!;
     this.els.setText('hud-vessel-status-summary', summary.text);
     applyAlarmLevel(this.els.get('hud-vessel-status-summary'), summary.level);
@@ -333,16 +363,32 @@ export class VesselPanel {
     }
   }
 
-  // 太陽電池パドルと放熱板の4枚を同期する。どちらかを積んでいなければ行ごと畳む。
+  // 太陽電池パドルと放熱板の群を、装備の有無ごとに側単位で出し入れする。
+  // 片側だけを積んだ船でも、積んでいる側のボタンは残る。
   private syncDeployButtons(view: VesselPanelViewModel): void {
     const { solar, radiator } = view;
-    const container = this.els.get('vessel-deploy-controls');
-    container.classList.toggle('hidden', solar === null || radiator === null);
-    if (!solar || !radiator) return;
+    const visibility = deployGroupVisibility(
+      solar !== null && solar.up !== null,
+      solar !== null && solar.down !== null,
+      radiator !== null && radiator.up !== null,
+      radiator !== null && radiator.down !== null,
+    );
+    this.els.get('vessel-deploy-controls').classList.toggle('hidden', !visibility.showContainer);
+    this.syncDeployGroup(this.solarButtons, solar, visibility.showSolarUp, visibility.showSolarDown);
+    this.syncDeployGroup(this.radiatorButtons, radiator, visibility.showRadiatorUp, visibility.showRadiatorDown);
+  }
 
-    this.syncDeployButton(this.solarButtons.up, solar.up);
-    this.syncDeployButton(this.solarButtons.down, solar.down);
-    this.syncDeployButton(this.radiatorButtons.up, radiator.up);
-    this.syncDeployButton(this.radiatorButtons.down, radiator.down);
+  // 展開ボタン2つぶんの群を同期する。装備していない側のボタンは畳み、状態は書かない。
+  private syncDeployGroup(
+    buttons: Record<'up' | 'down', DeployButtonDom>,
+    state: Record<'up' | 'down', DeployState | null> | null,
+    showUp: boolean,
+    showDown: boolean,
+  ): void {
+    buttons.up.button.element.classList.toggle('hidden', !showUp);
+    buttons.down.button.element.classList.toggle('hidden', !showDown);
+    if (state === null) return;
+    if (state.up !== null) this.syncDeployButton(buttons.up, state.up);
+    if (state.down !== null) this.syncDeployButton(buttons.down, state.down);
   }
 }

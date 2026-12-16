@@ -1,33 +1,38 @@
 // モジュール船を一体剛体として進め、船体由来の形状・質量・補助システムを同期する。
 import { cross, add, scale, sub, v3, type Vec3 } from '../../math/vec3';
 import { LOCAL_RIGHT, qInvert, qRotate } from '../../math/quat';
-import type { Attitude } from '../../physics/attitude';
+import { type Attitude, type RotatingFrame, pointVelocityLocal, relativeSpin } from '../../physics/attitude';
+import { orbitLocalFrame } from '../../physics/orbit-local-frame';
 import type { CelestialBody } from '../../physics/celestial-body';
 import { kinematicState, type KinematicState } from '../../physics/kinematic-state';
 import {
   DynamicMotion,
   type DynamicMotionBehavior,
 } from '../dynamic/dynamic-motion';
-import type { Contact } from '../dynamic/dynamic-entity/contact';
+import type { Contact } from '../dynamic/entity/contact';
 import type { DynamicReactionServices, EntityContactParticipant } from '../dynamic/dynamic-simulation-participant';
 import {
   MAX_HULL_TEMP,
   SHIP_RADIATING_AREA_PER_MASS,
   SHIP_BCINV,
   SHIP_SRP_COEFF,
-  shipMotionOptions,
-} from '../dynamic/dynamic-entity/ship';
+  shipMotionProperties,
+} from '../dynamic/entity/combat-ship-entity';
 import type { SerializedPowerSystem } from '../player/power';
 import type { SerializedRadiatorSystem } from '../player/radiator';
 import { AeroLoad } from '../player/aero-load';
-import { BeltController, type SerializedBeltController } from '../player/belt';
+import { BeltController, type SerializedBeltController } from '../player/belt-controller';
+import { CoolingDump } from '../player/cooling-dump';
 import { PowerSystem } from '../player/power';
 import { RadiatorSystem } from '../player/radiator';
 import type { ShipAssembly } from './ship-assembly';
+import { applyTransformToDirection, applyTransformToPoint } from './ship-assembly-transform';
 import { shipPhysicsShape, type ShipPhysicsShape } from './ship-physics-shape';
 
 // 空力・輻射圧係数を質量あたりへ換算する基準質量 [kg]。
 const REFERENCE_SHIP_MASS = 1_000;
+// 噴射冷却で主燃料 1 単位が外殻から持ち去る熱量 [J/unit]。
+const FUEL_COOLING_JOULES_PER_UNIT = 5e4;
 
 export interface ModularShipMotionReactions {
   roundsInMagazine?(): number;
@@ -61,23 +66,36 @@ export interface ModularShipMotionReactions {
   autopilotMaxStep?(self: DynamicMotion): number;
 }
 
-export interface ModularShipMotionSystems {
+interface ModularShipMotionSystems {
   readonly temperature?: number;
   readonly beltLinkCount?: number;
   readonly serializedBelt?: SerializedBeltController;
   readonly serializedRadiator?: SerializedRadiatorSystem;
   readonly serializedPower?: SerializedPowerSystem;
+  // 積載中の素材量 [kg]。欠けた記録は 0 で読む。
+  readonly carriedMaterialKg?: number;
+  readonly serializedCoolingDump?: boolean;
 }
 
 class ModularShipBehavior implements DynamicMotionBehavior {
   public readonly contactKind;
+  // 直近に組んだ周回の局所系。自艦が周回していなければ null。制御が相対角速度を読むために残す。
+  public frame: RotatingFrame | null = null;
 
   // playerOwned に対応する接触種別と船体反応口を設定する。
   public constructor(
-    playerOwned: boolean,
+    private readonly playerOwned: boolean,
     private readonly reactions: ModularShipMotionReactions,
   ) {
     this.contactKind = playerOwned ? 'player' as const : 'generic' as const;
+  }
+
+  // 自艦は周回の局所系を姿勢の基準にする。他の艦は慣性系のまま。
+  public attitudeFrame(
+    _self: DynamicMotion, state: KinematicState, attractors: readonly CelestialBody[], pivot: number,
+  ): RotatingFrame | null {
+    this.frame = this.playerOwned ? orbitLocalFrame(state, attractors, pivot) : null;
+    return this.frame;
   }
 
   // 質量に応じて基準の弾道係数を換算する。
@@ -112,6 +130,8 @@ class ModularShipBehavior implements DynamicMotionBehavior {
       dt,
       this.reactions.radiatorWear?.() ?? {},
     );
+    // 冷却ダンプは推力を伴わず燃料を流す。消費した分だけ噴射冷却が効く。
+    motion.coolingDump.update(dt, units => motion.consumeMainFuel(units));
     // 大気抵抗と高度警報へ現在の環境を渡す。
     motion.aero.update(motion.state.r, motion.state.v, atmosphereBody, atmospherePivot);
     this.reactions.updateAltitudeAlarm?.(
@@ -126,9 +146,10 @@ class ModularShipBehavior implements DynamicMotionBehavior {
   // 重心位置からラジエーターと給弾ベルトの接触代理を配置する。
   public placeContactProxies(self: DynamicMotion, simTime: number, dt: number): void {
     const motion = modularShipMotionOf(self);
-    const rootVelocityOffset = qRotate(motion.att.q, cross(motion.att.w, motion.centerOffset));
+    // 組立原点は重心から機体座標で -centerOffset の点。
+    const rootVelocity = pointVelocityLocal(motion.state.v, motion.att, scale(motion.centerOffset, -1));
     motion.radiator.placeContactFolds(
-      motion.assemblyOriginEci(), sub(motion.state.v, rootVelocityOffset), motion.att, simTime,
+      motion.assemblyOriginEci(), rootVelocity, motion.att, simTime,
     );
     motion.belt.placeContactSections(
       motion, this.reactions.magsLeft?.() ?? 0, simTime, dt, motion.state.r, motion.state.v, motion.att,
@@ -242,10 +263,21 @@ function componentwiseAngularMomentumVelocity(
 export class ModularShipMotion extends DynamicMotion {
   private physicsShapeValue: ShipPhysicsShape;
   private readonly collisionGraceUntil = new Map<EntityContactParticipant, number>();
+  // 積載中の素材量 [kg]。船の質量に加わる。
+  private carriedMaterialKgValue = 0;
   public readonly belt: BeltController;
   public readonly aero = new AeroLoad();
   public readonly radiator: RadiatorSystem;
   public readonly power: PowerSystem;
+  public readonly coolingDump: CoolingDump;
+
+  // 制御が読む姿勢。周回の局所系があれば、角速度 w はその系に対する相対角速度になる(制動・保持が
+  // 周回の回転と戦わないように)。姿勢 q は att と同じ。
+  public get controlAttitude(): Attitude {
+    const frame: RotatingFrame | null = (this.behavior as ModularShipBehavior).frame;
+    const att = this.att;
+    return frame === null ? att : { ...att, w: relativeSpin(att, frame) };
+  }
 
   // assembly から剛体と補助系を構築し、systems の記録があれば復元する。
   public constructor(
@@ -255,11 +287,13 @@ export class ModularShipMotion extends DynamicMotion {
     reactions: ModularShipMotionReactions = {},
     systems: ModularShipMotionSystems = {},
   ) {
-    // 船体形状から初期質量・慣性・衝突特性を得る。
+    // 船体形状から初期質量・慣性・衝突特性を得る。積載中の素材は船の質量に加わる。
     const shape = shipPhysicsShape(assembly);
     if (shape === null) throw new Error('modular ship requires a non-empty valid assembly');
-    super(state, shipMotionOptions(withInertia(attitude, shape), shape.mass.boundingRadius, {
-      mass: shape.mass.totalMass,
+    const carried = Number.isFinite(systems.carriedMaterialKg) && (systems.carriedMaterialKg ?? 0) > 0
+      ? systems.carriedMaterialKg ?? 0 : 0;
+    super(state, shipMotionProperties(withInertia(attitude, shape), shape.mass.boundingRadius, {
+      mass: shape.mass.totalMass + carried,
       collides: true,
       engagementAnchor: assembly.playerOwned,
       preciseReentry: true,
@@ -267,9 +301,10 @@ export class ModularShipMotion extends DynamicMotion {
       maxTemperature: MAX_HULL_TEMP,
       behavior: new ModularShipBehavior(assembly.playerOwned, reactions),
     }));
+    this.carriedMaterialKgValue = carried;
     this.physicsShapeValue = shape;
     this.replaceCollisionProperties({
-      mass: shape.mass.totalMass,
+      mass: shape.mass.totalMass + carried,
       radius: shape.mass.boundingRadius,
       centerOfMass: shape.centerOffset,
       inertia: shape.mass.inertia,
@@ -294,9 +329,65 @@ export class ModularShipMotion extends DynamicMotion {
       : new PowerSystem(undefined, undefined, undefined, assembly);
     this.radiator.syncAssembly(assembly);
     this.power.syncAssembly(assembly);
+    this.coolingDump = CoolingDump.deserialize(systems.serializedCoolingDump ?? false);
+  }
+
+  // 主燃料を units だけ消費し、実際に消費した量を返す。流した推進剤が外殻の熱を
+  // 吸収して持ち去る噴射冷却を、主燃料 1 単位あたり FUEL_COOLING_JOULES_PER_UNIT で
+  // 熱収支へ足す。温度が 0K を下回らない範囲で除く。
+  public consumeMainFuel(units: number): number {
+    const consumed = this.assembly.consumeFuel('main', units);
+    if (consumed <= 0) return consumed;
+    this.synchronizeAssembly();
+    const removed = Math.min(
+      consumed * FUEL_COOLING_JOULES_PER_UNIT / this.mass,
+      this.temperature * this.specificHeat,
+    );
+    if (removed > 0) this.absorbHeat(-removed);
+    return consumed;
   }
 
   public get physicsShape(): ShipPhysicsShape { return this.physicsShapeValue; }
+
+  // 積載中の素材量 [kg]。
+  public get carriedMaterialKg(): number { return this.carriedMaterialKgValue; }
+
+  // 素材を積載し、船の質量へ加える。量が有限の正の数でなければ何もしない。
+  public stowMaterial(amount: number): void {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    this.carriedMaterialKgValue += amount;
+    this.refreshCarriedMass();
+  }
+
+  // 積載中の素材から amount [kg] だけ支払う。積載量でクランプし、実際に支払えた量を返す。
+  public spendMaterial(amount: number): number {
+    if (!Number.isFinite(amount) || amount <= 0) return 0;
+    const spent = Math.min(this.carriedMaterialKgValue, amount);
+    if (spent <= 0) return 0;
+    this.carriedMaterialKgValue -= spent;
+    this.refreshCarriedMass();
+    return spent;
+  }
+
+  // 積載中の素材をすべて下ろし、船の質量を元に戻す。
+  public clearCarriedMaterial(): void {
+    if (this.carriedMaterialKgValue === 0) return;
+    this.carriedMaterialKgValue = 0;
+    this.refreshCarriedMass();
+  }
+
+  // 現在の船体形状の物性を、積載中の素材量を加えた質量で置き換える。
+  private refreshCarriedMass(): void {
+    const shape = this.physicsShapeValue;
+    this.replaceCollisionProperties({
+      mass: shape.mass.totalMass + this.carriedMaterialKgValue,
+      radius: shape.mass.boundingRadius,
+      centerOfMass: shape.centerOffset,
+      inertia: shape.mass.inertia,
+      compoundShape: shape.shape,
+      surfaceShape: shape.surfaceShape,
+    });
+  }
   public get centerOffset(): Vec3 { return this.physicsShapeValue.centerOffset; }
 
   // assembly 座標(船体座標)の原点の ECI 位置 [m]。state.r は COM なので、姿勢で回した
@@ -381,19 +472,18 @@ export class ModularShipMotion extends DynamicMotion {
       next.centerOffset.z - previous.centerOffset.z,
     );
     const deltaWorld = qRotate(this.att.q, deltaBody);
-    const rotationalVelocityBody = cross(this.att.w, deltaBody);
     const nextState = kinematicState<'eci'>(
       this.state.t,
       add(this.state.r, deltaWorld),
-      add(this.state.v, qRotate(this.att.q, rotationalVelocityBody)),
+      pointVelocityLocal(this.state.v, this.att, deltaBody),
     );
     const nextW = componentwiseAngularMomentumVelocity(
       this.att.w, previous.mass.inertia, next.mass.inertia,
     );
-    // 衝突形状と補助系を新しい組立へ揃える。
+    // 衝突形状と補助系を新しい組立へ揃える。積載中の素材は質量に残る。
     this.resetAttitude({ ...this.att, w: nextW }, { ...this.prevAtt, w: nextW });
     this.replaceCollisionProperties({
-      mass: next.mass.totalMass,
+      mass: next.mass.totalMass + this.carriedMaterialKgValue,
       radius: next.mass.boundingRadius,
       centerOfMass: next.centerOffset,
       inertia: next.mass.inertia,
@@ -414,17 +504,14 @@ export class ModularShipMotion extends DynamicMotion {
     const transform = this.assembly.worldTransformOf(weapon.id);
     if (definition === null || transform === null) return;
     const moduleAnchor = definition.feedPort;
-    const anchor = add(
-      transform.position,
-      qRotate(transform.rotation, moduleAnchor),
-    );
+    const anchor = applyTransformToPoint(transform, moduleAnchor);
     this.belt.setMount(
       v3(
         anchor.x - shape.centerOffset.x,
         anchor.y - shape.centerOffset.y,
         anchor.z - shape.centerOffset.z,
       ),
-      qRotate(transform.rotation, LOCAL_RIGHT),
+      applyTransformToDirection(transform, LOCAL_RIGHT),
     );
   }
 }
@@ -437,7 +524,4 @@ function modularShipMotionOf(motion: DynamicMotion): ModularShipMotion {
   return motion;
 }
 
-// motion がモジュール船の剛体運動かを判定する。
-export function isModularShipMotion(motion: DynamicMotion): motion is ModularShipMotion {
-  return motion instanceof ModularShipMotion;
-}
+

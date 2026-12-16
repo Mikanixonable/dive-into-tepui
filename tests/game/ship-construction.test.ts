@@ -8,7 +8,7 @@ import {
 } from '../../src/game/ship/ship-construction-rules';
 import { deserializeDockedVessels, serializeShipAssembly } from '../../src/game/ship/ship-assembly-serialization';
 import { CommandQueue } from '../../src/game/command-queue';
-import { CommandCompletion } from '../../src/game/command-completion';
+import { CommandCompletion } from '../../src/game/command-queue';
 import {
   ShipConstruction, type ConstructionFocus, type ShipConstructionPanelPort,
 } from '../../src/game/ship/ship-construction';
@@ -20,10 +20,10 @@ import { kinematicState } from '../../src/physics/kinematic-state';
 import { test } from '../harness';
 import { Q_IDENTITY, qRotate } from '../../src/math/quat';
 import { add, sub, v3 } from '../../src/math/vec3';
-import type { Input } from '../../src/input/input';
-import type { OverlayManager } from '../../src/hud/overlay-manager';
-import type { Notifier } from '../../src/hud/notifier';
-import type { DisplayWindowManager } from '../../src/game/display-window-manager';
+import type { Input } from '../../src/input-devices/input';
+import type { OverlayManager } from '../../src/hud-kit/overlay-manager';
+import type { Notifier } from '../../src/hud-kit/notifier';
+import type { DisplayWindowController } from '../../src/game/display-window-controller';
 import type { ModularShip } from '../../src/game/ship/modular-ship';
 import type { RunEventSink } from '../../src/game/run-events';
 import type { ModuleOrientation } from '../../src/game/ship/ship-assembly-transform';
@@ -37,17 +37,27 @@ const ORIENTATION: ModuleOrientation = { roll: 0, face: 'back' };
 
 // 船体構成と運動を実部品で組み、構造編集後の物性を更新する。
 class ConstructionTestShip implements ConstructionShip {
+  public readonly name = '試験船';
   public readonly assembly = createBasePreset();
   public readonly capabilities = new ShipCapabilities(this.assembly);
   public readonly motion = new ModularShipMotion(
     this.assembly, kinematicState<'eci'>(0, v3(100, 200, 300), v3()),
     { q: Q_IDENTITY, w: v3(), inertia: v3(1, 1, 1) },
   );
+  // 支払いに使える素材量。試験では既定で制限なし。支払い可否を確かめる試験だけ書き換える。
+  public availableMaterialKg = Number.POSITIVE_INFINITY;
 
   // 質量特性と操作基準を編集済み船体へ合わせる。
   public synchronizeAssemblyState(): void {
     this.motion.synchronizeAssembly();
     this.capabilities.reconcileOperatingCockpit();
+  }
+
+  // 支払い。availableMaterialKg から引き、実際に支払えた量を返す。
+  public spendMaterial(amount: number): number {
+    const spent = Math.min(this.availableMaterialKg, Math.max(0, amount));
+    this.availableMaterialKg -= spent;
+    return spent;
   }
 }
 
@@ -59,7 +69,13 @@ function axialFaceTarget(assembly: ShipAssembly, anchorId: string, parentId: str
 }
 
 // 建造セッションを偽の装置へ繋いで作る。パネルへ同期した直近の model を返す口を添える。
-function createConstruction(ship: ConstructionTestShip, queue: CommandQueue, blueprints: ShipBlueprintShelf) {
+function createConstruction(
+  ship: ConstructionTestShip, queue: CommandQueue, blueprints: ShipBlueprintShelf,
+  options: {
+    freeConstruction?: boolean;
+    onAssemblyTime?: (seconds: number) => void;
+  } = {},
+) {
   let lastModel: ShipConstructionPanelModel | null = null;
   const construction = new ShipConstruction(
     {} as unknown as Input,
@@ -70,11 +86,14 @@ function createConstruction(ship: ConstructionTestShip, queue: CommandQueue, blu
       sync: (model: ShipConstructionPanelModel) => { lastModel = model; },
     } as unknown as ShipConstructionPanelPort,
     { openMode: () => {}, close: () => {}, isInputGated: () => false } as unknown as OverlayManager,
-    { current: { forceCurrent: false }, setForceCurrent: () => {} } as unknown as DisplayWindowManager,
+    { current: { forceCurrent: false }, setForceCurrent: () => {} } as unknown as DisplayWindowController,
     { hint: () => {} } as unknown as Notifier,
-    { request: () => {}, close: () => {} },
+    { open: () => {}, close: () => {} },
     blueprints,
     { record: () => {} } as unknown as RunEventSink,
+    null,
+    options.freeConstruction ?? false,
+    options.onAssemblyTime ?? null,
   );
   // 同期された直近の model を読む口を添えて返す。
   return { construction, lastModel: () => lastModel };
@@ -109,6 +128,29 @@ export function register(): void {
       connectionId: merged.connectionId, id: 'guest-ship', name: 'guest',
     }]);
     assert.throws(() => deserializeDockedVessels([], merged.assembly), /do not match docking connections/);
+  });
+
+  test('ship construction: 寄せた備蓄の持ち主は docking identity と一緒に保存される', () => {
+    const host = createBasePreset();
+    const guest = new ShipAssembly(SHIP_MODULE_CATALOG, true);
+    guest.addRoot(createShipModuleInstance(
+      SHIP_MODULE_CATALOG.require('docking-port-standard'), 'port',
+    ));
+    const merged = host.mergedAtDock(guest, 'dock-left', 'port', 'guest');
+    assert.deepEqual(deserializeDockedVessels([{
+      connectionId: merged.connectionId, id: 'guest-ship', name: 'guest',
+      stockpileOwnerId: 'moon-depot-base',
+    }], merged.assembly), [{
+      connectionId: merged.connectionId, id: 'guest-ship', name: 'guest',
+      stockpileOwnerId: 'moon-depot-base',
+    }]);
+    // 持ち主が文字列でなければ、記録から外して読む。
+    assert.deepEqual(deserializeDockedVessels([{
+      connectionId: merged.connectionId, id: 'guest-ship', name: 'guest',
+      stockpileOwnerId: 42 as unknown as string,
+    }], merged.assembly), [{
+      connectionId: merged.connectionId, id: 'guest-ship', name: 'guest',
+    }]);
   });
 
   // (a) 撤去は先端部ごと消え、起点側は残る
@@ -202,6 +244,20 @@ export function register(): void {
     assert.ok(ship.assembly.module('dock-left') !== null);
     assert.equal(ship.motion.mass, ship.assembly.totalMass);
     ship.assembly.assertValid();
+  });
+
+  test('ship construction: 後から載せた機関砲は弾薬を持たずに載る', () => {
+    const ship = new ConstructionTestShip();
+    const edits = new ShipConstructionEdits(ship, 'dock-left');
+    const target = axialFaceTarget(ship.assembly, 'dock-left', 'dock-left', 'front');
+    assert.ok(target !== undefined);
+    edits.place(
+      { kind: 'catalog', definitionId: 'weapon-gatling' }, target.target, ORIENTATION, 1, ['built-gun'],
+    );
+    const gun = ship.assembly.module('built-gun');
+    assert.ok(gun?.kind === 'weapon');
+    assert.equal(gun.rounds, 0);
+    assert.equal(gun.mags, 0);
   });
 
   // (e) 起点ドックを動かす・消す命令は失敗する
@@ -333,6 +389,145 @@ export function register(): void {
     ship.assembly.assertValid();
   });
 
+  test('ship construction: 素材でまかなえない配置は置けない', () => {
+    const ship = new ConstructionTestShip();
+    ship.availableMaterialKg = 4;
+    const queue = new CommandQueue();
+    const { construction, lastModel } = createConstruction(ship, queue, { blueprints: [] });
+    construction.start(ship as unknown as ModularShip, 'dock-left');
+    construction.hold({ kind: 'catalog', definitionId: 'solar-panel-standard' });
+    const slot = sideSlotTarget(construction, 'main-tank', 'side:+y');
+    assert.ok(slot !== undefined);
+    construction.setPointedTarget(constructionTargetId(slot.target));
+    // 候補一覧でも置けない候補として示す。
+    const listed = lastModel()?.targets.find(entry => entry.id === constructionTargetId(slot.target));
+    assert.equal(listed?.valid, false);
+    assert.equal(listed?.reason, '素材が足りません');
+    construction.placeAt();
+    assert.equal(construction.lastDenied?.reason, '素材が足りません');
+    queue.applyAll();
+    construction.sync();
+    assert.equal(ship.assembly.module('construction-1'), null);
+    // 素材が足りれば置ける。
+    ship.availableMaterialKg = 100;
+    construction.placeAt();
+    queue.applyAll();
+    construction.sync();
+    assert.ok(ship.assembly.module('construction-1') !== null);
+    assert.deepEqual(lastModel()?.estimate, { cost: 5, seconds: 0.5, available: 100 });
+    ship.assembly.assertValid();
+  });
+
+  test('ship construction: 適用時点で予算を超えた配置は失敗する', () => {
+    const ship = new ConstructionTestShip();
+    ship.availableMaterialKg = 7;
+    const queue = new CommandQueue();
+    const { construction } = createConstruction(ship, queue, { blueprints: [] });
+    construction.start(ship as unknown as ModularShip, 'dock-left');
+    construction.hold({ kind: 'catalog', definitionId: 'solar-panel-standard' });
+    const first = sideSlotTarget(construction, 'main-tank', 'side:+y');
+    const second = sideSlotTarget(construction, 'main-tank', 'side:-y');
+    assert.ok(first !== undefined && second !== undefined);
+    construction.setPointedTarget(constructionTargetId(first.target));
+    construction.placeAt();
+    construction.hold({ kind: 'catalog', definitionId: 'solar-panel-standard' });
+    construction.setPointedTarget(constructionTargetId(second.target));
+    construction.placeAt();
+    queue.applyAll();
+    construction.sync();
+    assert.ok(ship.assembly.module('construction-1') !== null);
+    assert.equal(ship.assembly.module('construction-2'), null);
+    assert.equal(construction.lastDenied?.reason, '素材が足りません');
+    ship.assembly.assertValid();
+  });
+
+  test('ship construction: 建造を閉じると建造費を支払い組立時間を渡す', () => {
+    const ship = new ConstructionTestShip();
+    ship.availableMaterialKg = 100;
+    const queue = new CommandQueue();
+    const assemblySeconds: number[] = [];
+    const { construction } = createConstruction(ship, queue, { blueprints: [] }, {
+      onAssemblyTime: (seconds) => { assemblySeconds.push(seconds); },
+    });
+    construction.start(ship as unknown as ModularShip, 'dock-left');
+    construction.hold({ kind: 'catalog', definitionId: 'solar-panel-standard' });
+    const slot = sideSlotTarget(construction, 'main-tank', 'side:+y');
+    assert.ok(slot !== undefined);
+    construction.setPointedTarget(constructionTargetId(slot.target));
+    construction.placeAt();
+    queue.applyAll();
+    construction.sync();
+    assert.ok(ship.assembly.module('construction-1') !== null);
+
+    construction.close();
+    // 支払いは列へ積まれるので、適用してから減る。
+    assert.equal(ship.availableMaterialKg, 100);
+    queue.applyAll();
+    assert.equal(ship.availableMaterialKg, 95);
+    assert.deepEqual(assemblySeconds, [0.5]);
+  });
+
+  test('ship construction: 新しく加わったモジュールが無ければ閉じても支払わない', () => {
+    const ship = new ConstructionTestShip();
+    ship.availableMaterialKg = 100;
+    const queue = new CommandQueue();
+    const assemblySeconds: number[] = [];
+    const { construction } = createConstruction(ship, queue, { blueprints: [] }, {
+      onAssemblyTime: (seconds) => { assemblySeconds.push(seconds); },
+    });
+    construction.start(ship as unknown as ModularShip, 'dock-left');
+    construction.close();
+    queue.applyAll();
+    assert.equal(ship.availableMaterialKg, 100);
+    assert.deepEqual(assemblySeconds, []);
+  });
+
+  test('ship construction: 無料なら閉じても支払わず組立時間も渡さない', () => {
+    const ship = new ConstructionTestShip();
+    ship.availableMaterialKg = 100;
+    const queue = new CommandQueue();
+    const assemblySeconds: number[] = [];
+    const { construction } = createConstruction(ship, queue, { blueprints: [] }, {
+      freeConstruction: true,
+      onAssemblyTime: (seconds) => { assemblySeconds.push(seconds); },
+    });
+    construction.start(ship as unknown as ModularShip, 'dock-left');
+    construction.hold({ kind: 'catalog', definitionId: 'solar-panel-standard' });
+    const slot = sideSlotTarget(construction, 'main-tank', 'side:+y');
+    assert.ok(slot !== undefined);
+    construction.setPointedTarget(constructionTargetId(slot.target));
+    construction.placeAt();
+    queue.applyAll();
+    construction.sync();
+    assert.ok(ship.assembly.module('construction-1') !== null);
+    construction.close();
+    queue.applyAll();
+    assert.equal(ship.availableMaterialKg, 100);
+    assert.deepEqual(assemblySeconds, []);
+  });
+
+  test('ship construction: ランを畳む終了では建造費を支払わない', () => {
+    const ship = new ConstructionTestShip();
+    ship.availableMaterialKg = 100;
+    const queue = new CommandQueue();
+    const assemblySeconds: number[] = [];
+    const { construction } = createConstruction(ship, queue, { blueprints: [] }, {
+      onAssemblyTime: (seconds) => { assemblySeconds.push(seconds); },
+    });
+    construction.start(ship as unknown as ModularShip, 'dock-left');
+    construction.hold({ kind: 'catalog', definitionId: 'solar-panel-standard' });
+    const slot = sideSlotTarget(construction, 'main-tank', 'side:+y');
+    assert.ok(slot !== undefined);
+    construction.setPointedTarget(constructionTargetId(slot.target));
+    construction.placeAt();
+    queue.applyAll();
+    construction.sync();
+    construction.dispose();
+    queue.applyAll();
+    assert.equal(ship.availableMaterialKg, 100);
+    assert.deepEqual(assemblySeconds, []);
+  });
+
   test('ship construction history: 上限を超えたら開始時を残して古い順に捨てる', () => {
     const start = serializeShipAssembly(createBasePreset());
     const history = new ConstructionHistory(start);
@@ -377,9 +572,9 @@ export function register(): void {
         sync: () => {},
       } as unknown as ShipConstructionPanelPort,
       { openMode: () => {}, close: () => {}, isInputGated: () => false } as unknown as OverlayManager,
-      { current: { forceCurrent: false }, setForceCurrent: () => {} } as unknown as DisplayWindowManager,
+      { current: { forceCurrent: false }, setForceCurrent: () => {} } as unknown as DisplayWindowController,
       { hint: () => {} } as unknown as Notifier,
-      { request: () => {}, close: () => {} },
+      { open: () => {}, close: () => {} },
       { blueprints: [] },
       { record: () => {} } as unknown as RunEventSink,
       (s, target) => { focuses.push({ ship: s, target }); },

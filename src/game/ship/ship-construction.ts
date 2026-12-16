@@ -9,17 +9,20 @@ import {
   constructionTargetGuide, type ConstructionTargetGuide,
 } from './ship-construction-candidates';
 import { shipConstructionPanelModel } from './ship-construction-panel-model';
+import { constructionEstimate } from './ship-material-pricing';
 import { ShipConstructionPointer } from './ship-construction-pointer';
 import type { ConstructionRotationDrag } from './ship-construction-rotation';
 import { tryConstructionPlacement, type ConstructionTrial } from './ship-construction-preview';
 import { ShipConstructionEdits } from './ship-construction-edits';
 import { ConstructionHistory } from './ship-construction-history';
+import { ShipConstructionCommands } from './ship-construction-commands';
+import { ShipConstructionBlueprints } from './ship-construction-blueprints';
 import { pieceOfModule } from './ship-assembly-graft';
 import {
   axialPlacementFromTransform, inverseTransform, sideRollFromTransform,
   type ModuleOrientation,
 } from './ship-assembly-transform';
-import { deserializeShipAssembly, serializeShipAssembly } from './ship-assembly-serialization';
+import { serializeShipAssembly } from './ship-assembly-serialization';
 import {
   hiddenShipConstructionModel,
   type ConstructionCardDrag, type ConstructionCardDragEvent,
@@ -30,16 +33,15 @@ import {
 import type { ShipBlueprintShelf } from './ship-blueprint';
 import {
   constructionModuleFocus, type ConstructionFocus,
-} from './ship-construction-focus';
+} from './ship-construction-candidates';
 import type { RunEventSink } from '../run-events';
-import { CommandCompletion } from '../command-completion';
 import type { Projected } from '../../math/projection';
-import type { OverlayHandle, OverlayManager } from '../../hud/overlay-manager';
-import type { Input } from '../../input/input';
+import type { OverlayHandle, OverlayManager } from '../../hud-kit/overlay-manager';
+import type { Input } from '../../input-devices/input';
 import type { Viewport } from '../../render/viewport';
 import type { CameraSystem } from '../camera/camera-system';
-import type { DisplayWindowManager } from '../display-window-manager';
-import type { Notifier } from '../../hud/notifier';
+import type { DisplayWindowController } from '../display-window-controller';
+import type { Notifier } from '../../hud-kit/notifier';
 import type { CommandQueue } from '../command-queue';
 import type { ModularShip } from './modular-ship';
 
@@ -49,26 +51,8 @@ interface ConstructionSession {
   readonly anchorId: string;
   readonly edits: ShipConstructionEdits;
   readonly history: ConstructionHistory;
-}
-
-// 命令の種別。'restore' は取り消し系で、成功時に履歴位置を動かす。
-// 'blueprint' は船体を変えない記録系で、成功時に履歴も操作記録も積まない。
-type ConstructionAction = 'place' | 'move' | 'remove' | 'reorient' | 'restore' | 'blueprint';
-
-// 適用待ちの命令。成功時に履歴へ積む材料を持つ。
-interface PendingConstructionCommand {
-  readonly session: ConstructionSession;
-  readonly action: ConstructionAction;
-  readonly completion: CommandCompletion;
-  // 成功時に履歴へ積む操作名。restore は代わりに履歴の位置をここへ動かす。
-  readonly historyName: string;
-  readonly historyIndex: number | null;
-  // 成功時の操作記録へ載せる、動いたモジュールの識別子。
-  readonly moduleIds: readonly string[];
-  // 健全なコックピットを失う確定済みの操作は、成功したら閉じる。
-  readonly closeOnSuccess: boolean;
-  // 適用の中で捕捉した、その操作直後の船体の写し。
-  snapshot: ReturnType<typeof serializeShipAssembly> | null;
+  // 建造開始時のモジュール id の集合。見積もりが数える新品の起点。
+  readonly startModuleIds: ReadonlySet<string>;
 }
 
 export type { ConstructionFocus };
@@ -90,6 +74,7 @@ export interface ShipConstructionPanelPort {
   onRotate: ((delta: 1 | -1) => void) | null;
   onSwapEnds: (() => void) | null;
   onCycleSymmetry: (() => void) | null;
+  onFocus: (() => void) | null;
   onUndo: (() => void) | null;
   onRedo: (() => void) | null;
   onJumpHistory: ((index: number) => void) | null;
@@ -106,11 +91,12 @@ export interface ShipConstructionPanelPort {
 export class ShipConstruction implements OverlayHandle {
   // ポインタとショートカットキーの解釈。操作途中の状態(掴んだドラッグ)を持つ部品。
   private readonly pointer = new ShipConstructionPointer(this);
+  // 命令列と取り消し履歴の操作。
+  private readonly commandOps: ShipConstructionCommands;
+  // 設計図の操作。
+  private readonly blueprintOps: ShipConstructionBlueprints;
   private current: ConstructionSession | null = null;
-  private pending: PendingConstructionCommand[] = [];
   private heldValue: ConstructionHeld | null = null;
-  // 手持ちが設計図の写しのとき、その設計図の id。
-  private heldBlueprintId: string | null = null;
   private selectedId: string | null = null;
   private orientation: ModuleOrientation = { roll: 0, face: 'back' };
   private symmetry: ConstructionSymmetry = 1;
@@ -120,9 +106,6 @@ export class ShipConstruction implements OverlayHandle {
   // カタログのカードから持ち上げている最中のドラッグ(R5-4 の操作途中の状態)。
   private cardDragValue: ConstructionCardDrag | null = null;
   private previousForceCurrent = false;
-  private operationSequence = 0;
-  private operation: ConstructionOperationRecord | null = null;
-  private denied: ConstructionDeniedRecord | null = null;
   // 置いたモジュールへ順に振る `construction-N` の次の番号。assembly の既存 id との衝突は
   // allocateIds 側で避ける。
   private nextModuleId = 1;
@@ -134,15 +117,21 @@ export class ShipConstruction implements OverlayHandle {
     private readonly commands: CommandQueue,
     private readonly panel: ShipConstructionPanelPort,
     private readonly overlayManager: OverlayManager,
-    private readonly displayWindow: DisplayWindowManager,
-    private readonly notifier: Notifier,
+    private readonly displayWindowController: DisplayWindowController,
+    notifier: Notifier,
     private readonly confirmation: ConstructionConfirmationPort,
     private readonly blueprints: ShipBlueprintShelf,
-    private readonly events: RunEventSink,
+    events: RunEventSink,
     private readonly focusSubject: ((
       ship: ModularShip, target: ConstructionFocus | null,
     ) => void) | null = null,
+    // 修理・建造に素材も時間も要らないか。CREATIVE のステージから渡す。
+    private readonly freeConstruction = false,
+    // 建造を閉じたときに組立時間だけシミュレーション時間を進める口。無ければ進めない。
+    private readonly onAssemblyTime: ((seconds: number) => void) | null = null,
   ) {
+    this.commandOps = new ShipConstructionCommands(commands, notifier, confirmation, this);
+    this.blueprintOps = new ShipConstructionBlueprints(blueprints, events, confirmation, this.commandOps, this);
     // パネルの操作を建造の各操作へ繋ぐ。
     panel.onSelectionChange = (definitionId) => {
       if (this.heldValue?.kind === 'catalog' && this.heldValue.definitionId === definitionId) {
@@ -153,7 +142,7 @@ export class ShipConstruction implements OverlayHandle {
       this.syncPanel();
     };
     panel.onBlueprintHold = (blueprintId) => {
-      if (this.heldBlueprintId === blueprintId && this.heldValue !== null) {
+      if (this.blueprintOps.heldBlueprintId === blueprintId && this.heldValue !== null) {
         this.release();
       } else {
         this.holdBlueprint(blueprintId);
@@ -181,6 +170,7 @@ export class ShipConstruction implements OverlayHandle {
     panel.onRotate = (delta) => this.rotate(delta);
     panel.onSwapEnds = () => this.swapEnds();
     panel.onCycleSymmetry = () => this.cycleSymmetry();
+    panel.onFocus = () => this.focus();
     panel.onUndo = () => this.undo();
     panel.onRedo = () => this.redo();
     panel.onJumpHistory = (index) => this.jumpToHistory(index);
@@ -197,8 +187,8 @@ export class ShipConstruction implements OverlayHandle {
   public get selectedModuleId(): string | null { return this.selectedId; }
   public get pointedTargetId(): string | null { return this.pointedId; }
   public get hoveredModuleId(): string | null { return this.hoveredId; }
-  public get lastOperation(): ConstructionOperationRecord | null { return this.operation; }
-  public get lastDenied(): ConstructionDeniedRecord | null { return this.denied; }
+  public get lastOperation(): ConstructionOperationRecord | null { return this.commandOps.lastOperation; }
+  public get lastDenied(): ConstructionDeniedRecord | null { return this.commandOps.lastDenied; }
 
   // カタログのカードから持ち上げている最中のドラッグ。持ち上げている手持ちと
   // クライアント座標、離した位置(押している間は null)を返す。
@@ -219,6 +209,9 @@ export class ShipConstruction implements OverlayHandle {
   // カードのドラッグを畳む。
   public clearCardDrag(): void { this.cardDragValue = null; }
 
+  // 試し置きのキャッシュを捨てる。
+  public discardTrial(): void { this.trialCache = null; }
+
   // 船体全体の空いている取り付け先。
   public targets(): readonly ConstructionTargetInfo[] {
     const session = this.current;
@@ -233,14 +226,16 @@ export class ShipConstruction implements OverlayHandle {
     const target = this.pointedTarget();
     if (session === null || held === null || target === null) return null;
     const orientation = this.effectiveOrientation(session, held);
+    // 手持ちを置くときに使える素材の残り。無料なら制限しない。
+    const remainingMaterial = this.remainingMaterialBudget(session);
     // 結果が効く入力の署名が変わったときだけ試し置きをやり直す。
-    const signature = this.trialSignature(session, held, target, orientation);
+    const signature = this.trialSignature(session, held, target, orientation, remainingMaterial);
     if (this.trialCache?.signature !== signature) {
       this.trialCache = {
         signature,
         trial: tryConstructionPlacement(
           session.ship.assembly, session.anchorId, held, target.target, orientation,
-          this.placementSymmetry(held),
+          this.placementSymmetry(held), remainingMaterial,
         ),
       };
     }
@@ -272,7 +267,7 @@ export class ShipConstruction implements OverlayHandle {
   // 履歴の名前の列・現在位置・取り消し/やり直し可否。適用待ちの編集がある間は動けない。
   public history(): ConstructionHistoryView {
     const history = this.current?.history ?? null;
-    const movable = this.pending.length === 0;
+    const movable = !this.commandOps.hasPending;
     return {
       names: history?.names ?? [],
       position: history?.position ?? 0,
@@ -294,9 +289,10 @@ export class ShipConstruction implements OverlayHandle {
       ship, anchorId: dockId,
       edits: new ShipConstructionEdits(ship, dockId),
       history: new ConstructionHistory(serializeShipAssembly(ship.assembly)),
+      startModuleIds: new Set(ship.assembly.moduleIds),
     };
     this.heldValue = null;
-    this.heldBlueprintId = null;
+    this.blueprintOps.noteHeldBlueprint(null);
     this.selectedId = null;
     this.orientation = { roll: 0, face: 'back' };
     this.symmetry = 1;
@@ -306,29 +302,48 @@ export class ShipConstruction implements OverlayHandle {
     this.trialCache = null;
     // 建造モードの入力と表示時刻の境界を開く。
     this.focusSubject?.(ship, null);
-    this.previousForceCurrent = this.displayWindow.current.forceCurrent;
-    this.displayWindow.setForceCurrent(true);
+    this.previousForceCurrent = this.displayWindowController.current.forceCurrent;
+    this.displayWindowController.setForceCurrent(true);
     this.overlayManager.openMode('ship-construction-mode', this, {
       closeOnEscape: true, closeOnOutsideClick: false, gatesInput: false, pausesGame: true,
     });
     this.syncPanel();
   }
 
-  // 変更を残して閉じる。
+  // 変更を残して閉じる。建造費を支払い、組立時間だけシミュレーション時間を進める。
   public close(): void {
+    if (this.current === null) return;
+    this.settleSession(this.current);
+    this.teardownSession();
+  }
+
+  // 建造を閉じるときの支払いと時間経過。無料なら何もしない。新しく加わったモジュールが
+  // 無ければ費用も時間も生まない。支払いは列へ積み、組立時間は呼び出し側の口へ渡す。
+  private settleSession(session: ConstructionSession): void {
+    if (this.freeConstruction) return;
+    const estimate = constructionEstimate(session.ship.assembly, session.startModuleIds);
+    if (estimate.cost > 0) {
+      const cost = estimate.cost;
+      this.commands.submit(() => { session.ship.spendMaterial(cost); });
+    }
+    if (estimate.seconds > 0) this.onAssemblyTime?.(estimate.seconds);
+  }
+
+  // セッションを畳み、入力モードと表示時刻を解放してパネルを畳む。支払いも時間経過もしない。
+  private teardownSession(): void {
     if (this.current === null) return;
     this.confirmation.close();
     // セッションの状態を戻し、入力モードと表示時刻を解放してパネルを畳む。
     this.current = null;
     this.heldValue = null;
-    this.heldBlueprintId = null;
+    this.blueprintOps.noteHeldBlueprint(null);
     this.selectedId = null;
     this.pointedId = null;
     this.hoveredId = null;
     this.cardDragValue = null;
     this.trialCache = null;
     this.overlayManager.close('ship-construction-mode');
-    this.displayWindow.setForceCurrent(this.previousForceCurrent);
+    this.displayWindowController.setForceCurrent(this.previousForceCurrent);
     this.panel.sync(hiddenShipConstructionModel());
   }
 
@@ -338,8 +353,8 @@ export class ShipConstruction implements OverlayHandle {
     if (session === null) return;
     // piece はいまの取り付け向きを読み戻し、それ以外は取り付け面のある端を向ける。
     if (held.kind === 'piece') {
-      if (held.moduleId === session.anchorId) { this.deny('起点のドックは動かせません'); return; }
-      if (session.ship.assembly.module(held.moduleId) === null) { this.deny('その部品は掴めません'); return; }
+      if (held.moduleId === session.anchorId) { this.commandOps.deny('起点のドックは動かせません'); return; }
+      if (session.ship.assembly.module(held.moduleId) === null) { this.commandOps.deny('その部品は掴めません'); return; }
       this.orientation = this.orientationOfPiece(session, held.moduleId) ?? this.orientation;
     } else {
       const definition = heldRootDefinition(session.ship.assembly, held);
@@ -349,7 +364,7 @@ export class ShipConstruction implements OverlayHandle {
       };
     }
     this.heldValue = held;
-    this.heldBlueprintId = null;
+    this.blueprintOps.noteHeldBlueprint(null);
     this.trialCache = null;
     this.syncPanel();
   }
@@ -357,14 +372,14 @@ export class ShipConstruction implements OverlayHandle {
   // 手に持ったものを手放す。
   public release(): void {
     this.heldValue = null;
-    this.heldBlueprintId = null;
+    this.blueprintOps.noteHeldBlueprint(null);
     this.trialCache = null;
     this.syncPanel();
   }
 
   // 理由を出してから手に持ったものを手放す。
   public releaseWithReason(reason: string): void {
-    this.deny(reason);
+    this.commandOps.deny(reason);
     this.release();
   }
 
@@ -373,8 +388,8 @@ export class ShipConstruction implements OverlayHandle {
     const session = this.current;
     if (session === null) return;
     if (moduleId === null) { this.selectedId = null; this.syncPanel(); return; }
-    if (moduleId === session.anchorId) { this.deny('起点のドックは選べません'); return; }
-    if (session.ship.assembly.module(moduleId) === null) { this.deny('その部品は選べません'); return; }
+    if (moduleId === session.anchorId) { this.commandOps.deny('起点のドックは選べません'); return; }
+    if (session.ship.assembly.module(moduleId) === null) { this.commandOps.deny('その部品は選べません'); return; }
     this.selectedId = moduleId;
     this.syncPanel();
   }
@@ -399,19 +414,19 @@ export class ShipConstruction implements OverlayHandle {
     const session = this.current;
     const held = this.heldValue;
     if (session === null) return;
-    if (held === null) { this.deny('手に部品を持っていません'); return; }
+    if (held === null) { this.commandOps.deny('手に部品を持っていません'); return; }
     const info = targetId !== undefined
       ? this.targets().find(entry => constructionTargetId(entry.target) === targetId) ?? null
       : this.pointedTarget();
-    if (info === null) { this.deny('取り付け先を選んでください'); return; }
+    if (info === null) { this.commandOps.deny('取り付け先を選んでください'); return; }
     const trial = targetId !== undefined
       ? tryConstructionPlacement(
         session.ship.assembly, session.anchorId, held, info.target, this.orientation,
-        this.placementSymmetry(held),
+        this.placementSymmetry(held), this.remainingMaterialBudget(session),
       )
       : this.pointedTrial();
     if (trial === null || !trial.valid) {
-      this.deny(trial?.reason ?? 'ここには置けません');
+      this.commandOps.deny(trial?.reason ?? 'ここには置けません');
       return;
     }
     const newIds = this.allocateIds(session, held, info);
@@ -420,12 +435,21 @@ export class ShipConstruction implements OverlayHandle {
       : info.target.kind === 'joint'
         ? `${this.heldName(session, held)} を割り込み`
         : `${this.heldName(session, held)} を配置`;
-    this.submit(session, 'place', name, this.placedIds(session, held, newIds), false, null, () => {
+    this.commandOps.submit(session, 'place', name, this.placedIds(session, held, newIds), false, null, () => {
+      // 適用時点で支払い可否を確かめ直す。間に別の配置が入って予算を超えたら失敗にする。
+      const remaining = this.remainingMaterialBudget(session);
+      if (remaining !== null) {
+        const recheck = tryConstructionPlacement(
+          session.ship.assembly, session.anchorId, held, info.target, this.orientation,
+          this.placementSymmetry(held), remaining,
+        );
+        if (!recheck.valid) throw new Error(recheck.reason ?? 'ここには置けません');
+      }
       session.edits.place(held, info.target, this.orientation, this.placementSymmetry(held), newIds);
     });
     // 置きを受け付けた時点で手を空にし、置いたモジュールは選ばない。対称数は持ち越す。
     this.heldValue = null;
-    this.heldBlueprintId = null;
+    this.blueprintOps.noteHeldBlueprint(null);
     this.selectedId = null;
     this.trialCache = null;
   }
@@ -435,18 +459,18 @@ export class ShipConstruction implements OverlayHandle {
     const session = this.current;
     const moduleId = this.selectedId;
     if (session === null) return;
-    if (moduleId === null) { this.deny('付け替える部品を選んでください'); return; }
+    if (moduleId === null) { this.commandOps.deny('付け替える部品を選んでください'); return; }
     const info = this.targets().find(entry => constructionTargetId(entry.target) === targetId) ?? null;
-    if (info === null) { this.deny('取り付け先を選んでください'); return; }
+    if (info === null) { this.commandOps.deny('取り付け先を選んでください'); return; }
     // 選択中の先端部をそのまま手持ちとして試し置きし、置けたら命令を積む。
     const held: ConstructionHeld = { kind: 'piece', moduleId };
     const orientation = this.orientationOfPiece(session, moduleId) ?? this.orientation;
     const trial = tryConstructionPlacement(
       session.ship.assembly, session.anchorId, held, info.target, orientation, 1,
     );
-    if (!trial.valid) { this.deny(trial.reason ?? 'ここには付け替えられません'); return; }
+    if (!trial.valid) { this.commandOps.deny(trial.reason ?? 'ここには付け替えられません'); return; }
     const name = `${constructionModuleLabel(session.ship.assembly, moduleId)} を付け替え`;
-    this.submit(session, 'move', name, [moduleId], false, null,
+    this.commandOps.submit(session, 'move', name, [moduleId], false, null,
       () => session.edits.move(moduleId, info.target, orientation));
     this.trialCache = null;
   }
@@ -457,9 +481,9 @@ export class ShipConstruction implements OverlayHandle {
     const session = this.current;
     const moduleId = this.selectedId;
     if (session === null) return;
-    if (moduleId === null) { this.deny('撤去する部品を選んでください'); return; }
+    if (moduleId === null) { this.commandOps.deny('撤去する部品を選んでください'); return; }
     if (!this.pieceEditable(session, moduleId)) {
-      this.deny('接舷中の接続の先は、建造では編集できません');
+      this.commandOps.deny('接舷中の接続の先は、建造では編集できません');
       return;
     }
     // 撤去した写しで、健全なコックピットを失うかを確かめる。
@@ -467,7 +491,7 @@ export class ShipConstruction implements OverlayHandle {
     try {
       work.detachPiece(moduleId, session.anchorId);
     } catch (error) {
-      this.deny(error instanceof Error ? error.message : 'その部品は撤去できません');
+      this.commandOps.deny(error instanceof Error ? error.message : 'その部品は撤去できません');
       return;
     }
     const losesCockpit = !work.modules.some(module => module.kind === 'cockpit' && module.hp > 0);
@@ -475,16 +499,16 @@ export class ShipConstruction implements OverlayHandle {
     const apply = (): void => session.edits.remove(moduleId);
     // 失うなら確認を挟み、確定した撤去が成功したら閉じる。
     if (losesCockpit) {
-      this.confirmation.request({
+      this.confirmation.open({
         title: '健全なコックピットを失う撤去',
         message: 'この撤去で船体から健全なコックピットがすべて失われ、操縦不能な物資になります。続けますか？',
         confirmLabel: '撤去して閉じる', destructive: true,
       }, (confirmed) => {
-        if (confirmed) this.submit(session, 'remove', name, [moduleId], true, null, apply);
+        if (confirmed) this.commandOps.submit(session, 'remove', name, [moduleId], true, null, apply);
       });
       return;
     }
-    this.submit(session, 'remove', name, [moduleId], false, null, apply);
+    this.commandOps.submit(session, 'remove', name, [moduleId], false, null, apply);
     this.selectedId = null;
     this.trialCache = null;
   }
@@ -512,13 +536,13 @@ export class ShipConstruction implements OverlayHandle {
       return;
     }
     const moduleId = this.selectedId;
-    if (moduleId === null) { this.deny('回す部品を選んでください'); return; }
+    if (moduleId === null) { this.commandOps.deny('回す部品を選んでください'); return; }
     const current = this.orientationOfPiece(session, moduleId) ?? { roll: 0 as const, face: 'back' as const };
     const orientation: ModuleOrientation = {
       roll: ((current.roll + step) % 4) as ModuleOrientation['roll'], face: current.face,
     };
     // なければ選択中の先端部を回す命令を積む。
-    this.submit(session, 'reorient',
+    this.commandOps.submit(session, 'reorient',
       `${constructionModuleLabel(session.ship.assembly, moduleId)} を回転`, [moduleId], false, null,
       () => session.edits.reorient(moduleId, orientation));
     this.trialCache = null;
@@ -533,7 +557,7 @@ export class ShipConstruction implements OverlayHandle {
       const definition = heldRootDefinition(session.ship.assembly, this.heldValue);
       const next = this.orientation.face === 'front' ? 'back' : 'front';
       if (definition === null || definition.axialFaces[next] !== 'structural') {
-        this.deny('この部品は向きを反転できません');
+        this.commandOps.deny('この部品は向きを反転できません');
         return;
       }
       this.orientation = { ...this.orientation, face: next };
@@ -542,16 +566,16 @@ export class ShipConstruction implements OverlayHandle {
       return;
     }
     const moduleId = this.selectedId;
-    if (moduleId === null) { this.deny('向きを反転する部品を選んでください'); return; }
+    if (moduleId === null) { this.commandOps.deny('向きを反転する部品を選んでください'); return; }
     const definition = session.ship.assembly.definition(moduleId);
     const current = this.orientationOfPiece(session, moduleId) ?? { roll: 0 as const, face: 'back' as const };
     const next = current.face === 'front' ? 'back' : 'front';
     if (definition === null || definition.axialFaces[next] !== 'structural') {
-      this.deny('この部品は向きを反転できません');
+      this.commandOps.deny('この部品は向きを反転できません');
       return;
     }
     // なければ選択中の先端部を反転する命令を積む。
-    this.submit(session, 'reorient',
+    this.commandOps.submit(session, 'reorient',
       `${constructionModuleLabel(session.ship.assembly, moduleId)} の向きを反転`, [moduleId], false, null,
       () => session.edits.reorient(moduleId, { ...current, face: next }));
     this.trialCache = null;
@@ -569,9 +593,9 @@ export class ShipConstruction implements OverlayHandle {
     const session = this.current;
     const moduleId = this.selectedId;
     if (session === null) return;
-    if (moduleId === null) { this.deny('付け替える部品を選んでください'); return; }
+    if (moduleId === null) { this.commandOps.deny('付け替える部品を選んでください'); return; }
     if (!this.pieceEditable(session, moduleId)) {
-      this.deny('接舷中の接続の先は、建造では編集できません');
+      this.commandOps.deny('接舷中の接続の先は、建造では編集できません');
       return;
     }
     this.hold({ kind: 'piece', moduleId });
@@ -582,13 +606,13 @@ export class ShipConstruction implements OverlayHandle {
     const session = this.current;
     const moduleId = this.selectedId;
     if (session === null) return;
-    if (moduleId === null) { this.deny('複製する部品を選んでください'); return; }
+    if (moduleId === null) { this.commandOps.deny('複製する部品を選んでください'); return; }
     // 選択中の先端部を写しとして切り出して手持ちにする。
     try {
       const piece = session.ship.assembly.clone().detachPiece(moduleId, session.anchorId);
       this.hold({ kind: 'copy', piece });
     } catch (error) {
-      this.deny(error instanceof Error ? error.message : 'その部品は複製できません');
+      this.commandOps.deny(error instanceof Error ? error.message : 'その部品は複製できません');
     }
   }
 
@@ -596,82 +620,38 @@ export class ShipConstruction implements OverlayHandle {
 
   // id の設計図の先端部を写しの手持ちにする。棚に無い id では何もしない。
   public holdBlueprint(id: string): void {
-    const blueprint = this.blueprints.blueprints.find(entry => entry.id === id) ?? null;
-    if (blueprint === null) { this.deny('その設計図はありません'); return; }
-    try {
-      this.hold({ kind: 'copy', piece: deserializeShipAssembly(blueprint.piece) });
-      this.heldBlueprintId = id;
-    } catch (error) {
-      this.deny(error instanceof Error ? error.message : 'その設計図は読み込めません');
-    }
+    this.blueprintOps.hold(id);
   }
 
   // id の設計図の名前を変える記録を積む。
   public renameBlueprint(id: string, name: string): void {
-    const session = this.current;
-    if (session === null) return;
-    const trimmed = name.trim();
-    if (trimmed === '' || !this.blueprints.blueprints.some(entry => entry.id === id)) return;
-    this.submit(session, 'blueprint', '', [], false, null,
-      () => this.events.record({ kind: 'blueprintRenamed', id, name: trimmed }));
+    this.blueprintOps.rename(this.current, id, name);
   }
 
   // id の設計図を消す記録を積む。確認を挟み、手に持っていれば手放す。
   public deleteBlueprint(id: string): void {
-    const session = this.current;
-    if (session === null) return;
-    const blueprint = this.blueprints.blueprints.find(entry => entry.id === id) ?? null;
-    if (blueprint === null) return;
-    // 確認のうえで削除の記録を積み、手に持っていれば手放す。
-    this.confirmation.request({
-      title: '設計図を削除',
-      message: `設計図「${blueprint.name}」を削除します。続けますか？`,
-      confirmLabel: '削除する', destructive: true,
-    }, (confirmed) => {
-      if (!confirmed) return;
-      this.submit(session, 'blueprint', '', [], false, null,
-        () => this.events.record({ kind: 'blueprintDeleted', id }));
-      if (this.heldBlueprintId === id) this.release();
-    });
+    this.blueprintOps.remove(this.current, id);
   }
 
   // ---- 履歴(適用待ちがある間は受け付けない) ----
 
-  private revertTo(index: number): void {
-    const session = this.current;
-    if (session === null) return;
-    if (this.pending.length > 0) { this.deny('適用待ちの編集があります'); return; }
-    const target = session.history.target(index);
-    if (target === null) { this.deny('その時点へは戻れません'); return; }
-    this.submit(session, 'restore', '履歴の時点へ戻す', [], false, index,
-      () => session.edits.replaceAssembly(target));
-    this.trialCache = null;
-  }
-
   // 直前の操作を取り消して1つ前の船体へ戻す。
   public undo(): void {
-    const position = this.current?.history.position ?? 0;
-    this.revertTo(position - 1);
+    this.commandOps.undo(this.current);
   }
 
   // 取り消した操作をやり直す。
   public redo(): void {
-    const position = this.current?.history.position ?? 0;
-    this.revertTo(position + 1);
+    this.commandOps.redo(this.current);
   }
 
-  public jumpToHistory(index: number): void { this.revertTo(index); }
+  public jumpToHistory(index: number): void {
+    this.commandOps.jumpToHistory(this.current, index);
+  }
 
   // 建造を始めてからの変更をすべて取り消し、開始時の船体へ戻す。確認したときだけ行う。
   public revertAll(): void {
-    const session = this.current;
-    if (session === null) return;
-    if (session.history.entriesView.length <= 1) return;
-    this.confirmation.request({
-      title: '変更をすべて取り消す',
-      message: '建造を始めてからの変更をすべて取り消し、開始時の船体へ戻します。続けますか？',
-      confirmLabel: 'すべて取り消す', destructive: true,
-    }, (confirmed) => { if (confirmed) this.revertTo(0); });
+    this.commandOps.revertAll(this.current);
   }
 
   // 選択中モジュールの画面位置を、選択メニューを持つパネルへ流す。
@@ -697,7 +677,7 @@ export class ShipConstruction implements OverlayHandle {
           held = { kind: 'catalog', definitionId: event.source.definitionId };
         } else {
           try {
-            held = { kind: 'copy', piece: this.blueprintPiece(event.source.blueprintId) };
+            held = { kind: 'copy', piece: this.blueprintOps.piece(event.source.blueprintId) };
             blueprintId = event.source.blueprintId;
           } catch {
             return;
@@ -705,7 +685,7 @@ export class ShipConstruction implements OverlayHandle {
         }
         this.cardDragValue = { held, point, released: null };
         this.hold(held);
-        this.heldBlueprintId = blueprintId;
+        this.blueprintOps.noteHeldBlueprint(blueprintId);
         return;
       }
       case 'move':
@@ -718,13 +698,6 @@ export class ShipConstruction implements OverlayHandle {
       default:
         return;
     }
-  }
-
-  // id の設計図の先端部を復元する。棚に無い・読めないときは例外にする。
-  private blueprintPiece(id: string) {
-    const blueprint = this.blueprints.blueprints.find(entry => entry.id === id) ?? null;
-    if (blueprint === null) throw new Error(`unknown blueprint: ${id}`);
-    return deserializeShipAssembly(blueprint.piece);
   }
 
   // ポインタ入力を建造の操作へ写す。建造中だけ呼ぶ。
@@ -762,15 +735,16 @@ export class ShipConstruction implements OverlayHandle {
   // 適用済みの命令を読み、選択・指す先の整合性とパネルを同期する。
   // 表示物への宣言は、この同期の後に読み取り面を経由して表示の導出が組む。
   public sync(): void {
-    this.syncCommandResults();
+    this.commandOps.syncResults(this.current);
     if (this.current === null) return;
     this.normalizeSelection();
     this.syncPanel();
   }
 
   // モード終了時にセッションを畳み、パネルへ渡した callback をすべて外す。
+  // ランを畳むための終了なので、建造費の支払いや組立時間の経過はしない。
   public dispose(): void {
-    this.close();
+    this.teardownSession();
     // パネルがセッションの callback を握り続けないよう、すべて外す。
     this.panel.onSelectionChange = null;
     this.panel.onBlueprintHold = null;
@@ -786,6 +760,7 @@ export class ShipConstruction implements OverlayHandle {
     this.panel.onRotate = null;
     this.panel.onSwapEnds = null;
     this.panel.onCycleSymmetry = null;
+    this.panel.onFocus = null;
     this.panel.onUndo = null;
     this.panel.onRedo = null;
     this.panel.onJumpHistory = null;
@@ -818,7 +793,7 @@ export class ShipConstruction implements OverlayHandle {
   // 試し置きの結果が効く入力をすべて並べた署名。
   private trialSignature(
     session: ConstructionSession, held: ConstructionHeld,
-    target: ConstructionTargetInfo, orientation: ModuleOrientation,
+    target: ConstructionTargetInfo, orientation: ModuleOrientation, remainingMaterial: number | null,
   ): string {
     const heldKey = held.kind === 'catalog' ? `catalog:${held.definitionId}`
       : held.kind === 'piece' ? `piece:${held.moduleId}`
@@ -828,7 +803,15 @@ export class ShipConstruction implements OverlayHandle {
       constructionTargetId(target.target), heldKey,
       orientation.roll, orientation.face, this.symmetry,
       assembly.size, assembly.graph.length, Math.round(assembly.totalHp * 8),
+      remainingMaterial === null ? 'free' : Math.round(remainingMaterial * 1e3),
     ].join('|');
+  }
+
+  // 手持ちを置くときに使える素材の残り。無料なら制限しないので null。
+  private remainingMaterialBudget(session: ConstructionSession): number | null {
+    if (this.freeConstruction) return null;
+    return session.ship.availableMaterialKg
+      - constructionEstimate(session.ship.assembly, session.startModuleIds).cost;
   }
 
   // 手持ち・選択が消えたモジュールや列挙から落ちた取り付け先を指さないように戻す。
@@ -927,63 +910,8 @@ export class ShipConstruction implements OverlayHandle {
     return constructionTargetGuide(
       session.ship.assembly, session.anchorId, held, info,
       this.effectiveOrientation(session, held), this.placementSymmetry(held),
-      session.ship.motion.state.r, session.ship.motion.att.q, session.ship.motion.centerOffset,
+      session.ship.motion,
     );
-  }
-
-  // 操作の拒否を記録し、理由をヒントへ出す。
-  private deny(reason: string): void {
-    this.denied = { reason, sequence: ++this.operationSequence };
-    this.notifier.hint(reason, undefined, 'warn');
-  }
-
-  // 命令を列へ積み、成功時の履歴への記録材料を操作の中で捕捉する。
-  private submit(
-    session: ConstructionSession, action: ConstructionAction, historyName: string,
-    moduleIds: readonly string[], closeOnSuccess: boolean, historyIndex: number | null,
-    apply: () => void,
-  ): void {
-    const completion = new CommandCompletion();
-    const pending: PendingConstructionCommand = {
-      session, action, completion, historyName, historyIndex, moduleIds,
-      closeOnSuccess, snapshot: null,
-    };
-    // 適用のあとで船体の写しを取る命令を積み、完了を待つ保留へ載せる。
-    this.pending.push(pending);
-    this.commands.submitWithCompletion(() => {
-      apply();
-      pending.snapshot = serializeShipAssembly(session.ship.assembly);
-    }, completion);
-  }
-
-  // 適用済みの応答を表示へ反映する。成功は履歴と操作記録へ、失敗は拒否記録へ。
-  private syncCommandResults(): void {
-    for (const command of this.pending) {
-      const state = command.completion.state;
-      if (state.kind === 'pending') continue;
-      if (state.kind === 'failed') {
-        const reason = state.error instanceof Error ? state.error.message : '建造操作に失敗しました';
-        this.denied = { reason, sequence: ++this.operationSequence };
-        this.notifier.hint(reason, undefined, 'warn');
-      } else if (this.current === command.session) {
-        // 'blueprint' は船体を変えない記録系なので、履歴にも操作記録にも積まない。
-        if (command.action !== 'blueprint') {
-          if (command.action === 'restore' && command.historyIndex !== null) {
-            command.session.history.moveTo(command.historyIndex);
-          } else if (command.snapshot !== null) {
-            command.session.history.record(command.historyName, command.snapshot);
-          }
-          this.operation = {
-            kind: command.action === 'reorient' ? 'rotate'
-              : command.action === 'restore' ? 'restore' : command.action,
-            moduleIds: command.moduleIds,
-            sequence: ++this.operationSequence,
-          };
-        }
-        if (command.closeOnSuccess) this.close();
-      }
-    }
-    this.pending = this.pending.filter(command => command.completion.state.kind === 'pending');
   }
 
   // ゲーム状態を構造化したHUD snapshotへ変換する。
@@ -999,7 +927,7 @@ export class ShipConstruction implements OverlayHandle {
       assembly: session.ship.assembly,
       anchorId: session.anchorId,
       held: held === null ? null : { item: held, name: this.heldName(session, held) },
-      heldBlueprintId: this.heldBlueprintId,
+      heldBlueprintId: this.blueprintOps.heldBlueprintId,
       selection: selectedId === null ? null : {
         moduleId: selectedId, editable: this.pieceEditable(session, selectedId),
       },
@@ -1015,6 +943,9 @@ export class ShipConstruction implements OverlayHandle {
       targets: this.targets(),
       history: this.history(),
       blueprints: this.blueprints.blueprints,
+      startModuleIds: session.startModuleIds,
+      availableMaterialKg: session.ship.availableMaterialKg,
+      freeConstruction: this.freeConstruction,
     }));
   }
 

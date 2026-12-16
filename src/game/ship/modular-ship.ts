@@ -2,17 +2,17 @@
 import type * as THREE from 'three/webgpu';
 import type { ViewMode } from '../view/view-mode';
 import { deserializeAttitude, type Attitude } from '../../physics/attitude';
-import { LOCAL_FORWARD, qFromBasis, qRotate } from '../../math/quat';
+import { qFromBasis } from '../../math/quat';
 import { deserializeKinematicState, kinematicState, type KinematicState } from '../../physics/kinematic-state';
-import { add, scale, v3, len, sub, type Vec3 } from '../../math/vec3';
-import { Ship } from '../dynamic/dynamic-entity/ship';
-import type { DynamicEntityKind } from '../dynamic/dynamic-entity/entity-kind';
-import type { DynamicEntity, SerializedDynamicEntityFields } from '../dynamic/dynamic-entity/dynamic-entity';
+import { add, v3, type Vec3 } from '../../math/vec3';
+import { CombatShipEntity } from '../dynamic/entity/combat-ship-entity';
+import type { DynamicEntityKind } from '../dynamic/entity/entity-kind';
+import type { DynamicEntity, SerializedDynamicEntityFields } from '../dynamic/entity/dynamic-entity';
 import type { EntityRegistry } from '../dynamic/entity-registry';
 import { generateRandomName } from '../random-name';
 import { Throttle, type SerializedThrottle } from '../player/throttle';
 import { FireControl, type SerializedFireControl } from '../player/fire-control';
-import { WeaponState, type AmmoLoad } from '../player/weapon-state';
+import type { AmmoLoad, AmmoTotals } from '../player/gun-magazine';
 import { AltitudeAlarm, type SerializedAltitudeAlarm } from '../player/altitude-alarm';
 import {
   ModularShipDynamicView, type ModularShipRenderSource,
@@ -21,26 +21,25 @@ import type { DynamicViewFrame } from '../../render/dynamic/dynamic-view';
 import type { OrbitReference } from '../orbit-reference';
 import type { SerializedRadiatorSystem } from '../player/radiator';
 import type { SerializedPowerSystem } from '../player/power';
-import type { SerializedBeltController } from '../player/belt';
+import type { SerializedBeltController } from '../player/belt-controller';
 
 import { Plan, type PlanExecutionMode } from '../plan/plan';
 import type { SerializedPlan } from '../plan/plan';
 import { ShipAutopilot, type SerializedShipAutopilot } from './ship-autopilot';
-import { DIRECTION_GLYPH, COLOR_MARKER_ALLY } from '../marker/marker-identity';
 import type { GroupedMarkerItem } from '../marker/grouped-markers';
-import { MARKER_PRIORITY } from '../marker/marker-priority';
-import { baseMarkerSvg } from '../marker/marker-shapes';
-import type { Controllable } from '../dynamic/dynamic-entity/controllable';
-import type { PilotCommand, PilotControls } from '../dynamic/dynamic-entity/pilot-controls';
+import type { Controllable } from '../dynamic/entity/controllable';
+import type { PilotCommand, PilotControls } from '../dynamic/entity/pilot-controls';
 import { ModularShipMotion, type ModularShipMotionReactions } from './modular-ship-motion';
+import { modularShipMarkerItem } from './modular-ship-markers';
+import { ModularShipBoosters } from './modular-ship-boosters';
+import { modularShipRenderSource } from './modular-ship-render-source';
 import type { DynamicMotionThermal } from '../dynamic/dynamic-motion';
-import type { BurnManagementViewModel } from '../hud/panels/burn-management-panel';
+import type { PresentationBurnManagement } from '../presentation-ports';
 import { ShipInspection } from '../pickable/ship-inspection';
 import { PlayerEffects } from '../player/player-effects';
 import { ModularShipReactions } from './modular-ship-reactions';
 import { createDefaultCombatPreset } from './ship-presets';
 import type { ShipAssembly } from './ship-assembly';
-import { shipRenderAssembly } from './ship-render-adapter';
 import { ShipCapabilities } from './ship-capabilities';
 import { shipPhysicsShape } from './ship-physics-shape';
 import type { ControlSelection } from '../control-selection';
@@ -49,13 +48,12 @@ import {
   type SerializedCollisionGrace, type SerializedDockedVessel, type SerializedShipAssembly,
 } from './ship-assembly-serialization';
 import { ModularShipConnectionOperations } from './modular-ship-connection-operations';
+import type { RepairProgress } from './ship-repair';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import type { StageOutcome } from '../stages/stage-outcome';
 import type { StageRules } from '../stages/stage-rules';
 
 const HULL_START_TEMP = 273; // 初期機体温度 [K]
-
-const ALLY_BEARING_MAX_DISTANCE = 20e3; // 味方機の画面外方位マーカーを表示する上限距離 [m]
 
 // 給弾ベルトの節点数。たわみ物理の鎖の長さと、表示するリンクメッシュの本数を揃える。
 const BELT_MAX_VISIBLE = 18;
@@ -66,6 +64,7 @@ export interface ModularShipInit {
   readonly name?: string;
   readonly state?: KinematicState;
   readonly id?: string;
+  // 各砲へ積む初期積載。省けば各砲が開始時の積載で載る。
   readonly ammo?: AmmoLoad;
   readonly assembly?: ShipAssembly;
   readonly att?: Attitude;
@@ -84,24 +83,25 @@ export interface SerializedModularShip extends SerializedDynamicEntityFields {
   readonly radiator: SerializedRadiatorSystem;
   readonly power: SerializedPowerSystem;
   readonly belt: SerializedBeltController;
+  readonly coolingDump?: boolean;
   readonly throttle: SerializedThrottle;
   readonly altitudeAlarm: SerializedAltitudeAlarm;
   readonly plan: SerializedPlan | null;
   readonly planExecution: PlanExecutionMode;
   readonly autopilot?: SerializedShipAutopilot;
   readonly fineAttitude: boolean;
+  // 積載中の素材量 [kg]。欠けた記録は 0 で読む。
+  readonly carriedMaterialKg?: number;
 }
 
 // モジュール船の操縦・射撃・ブースター・接触帰結・保存を合成する entity。
-export class ModularShip extends Ship implements Controllable {
+export class ModularShip extends CombatShipEntity implements Controllable {
   public static readonly kind = 'ship';
   public static spawnGate(): null { return null; }
   public override mapKind: DynamicEntityKind;
   public override showsEquatorNodesAlways: boolean;
   public override readonly controllable = true;
   public override readonly pickable = true;
-  // 軌道線の表示切替は表示 adapter から直接読む軽量な個体設定。
-  public trajectoryLineVisible = true;
   public readonly inspection = new ShipInspection(this);
   public readonly objectPickable = this.inspection;
   // 除去の前に注視・操作対象の参照を次の艦へ引き継ぐ必要があるので、所有者側に回収させる。
@@ -116,6 +116,7 @@ export class ModularShip extends Ship implements Controllable {
   public readonly altitudeAlarm: AltitudeAlarm;
   private readonly effects: PlayerEffects;
   private readonly reactions: ModularShipReactions;
+  private readonly boosters: ModularShipBoosters;
   private readonly registry: EntityRegistry;
   // この艦自身のマニューバ計画。
   public readonly plan: Plan;
@@ -130,10 +131,10 @@ export class ModularShip extends Ship implements Controllable {
   public readonly toggleSolarPanel = (side: 'up' | 'down'): void => this.motion.power.toggle(side);
   public readonly toggleRadiator = (side: 'up' | 'down'): void => this.motion.radiator.toggle(side);
 
-  public override get totalTorque(): number { return this.capabilities.totalTorque; }
-  public override get totalThrust(): number { return this.capabilities.totalThrust; }
+  public get totalTorque(): number { return this.capabilities.totalTorque; }
+  public get totalThrust(): number { return this.capabilities.totalThrust; }
   // 健全な主推進器の燃料消費率の合計 [unit/s]。
-  public override get totalFuelConsumptionRate(): number {
+  public get totalFuelConsumptionRate(): number {
     return this.capabilities.totals.mainFuelConsumptionRate;
   }
   // 健全な RCS モジュールの燃料消費率の合計 [unit/s]。
@@ -142,19 +143,19 @@ export class ModularShip extends Ship implements Controllable {
       (sum, module) => sum + (this.assembly.definition(module.id)?.abilities.fuelConsumptionRate ?? 0), 0,
     );
   }
-  public override get totalFuel(): number { return this.capabilities.fuel('main'); }
-  public override get totalMaxFuel(): number { return this.capabilities.maxFuel('main'); }
+  // 主推進燃料の残量と容量 [unit]。RCS 燃料は totalRcsFuel/totalMaxRcsFuel。
+  public get totalFuel(): number { return this.capabilities.fuel('main'); }
+  public get totalMaxFuel(): number { return this.capabilities.maxFuel('main'); }
   public get totalRcsFuel(): number { return this.capabilities.fuel('rcs'); }
   public get totalMaxRcsFuel(): number { return this.capabilities.maxFuel('rcs'); }
   // 主推進燃料を amount だけ消費し、消費できた割合(0..1)を返す。amount <= 0 なら 1。
-  public override consumeFuel(amount: number): number {
+  // 消費した分だけ噴射冷却が効く(motion.consumeMainFuel)。
+  public consumeFuel(amount: number): number {
     if (amount <= 0) return 1;
-    const consumed = this.capabilities.consumeFuel('main', amount);
-    if (consumed > 0) this.motion.synchronizeAssembly();
-    return consumed / amount;
+    return this.motion.consumeMainFuel(amount) / amount;
   }
   // 主推進燃料を amount だけ補給し、実際に入った量を返す。
-  public override refuelFuel(amount: number): number {
+  public refuelFuel(amount: number): number {
     const added = this.capabilities.refuel('main', amount);
     if (added > 0) this.motion.synchronizeAssembly();
     return added;
@@ -172,11 +173,11 @@ export class ModularShip extends Ship implements Controllable {
     if (added > 0) this.motion.synchronizeAssembly();
     return added;
   }
-  public override get totalCoolingRate(): number { return this.capabilities.totalCoolingRate; }
-  public override get totalPowerGeneration(): number { return this.capabilities.totalPowerGeneration; }
-  public override get weaponDamage(): number { return this.capabilities.weaponDamage; }
-  public override get totalFireRate(): number { return this.capabilities.totalFireRate; }
-  public override get averageMuzzleVelocity(): number { return this.capabilities.averageMuzzleVelocity; }
+  public get totalCoolingRate(): number { return this.capabilities.totalCoolingRate; }
+  public get totalPowerGeneration(): number { return this.capabilities.totalPowerGeneration; }
+  public get weaponDamage(): number { return this.capabilities.weaponDamage; }
+  public get totalFireRate(): number { return this.capabilities.totalFireRate; }
+  public get averageMuzzleVelocity(): number { return this.capabilities.averageMuzzleVelocity; }
 
   // placement に新しいモジュール船を置く。
   public static create(
@@ -224,8 +225,8 @@ export class ModularShip extends Ship implements Controllable {
       return reactionHandler;
     };
     const reactions = (owner: ModularShip): ModularShipMotionReactions => ({
-      roundsInMagazine: () => owner.fire.rounds,
-      magsLeft: () => owner.fire.mags,
+      roundsInMagazine: () => owner.fire.beltGun?.rounds ?? 0,
+      magsLeft: () => owner.fire.beltGun?.mags ?? 0,
       thrustAcceleration: () => owner.motion.thrust ?? v3(),
       radiatorWear: () => owner.radiatorWear(),
       totalCoolingRate: () => owner.totalCoolingRate,
@@ -261,6 +262,8 @@ export class ModularShip extends Ship implements Controllable {
           serializedBelt: serialized?.belt,
           serializedRadiator: serialized?.radiator,
           serializedPower: serialized?.power,
+          carriedMaterialKg: serialized?.carriedMaterialKg,
+          serializedCoolingDump: serialized?.coolingDump,
         },
       ),
       new ModularShipDynamicView(scene, id, BELT_MAX_VISIBLE),
@@ -273,8 +276,7 @@ export class ModularShip extends Ship implements Controllable {
     );
     this.mapKind = assembly.role === 'base' ? 'base' : 'player';
     this.showsEquatorNodesAlways = assembly.role === 'base';
-    this.hp = assembly.totalHp;
-    this.maxHp = assembly.maxHp;
+    this.setHealth(assembly.totalHp, assembly.maxHp);
     this.registry = registry;
     this.throttle = serialized?.throttle ? Throttle.deserialize(serialized.throttle) : new Throttle();
     this.effects = new PlayerEffects(registry);
@@ -282,9 +284,11 @@ export class ModularShip extends Ship implements Controllable {
       motion: this.motion,
       assembly: this.assembly,
       effects: this.effects,
+      shipId: this.id,
       syncAfterDamage: () => this.syncAssemblyIntegrity(),
     });
     reactionHandler = this.reactions;
+    this.boosters = new ModularShipBoosters(this);
     const thisShipName = (): string => this.name;
     this.connections = new ModularShipConnectionOperations({
       ship: this,
@@ -294,6 +298,7 @@ export class ModularShip extends Ship implements Controllable {
       assembly: this.assembly,
       capabilities: this.capabilities,
       motion: this.motion,
+      registry,
       createShip: (next, nextRegistry) => ModularShip.create(next, nextRegistry, scene),
       clearTransientCommands: () => this.clearTransientCommands(),
       syncAssemblyDerivedState: () => this.syncAssemblyIntegrity(),
@@ -306,10 +311,12 @@ export class ModularShip extends Ship implements Controllable {
     if (serialized) {
       this.connections.deserializeConnectionState(serialized.dockedVessels, serialized.collisionGrace, state.t);
     }
-    this.fire = new FireControl(
-      this, registry, scene,
-      serialized?.fire ? WeaponState.deserialize(serialized.fire) : placement?.ammo ? WeaponState.create(placement.ammo) : undefined,
-    );
+    this.fire = serialized?.fire
+      ? FireControl.deserialize(serialized.fire, this, registry, scene)
+      : FireControl.create(this, registry, scene);
+    // 配置で積載を指定された艦は、各砲へその積載を積む。
+    const ammo = placement?.ammo;
+    if (ammo !== undefined) this.fire.loadAll(ammo);
     this.altitudeAlarm = serialized?.altitudeAlarm
       ? AltitudeAlarm.deserialize(serialized.altitudeAlarm, registry.events)
       : new AltitudeAlarm(registry.events);
@@ -365,13 +372,13 @@ export class ModularShip extends Ship implements Controllable {
       if (repaired > 0) this.assembly.setHp(module.id, module.hp + repaired);
       remaining -= repaired;
     }
-    this.hp = this.assembly.totalHp;
+    this.setHealth(this.assembly.totalHp);
   }
 
   // -------------------------------------------------------- 移動/射撃 状態
-  public get roundsInMag(): number { return this.fire.rounds; }
-  public get magsLeft(): number { return this.fire.mags; }
-  public get reloadTimer(): number { return this.fire.cooldown; }
+  // 健全な砲を合わせた弾薬と、リロードの残り [s]。
+  public get ammo(): AmmoTotals { return this.fire.ammo; }
+  public get reloadTimer(): number { return this.fire.reloadRemaining; }
 
   // 展開操作状態を module ID に反映する。配列順ではなくモジュールIDに基づいて継続状態を対応付ける。
   private syncModuleDeployments(): void {
@@ -383,46 +390,9 @@ export class ModularShip extends Ship implements Controllable {
     }
   }
 
-  // 点火済み booster module を同時に進め、区間平均推力を現在質量の対数平均で加速度へ直す。
-  private stepBoosters(simDt: number): Vec3 | null {
-    if (!(simDt > 0)) return null;
-    // 区間で燃やせた割合だけ各 booster の推力を足す。
-    const massBefore = this.motion.mass;
-    let averageThrust = 0;
-    let consumedAny = false;
-    for (const booster of this.capabilities.modules('booster', true)) {
-      if (!booster.ignited || booster.fuel <= 0) continue;
-      const definition = this.assembly.definition(booster.id);
-      if (definition === null) continue;
-      const rate = definition.abilities.fuelConsumptionRate ?? 0;
-      const requested = rate * simDt;
-      const consumed = rate > 0 ? this.assembly.consumeBoosterFuel(booster.id, requested) : 0;
-      const burnRatio = rate > 0 ? Math.min(1, consumed / requested) : 1;
-      averageThrust += (definition.abilities.thrust ?? 0) * burnRatio;
-      consumedAny ||= consumed > 0;
-    }
-    if (consumedAny) this.motion.synchronizeAssembly();
-    if (!(averageThrust > 0)) return null;
-    // 燃料消費で質量が動いたので、区間の対数平均質量で加速度へ直す。
-    const massAfter = this.motion.mass;
-    const meanMass = Math.abs(massBefore - massAfter) < 1e-12
-      ? massAfter
-      : (massBefore - massAfter) / Math.log(massBefore / massAfter);
-    const acceleration = meanMass > 0 ? averageThrust / meanMass : 0;
-    return acceleration > 0
-      ? scale(qRotate(this.motion.att.q, LOCAL_FORWARD), acceleration)
-      : null;
-  }
-
   // booster module の点火状態を切り替え、切替後の状態を返す。booster でなければ失敗にする。
   public toggleBoosterIgnition(moduleId: string): boolean {
-    const booster = this.assembly.module(moduleId);
-    if (booster?.kind !== 'booster') throw new Error(`not a booster module: ${moduleId}`);
-    const ignited = !(booster.ignited && booster.fuel > 0 && booster.hp > 0);
-    this.assembly.setIgnited(moduleId, ignited);
-    this.motion.invalidatePrediction();
-    const updated = this.assembly.module(moduleId);
-    return updated?.kind === 'booster' && updated.ignited;
+    return this.boosters.toggleIgnition(moduleId);
   }
 
   // 接舷・分離・修理は接続 identity と衝突猶予を持つ専用所有者へ渡す。
@@ -433,12 +403,19 @@ export class ModularShip extends Ship implements Controllable {
     return this.connections.dock(other, localPortId, otherPortId, selection);
   }
 
+  // portId が関わる接舷接続を切り離し、外側の部分を新しい船として返す。
   public undock(portId: string, registry: EntityRegistry): ModularShip {
     return this.connections.undock(portId, registry);
   }
 
-  public repairAtDock(portId: string): number {
-    return this.connections.repairAtDock(portId);
+  // portId の接舷接続で繋がる両側の修理を始める。修理はドック接続中にシミュレーション時間で進む。
+  public repairAtDock(portId: string): void {
+    this.connections.repairAtDock(portId);
+  }
+
+  // 進行中のドック修理の進捗。ジョブが無いか、直すところが残っていなければ null。
+  public repairProgress(): RepairProgress | null {
+    return this.connections.repairProgress();
   }
 
   // 展開目標とモジュールの展開状態を、同じ操作で更新する。
@@ -464,8 +441,7 @@ export class ModularShip extends Ship implements Controllable {
 
   // 耐久値の合計・操縦基準・表示上の役割を、assembly の現在値へ揃え直す。
   private syncAssemblyIntegrity(): void {
-    this.hp = this.assembly.totalHp;
-    this.maxHp = this.assembly.maxHp;
+    this.setHealth(this.assembly.totalHp, this.assembly.maxHp);
     this.capabilities.reconcileOperatingCockpit();
     this.syncDerivedRole();
   }
@@ -487,33 +463,8 @@ export class ModularShip extends Ship implements Controllable {
   }
 
   // ブースターとデカプラーがある艦の燃焼管理表示を組み立てる。
-  public burnManagementViewModel(): BurnManagementViewModel | null {
-    // booster・decoupler がどちらも無ければ表示するものは無い。
-    const boosters = this.capabilities.modules('booster');
-    const decouplers = this.capabilities.modules('decoupler');
-    if (boosters.length === 0 && decouplers.length === 0) return null;
-    const activeFuel = boosters.reduce((total, module) => total + module.fuel, 0);
-    const activeFuelMax = boosters.reduce(
-      (total, module) => total + (this.assembly.definition(module.id)?.abilities.fuelCapacity ?? 0), 0,
-    );
-    const anyIgnited = boosters.some(module => module.ignited && module.fuel > 0 && module.hp > 0);
-    // 残量と点火状態から燃焼段の状態を決め、モジュール1つ1行の項目へ並べる。
-    return {
-      stageCount: boosters.length,
-      totalMass: this.motion.mass,
-      activeFuel,
-      activeFuelMax,
-      burnState: boosters.length === 0 ? 'idle'
-        : activeFuel <= 0 ? 'empty' : anyIgnited ? 'burning' : 'ready',
-      modules: [
-        ...decouplers.map(module => ({ id: module.id, kind: 'decoupler' as const, state: module.hp > 0 ? '接続中' : '全損' })),
-        ...boosters.map(module => ({
-          id: module.id,
-          kind: 'booster' as const,
-          state: module.fuel <= 0 ? '燃料切れ' : module.ignited ? '燃焼中' : '停止',
-        })),
-      ],
-    };
+  public burnManagementViewModel(): PresentationBurnManagement | null {
+    return this.boosters.burnManagementViewModel();
   }
 
   // 弾薬ピックアップで得たマグ数を加算する。
@@ -528,8 +479,10 @@ export class ModularShip extends Ship implements Controllable {
   ): void {
     const controls = this.capabilities.controllable ? requestedControls : null;
     if (stageRules.selfRepair) this.hpRegen(dt);
+    // ドック修理のジョブは、コックピットを失った船も含め、毎フレームのシミュレーション時間で進める。
+    this.connections.advanceRepair(simDt, stageRules.freeRepairAndConstruction);
     this.syncModuleDeployments();
-    const boosterThrust = this.stepBoosters(simDt);
+    const boosterThrust = this.boosters.step(simDt);
     // 自動操縦は操作艦・非操作艦とも毎フレーム進める。手動の噴射・回転入力は中断として扱う。
     if (controls !== null && (controls.thrust.size > 0 || controls.rotation.size > 0)) {
       this.autopilot.interrupt();
@@ -542,10 +495,10 @@ export class ModularShip extends Ship implements Controllable {
     }
     this.updateTorque(controls, dt, simDt);
 
-    this.fire.updateFireState(dt, controls, activeStage, celestialBodies);
+    this.fire.updateFireState(simDt, controls, activeStage, celestialBodies);
 
     this.throttle.updateThrustLatches(controls);
-    this.throttle.updateThrustState(controls, this.motion.att, simDt, this);
+    this.throttle.updateThrustState(controls, this.motion.controlAttitude, simDt, this);
     const rcsThrust = this.throttle.thrust;
     this.motion.setThrust(rcsThrust && boosterThrust
       ? add(rcsThrust, boosterThrust)
@@ -604,7 +557,7 @@ export class ModularShip extends Ship implements Controllable {
     // 発砲中は姿勢微調整と同じ操作精度になる
     const fine = this.fineAttitude || this.fire.isFiring;
     this.throttle.updateTorque(
-      this.motion.att,
+      this.motion.controlAttitude,
       this.motion.state.r,
       this.motion.state.v,
       controls,
@@ -626,58 +579,17 @@ export class ModularShip extends Ship implements Controllable {
   // 画面マーカー・一覧に出すこの艦の項目。isActive はマップ上で自艦と僚艦を塗り分ける
   // ための操作対象フラグ。
   public markerItem(viewerPos: Vec3 | null, pos: Vec3, vel: Vec3, view: ViewMode, isActive: boolean): GroupedMarkerItem {
-    const distance = viewerPos === null ? null : len(sub(pos, viewerPos));
-    const isBaseRole = this.capabilities.role === 'base';
-    return {
-      key: this.markerKey,
-      kind: isBaseRole ? 'base' : this.mapKind,
-      cls: isBaseRole ? 'mk-base' : (isActive ? 'mk-self' : 'mk-ally'),
-      sym: isBaseRole ? baseMarkerSvg() : (view === 'map' ? this.headingHpMarkerSvg() : this.hpMarkerSvg()),
-      pos,
-      vel,
-      // 視点が無いフレームは距離を順位へ持ち込まず、全対象を同じ遠さとして扱う。
-      priority: isBaseRole
-        ? MARKER_PRIORITY.BASE - (distance ?? 0) / 1e9
-        : MARKER_PRIORITY.PLAYER,
-      name: this.name,
-      // 遠距離では画面外方位マーカーを畳み、密集を抑える。
-      bearing: {
-        color: COLOR_MARKER_ALLY,
-        sym: DIRECTION_GLYPH.allyBearing,
-        cls: 'mk-dir mk-ally-dir',
-        visible: distance !== null && distance <= ALLY_BEARING_MAX_DISTANCE,
-        clustered: true,
-      },
-      color: isActive ? 'var(--color-primary)' : COLOR_MARKER_ALLY,
-      symMarkup: true,
-    };
+    return modularShipMarkerItem(this, viewerPos, pos, vel, view, isActive);
   }
 
-  // 船体 View が読む値を、共通の表示入力へ足す。可動部と噴射は Motion の現在値、
-  // マーカーの弾数と初速は装備の現在値から、このフレームぶんだけを組む。
+  // 船体 View が読むこのフレームの表示入力を返す。
   protected override renderSource(
     viewFrame: DynamicViewFrame, active: boolean,
-    // eslint-disable-next-line no-restricted-syntax
-    orbitReference: OrbitReference | undefined,
+    orbitReference: OrbitReference | null,
   ): ModularShipRenderSource {
-    const motion = this.motion;
-    const { belt } = motion;
-    return {
-      ...super.renderSource(viewFrame, active, orbitReference),
-      assembly: shipRenderAssembly(this.assembly),
-      centerOffset: motion.centerOffset,
-      state: motion.state,
-      active,
-      mainThrustAcceleration: this.throttle.thrust,
-      maximumAcceleration: motion.mass > 0 ? this.totalThrust / motion.mass : 0,
-      torque: motion.torque,
-      dynamicPressure: motion.aero.qdyn,
-      ambientDensity: motion.aero.density,
-      belt: { anchor: belt.anchor, positions: belt.positions, twists: belt.twists },
-      magsLeft: this.magsLeft,
-      gunFireRate: this.fire.isFiring ? this.totalFireRate : 0,
-      recentShotRecords: this.fire.recentShotRecords,
-    };
+    return modularShipRenderSource(
+      this, super.renderSource(viewFrame, active, orbitReference), active,
+    );
   }
 
   // 自身のメッシュやエフェクト等の表示資源を解放する。
@@ -703,6 +615,7 @@ export class ModularShip extends Ship implements Controllable {
       radiator: this.motion.radiator.serialize(),
       power: this.motion.power.serialize(),
       belt: this.motion.belt.serialize(),
+      coolingDump: this.motion.coolingDump.serialize(),
       throttle: this.throttle.serialize(),
       altitudeAlarm: this.altitudeAlarm.serialize(),
       // 操作・表示の設定と計画
@@ -710,8 +623,46 @@ export class ModularShip extends Ship implements Controllable {
       autopilot: this.autopilot.serialize(),
       fineAttitude: this.fineAttitude,
       plan: this.plan.serialize(),
+      carriedMaterialKg: this.motion.carriedMaterialKg,
     };
   }
+
+  // 積載中の素材量 [kg]。
+  public get carriedMaterialKg(): number { return this.motion.carriedMaterialKg; }
+
+  // この船が基地のときの、その拠点の備蓄量 [kg]。基地でなければ 0。
+  public get stockpileAmount(): number {
+    return this.assembly.role === 'base' ? this.registry.stockpiles?.amountOf(this.id) ?? 0 : 0;
+  }
+
+  // 修理・建造の支払いに使える素材量 [kg]。基地ならその拠点の備蓄、そうでなければ自艦の積載。
+  public get availableMaterialKg(): number {
+    return this.assembly.role === 'base' ? this.stockpileAmount : this.carriedMaterialKg;
+  }
+
+  // 素材を積載し、船の質量へ加える。
+  public stowMaterial(amount: number): void { this.motion.stowMaterial(amount); }
+
+  // 修理・建造の支払いとして amount [kg] だけ素材を支払う。基地なら備蓄から、そうでなければ
+  // 自艦の積載から引き、実際に支払えた量を返す。備蓄からの支払いはスロットへの書き戻しの
+  // ために出来事へ記録する。
+  public spendMaterial(amount: number): number {
+    if (this.assembly.role === 'base') {
+      const stockpiles = this.registry.stockpiles;
+      if (stockpiles === undefined) return 0;
+      const spent = stockpiles.withdraw(this.id, amount);
+      if (spent > 0) {
+        this.registry.events.record({
+          kind: 'materialStockpileSpent', baseId: this.id, baseName: this.name, amount: spent,
+        });
+      }
+      return spent;
+    }
+    return this.motion.spendMaterial(amount);
+  }
+
+  // 積載中の素材をすべて下ろす。
+  public clearCarriedMaterial(): void { this.motion.clearCarriedMaterial(); }
 
   public rename(name: string): void { this.setName(name); }
 }

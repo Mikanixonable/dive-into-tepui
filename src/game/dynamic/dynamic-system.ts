@@ -2,28 +2,29 @@
 import type * as THREE from 'three/webgpu';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import type { CameraFrame } from '../../render/camera/camera-frame';
-import type { DynamicEntity } from './dynamic-entity/dynamic-entity';
+import type { DynamicEntity } from './entity/dynamic-entity';
 import type { DynamicMotion } from './dynamic-motion';
-import type { EngagementParticipant, EngagementZone } from './engagement-zone';
-import type { EntityRoster } from './entity-roster';
+import { ENGAGEMENT_RANGE, type EngagementParticipant, type EngagementZone } from './engagement-zone';
+import type { EntityRoster } from './entity-registry';
 import type { EntityRegistry, SpawnRecord } from './entity-registry';
-import { EntityIdAllocators, type SerializedEntityIdAllocators } from './dynamic-entity/entity-id';
-import { ENTITY_CAP, type EntityCountKind } from './dynamic-entity/entity-kind';
-import type { Controllable } from './dynamic-entity/controllable';
-import { isEnemy } from './dynamic-entity/enemy';
+import { EntityIdAllocators, type SerializedEntityIdAllocators } from './entity/entity-id';
+import { ENTITY_CAP, type EntityCountKind } from './entity/entity-kind';
+import type { Controllable } from './entity/controllable';
+import { isEnemy, type Enemy } from './entity/enemy';
 import { isModularShip, ModularShip } from '../ship/modular-ship';
-import type { SerializedDynamicEntity } from './dynamic-entity/entity-dictionary';
+import { distSq, len, sub } from '../../math/vec3';
+import type { SerializedDynamicEntity } from './entity/entity-dictionary';
 import { InstancedPools } from '../../render/dynamic/instanced-pools';
-import { BulletPools } from '../../render/dynamic/dynamic-entity/bullet-view';
-import { CasingPool } from '../../render/dynamic/dynamic-entity/casing-view';
-import { DebrisFragmentPools } from '../../render/dynamic/dynamic-entity/debris-fragment-view';
+import { BulletPools } from '../../render/dynamic/entity/bullet-view';
+import { CasingPool } from '../../render/dynamic/entity/casing-view';
+import { DebrisFragmentPools } from '../../render/dynamic/entity/debris-fragment-view';
 import { Simulator } from './simulator';
 import { NanWatchdog } from './nan-watchdog';
 import { type FrameSections, SECTION } from '../frame-sections';
 import type { StageOutcome } from '../stages/stage-outcome';
 import type { StageSimulationEvents } from '../stages/stage-simulation-events';
-import type { PilotControls } from './dynamic-entity/pilot-controls';
-import type { EntityVisualSettings } from '../../render/entity-visual-settings';
+import type { PilotControls } from './entity/pilot-controls';
+import type { EntityVisualSettings } from '../../render/dynamic/dynamic-view';
 import type { RenderStyle } from '../../render/render-style';
 import type { ShipModuleEmphasisMap } from '../../render/dynamic/ship/ship-render-contract';
 import type { SunLight } from '../../render/pipeline/sun-light';
@@ -31,6 +32,7 @@ import type { BodyShadow } from '../../render/pipeline/shadow/body-shadow';
 import type { StageRules } from '../stages/stage-rules';
 import type { PerfCounts } from '../perf-counts';
 import type { RunEventSink } from '../run-events';
+import type { MaterialStockpiles } from '../material-stockpile';
 import type { OrbitReference } from '../orbit-reference';
 import { EntityLifecycle } from './entity-lifecycle';
 
@@ -40,6 +42,25 @@ export interface SerializedDynamicSystem {
   readonly entities: readonly SerializedDynamicEntity[];
   readonly pendingSpawns: readonly SpawnRecord[];
   readonly idAllocators: SerializedEntityIdAllocators;
+}
+
+// 敵が狙う自艦を選ぶ。追跡艦が交戦圏内にいればそれ、そうでなければ交戦圏内で最も近い
+// 生存中の自艦(拠点を含む)を狙う。どちらも無ければ追跡艦を渡し、射程外のため撃たない。
+export function targetShipFor(
+  enemy: Enemy, tracked: ModularShip, ships: readonly ModularShip[],
+): ModularShip {
+  if (len(sub(tracked.motion.state.r, enemy.motion.state.r)) < ENGAGEMENT_RANGE) return tracked;
+  let nearest: ModularShip | null = null;
+  let nearestSq = ENGAGEMENT_RANGE * ENGAGEMENT_RANGE;
+  for (const ship of ships) {
+    if (!ship.motion.alive) continue;
+    const dSq = distSq(ship.motion.state.r, enemy.motion.state.r);
+    if (dSq < nearestSq) {
+      nearest = ship;
+      nearestSq = dSq;
+    }
+  }
+  return nearest ?? tracked;
 }
 
 export class DynamicSystem implements EntityRegistry, EntityRoster {
@@ -60,6 +81,7 @@ export class DynamicSystem implements EntityRegistry, EntityRoster {
 
   // 描画資源のプールと前進の機構を simTime [s] から組み、records の個体を足す(実体化に要る外部資源が
   // 揃わないものは待ち行列へ回す)。idAllocators はこのランの id 採番器で、省けば連番の初めから発番する。
+  // stockpiles はこのランの備蓄の作業写しで、省けば備蓄へは移せない。
   // 例外(ARCHITECTURE R12): 直列化された個体の記録を構築の引数で受け、ここで復元する。個体の復元は
   // システム自身(採番器・出来事の記録)を registry として必要とするため、生成前には復元できない。
   private constructor(
@@ -70,6 +92,7 @@ export class DynamicSystem implements EntityRegistry, EntityRoster {
     simTime = 0,
     public readonly idAllocators = new EntityIdAllocators(),
     records: readonly SpawnRecord[] = [],
+    public readonly stockpiles?: MaterialStockpiles,
   ) {
     this.instancedPools = new InstancedPools([
       new BulletPools(scene, ENTITY_CAP.bullet),
@@ -84,8 +107,9 @@ export class DynamicSystem implements EntityRegistry, EntityRoster {
   // 新規セッション用の空の動的システムを生成する。
   public static create(
     scene: THREE.Scene, events: RunEventSink, celestialBodies: CelestialBodies, sections: FrameSections,
+    stockpiles?: MaterialStockpiles,
   ): DynamicSystem {
-    return new DynamicSystem(scene, events, celestialBodies, sections);
+    return new DynamicSystem(scene, events, celestialBodies, sections, 0, undefined, undefined, stockpiles);
   }
 
   // 直列化したエンティティ一覧と実体化待機中の個体を、その先端時刻から復元する。未知の種別はスキップする。
@@ -95,6 +119,7 @@ export class DynamicSystem implements EntityRegistry, EntityRoster {
     events: RunEventSink,
     celestialBodies: CelestialBodies,
     sections: FrameSections,
+    stockpiles?: MaterialStockpiles,
   ): DynamicSystem {
     const { simTime, entities, pendingSpawns } = serialized;
     const records: readonly SpawnRecord[] = [
@@ -104,7 +129,7 @@ export class DynamicSystem implements EntityRegistry, EntityRoster {
     // null の先端時刻も欠けと同じく 0 から始める(既定引数は undefined でしか働かない)。
     return new DynamicSystem(
       scene, events, celestialBodies, sections, simTime ?? undefined,
-      EntityIdAllocators.deserialize(serialized.idAllocators), records,
+      EntityIdAllocators.deserialize(serialized.idAllocators), records, stockpiles,
     );
   }
 
@@ -161,11 +186,11 @@ export class DynamicSystem implements EntityRegistry, EntityRoster {
     for (const controllable of this.controllables) controllable.clearTransientCommands();
   }
 
-  // 全エンティティを1フレーム進める。自律推力、操縦コマンド、操作・敵の指令を決定してから積分する。operable は
+  // 全エンティティを1フレーム進める。自律推力、操縦コマンド、操作・敵の指令を決定してから積分する。canShipAct は
   // 操作と敵の射撃ができる倍率か、acceptsCommands は controls の命令を操作対象へ適用するか、
   // enemiesMayFire はステージが敵の射撃を許しているか、canEngage は交戦圏を組むか。
   public update(
-    active: Controllable | null, controls: PilotControls, operable: boolean, acceptsCommands: boolean,
+    active: Controllable | null, controls: PilotControls, canShipAct: boolean, acceptsCommands: boolean,
     enemiesMayFire: boolean, dt: number, simDt: number, canEngage: boolean,
     activeStage: StageOutcome & StageSimulationEvents, stageRules: StageRules,
   ): void {
@@ -178,8 +203,8 @@ export class DynamicSystem implements EntityRegistry, EntityRoster {
     if (active !== null && acceptsCommands) {
       for (const command of controls.commands) active.handleCommand(command, this);
     }
-    this.updateControllables(active, controls, operable, dt, simDt, activeStage, stageRules);
-    this.behaveAll(active, operable && enemiesMayFire, activeStage.enemyAttackLimit);
+    this.updateControllables(active, controls, canShipAct, dt, simDt, activeStage, stageRules);
+    this.behaveAll(active, canShipAct && enemiesMayFire, activeStage.enemyAttackLimit);
     this.sections.exit(SECTION.command);
     this.nanWatchdog.checkControlled(
       'update(指令決定)', active?.motion ?? null, this.simTime, dt, this.lastSimDt,
@@ -205,28 +230,32 @@ export class DynamicSystem implements EntityRegistry, EntityRoster {
 
   // 生存中の操作されうる全個体へ updateControls を1度ずつ通す。
   private updateControllables(
-    active: Controllable | null, controls: PilotControls, operable: boolean,
+    active: Controllable | null, controls: PilotControls, canShipAct: boolean,
     dt: number, simDt: number, activeStage: StageOutcome, stageRules: StageRules,
   ): void {
     for (const controllable of this.controllables) {
       if (!controllable.motion.alive) continue;
       // 「操作対象でない」と「操作できないワープ倍率」は同じ状態として操作量なしで進める。
       controllable.updateControls(
-        controllable === active && operable ? controls : null,
+        controllable === active && canShipAct ? controls : null,
         dt, simDt, activeStage, stageRules, this.celestialBodies,
       );
     }
   }
 
   // 生存中の敵全てに AI 行動を1フレーム分実行させる。追跡先の艦が1隻も無ければ何もしない。
+  // 敵ごとに狙う自艦を選び直すので、追跡艦が遠い敵は近くの自艦や拠点を狙う。
   // mayFire が偽の間は撃たない。attackLimit は攻撃グループで同時に発砲してよい数。
   private behaveAll(active: Controllable | null, mayFire: boolean, attackLimit: number): void {
     const player = this.trackedShip(active);
     if (player === null) return;
     const enemies = this.all().filter(isEnemy);
+    const ships = this.all().filter(isModularShip);
     for (const e of enemies) {
       if (e.motion.alive) {
-        e.updateBehavior(this.simTime, player, this, enemies, mayFire, this.celestialBodies, attackLimit);
+        e.updateBehavior(
+          this.simTime, targetShipFor(e, player, ships), this, enemies, mayFire, this.celestialBodies, attackLimit,
+        );
       }
     }
   }
@@ -243,7 +272,7 @@ export class DynamicSystem implements EntityRegistry, EntityRoster {
     displayTime: number, active: Controllable | null, camera: CameraFrame, style: RenderStyle,
     visual: EntityVisualSettings,
     shipModuleEmphasis: ShipModuleEmphasisMap | null,
-    sunLight: SunLight, bodyShadow: BodyShadow, orbitRef: OrbitReference | undefined,
+    sunLight: SunLight, bodyShadow: BodyShadow, orbitRef: OrbitReference | null,
   ): void {
     // 全個体が同じ1つのフレーム入力を読むよう、走査の前に組んでおく。
     const viewFrame = {

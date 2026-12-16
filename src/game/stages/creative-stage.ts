@@ -2,16 +2,18 @@
 import { Stage, type CommonStageState, type SerializedStage, type StageDeps, STORY_EPOCH } from './stage';
 import { ManualSpawn, type SerializedManualSpawn } from '../creative/manual-spawn';
 import {
-  ObjectPlacement, reachesPlacedShipLimit, type SerializedObjectPlacement,
+  ObjectPlacement, reachesPlacedShipLimit,
 } from '../creative/object-placement';
+import {
+  PlacedObjectFactory, type SerializedPlacedObjectFactory,
+} from '../creative/placed-object-factory';
 import type { ObjectPlacementSelection } from '../creative/object-placer-panel';
 import {
-  StageControlsPanel, type EnemySpawnShape,
+  StageControlsPanel,
 } from '../creative/stage-controls-panel';
-import { isEnemy } from '../dynamic/dynamic-entity/enemy';
-import { hudRail } from '../hud/hud-root';
-import { isModularShip } from '../ship/modular-ship';
-import { WaveAttack, type SerializedWaveAttack } from './stage-utils/wave-attack';
+import { hudRail } from '../hud/hud-rail';
+import { isPresentationStageShip } from '../presentation-ports';
+import { WaveAttack, isWaveEnemy, type SerializedWaveAttack } from './stage-utils/wave-attack';
 import { creativeStageCommands, type CreativeStageCommands } from './creative-stage-commands';
 import { FREE_PLAY_STAGE_RULES } from './stage-rules';
 import { queuedEventSink, type RunEventSink } from '../run-events';
@@ -19,18 +21,18 @@ import type { KinematicState } from '../../physics/kinematic-state';
 import type { OrbitSlotOrbit } from '../navigation/orbit-slot';
 import type { CameraFrame } from '../../render/camera/camera-frame';
 import type { SimSpeedManager } from '../dynamic/sim-speed-manager';
-import type { ObjectAuthoring } from '../pickable/inspected-object';
-import type { MarkerDeclaration } from '../../marker/marker-declaration';
+import type { PresentationStageAuthoring } from '../presentation-ports';
+import type { MarkerDeclaration } from '../../marker-kit/marker-declaration';
 import type { ViewMode } from '../view/view-mode';
 import type { PlayerLossCause } from './stage-outcome';
 
 // クリエイティブモードの内訳。波状攻撃のトグルと進行状態を持ち、進行状態はトグルが OFF の間も
 // 保つ(ON に戻したとき波数を続きから再開する)。手動スポーンと物体配置の設定・連番も持つ。
-export interface SerializedCreativeStage extends SerializedStage {
+interface SerializedCreativeStage extends SerializedStage {
   readonly waveAttackEnabled: boolean;
   readonly waveAttack: SerializedWaveAttack;
   readonly manualSpawn: SerializedManualSpawn;
-  readonly objectPlacement: SerializedObjectPlacement;
+  readonly objectPlacement: SerializedPlacedObjectFactory;
 }
 
 // 配置が記録する出来事の行き先。配置パネルの確定は DOM のイベントなので、列を通して記録する(R8)。
@@ -45,13 +47,16 @@ export class CreativeStage extends Stage {
   public static readonly epoch = STORY_EPOCH;
   // 開始日時の指定画面を挟む(SPEC GAME.md 9.0)。epoch はその欄の既定値になる。
   public static readonly picksStartEpoch = true;
+  // 勝敗を判定しない(GAME.md 2.6)。解放の記録も読まない。
+  public static readonly judgesOutcome = false;
   public static readonly selectLabel = 'CREATIVE';
   public static readonly selectSub = '軌道上に艦艇を自由に配置して眺める';
   public static readonly selectGroup = 'クリエイティブモード';
   public readonly executesPlans = true;
-  public readonly authoring: ObjectAuthoring;
+  public readonly authoring: PresentationStageAuthoring;
 
   private readonly objectPlacement: ObjectPlacement;
+  private readonly placedObjectFactory: PlacedObjectFactory;
   private readonly manualSpawn: ManualSpawn;
   // 補給の自動投入・敵の波状攻撃のトグルと、手動スポーンの操作を載せたパネル。
   private readonly stageControlsPanel: StageControlsPanel;
@@ -72,7 +77,7 @@ export class CreativeStage extends Stage {
     // 敵の波状攻撃を発生させるかどうか。
     private waveAttackEnabled = false,
     manualSpawn?: ManualSpawn,
-    placedPlayerIdCounter?: number,
+    placedObjectFactory?: PlacedObjectFactory,
     ...common: CommonStageState
   ) {
     super(deps, ...common);
@@ -80,12 +85,16 @@ export class CreativeStage extends Stage {
 
     // 手動スポーン・配置・波状攻撃。配置の確定は命令として積む。
     this.manualSpawn = manualSpawn ?? ManualSpawn.create(
-      this._scene, this._celestialSystem.celestialMotions, this._dynamicSystem.idAllocators,
+      this._scene, this._dynamicSystem.idAllocators,
+    );
+
+    this.placedObjectFactory = placedObjectFactory ?? PlacedObjectFactory.create(
+      this._scene, this._dynamicSystem.idAllocators,
     );
 
     this.objectPlacement = new ObjectPlacement(
-      this._hud, this._scene, this._dynamicSystem, this._dynamicSystem.idAllocators,
-      placementEventSink(deps), this._celestialSystem, this.commands, placedPlayerIdCounter,
+      this._hud, this._scene, this._dynamicSystem,
+      placementEventSink(deps), this._celestialSystem, this.commands,
     );
     this.authoring = this.objectPlacement;
 
@@ -93,19 +102,21 @@ export class CreativeStage extends Stage {
       this._dynamicSystem.events, this._scene, this._celestialSystem.celestialMotions,
       this._dynamicSystem.idAllocators,
     );
-    // ステージ操作パネル。操作は命令として積む。
+    // ステージ操作パネル。操作は命令として積む。殻は PanelChrome で、折りたたみは
+    // パネルの表示先レール(戦闘/マップ)と独立に保存される。
     this.stageControlsPanel = new StageControlsPanel(
-      this.logistics.resupplyEnabled, this.logistics.rcsFuelResupplyEnabled, this.waveAttackEnabled,
+      hudRail(this._hud.mapRoot, 'right'), this._hud.panelCollapse,
+      this.logistics.ammoResupplyEnabled, this.logistics.rcsFuelResupplyEnabled, this.waveAttackEnabled,
       this.manualSpawn.spawnDistance,
     );
-    this.stageControlsPanel.onToggleResupply = (on) => this.commands.setResupplyEnabled(on);
-    this.stageControlsPanel.onToggleFuelResupply = (on) => this.commands.setFuelResupplyEnabled(on);
+    this.stageControlsPanel.onToggleAmmoResupply = (on) => this.commands.setAmmoResupplyEnabled(on);
+    this.stageControlsPanel.onToggleRcsFuelResupply = (on) => this.commands.setRcsFuelResupplyEnabled(on);
     this.stageControlsPanel.onToggleWaveAttack = (on) => this.commands.setWaveAttackEnabled(on);
     this.stageControlsPanel.onAddMagazine = () => this.commands.addMagazineToShip();
     this.stageControlsPanel.onRefillFuel = () => this.commands.refillShipRcsFuel();
+    this.stageControlsPanel.onRefillBaseFuel = () => this.commands.refillBaseFuel();
     this.stageControlsPanel.onSpawnDistanceChange = (distance) => this.commands.setSpawnDistance(distance);
-    this.stageControlsPanel.onSpawnEnemy = (shape, colorValue) => this.commands.spawnManualEnemy(shape, colorValue);
-    hudRail(this._hud.mapRoot, 'right').appendChild(this.stageControlsPanel.element);
+    this.stageControlsPanel.onSpawnEnemy = colorValue => this.commands.spawnManualEnemy(colorValue);
   }
 
   // 新しいランのステージを組む。
@@ -128,21 +139,23 @@ export class CreativeStage extends Stage {
       ),
       serialized?.waveAttackEnabled ?? undefined,
       manualSpawn == null ? undefined : ManualSpawn.deserialize(
-        manualSpawn, scene, celestialSystem.celestialMotions, dynamicSystem.idAllocators,
+        manualSpawn, scene, dynamicSystem.idAllocators,
       ),
-      serialized?.objectPlacement?.playerIdAllocator ?? undefined,
+      serialized?.objectPlacement == null ? undefined : PlacedObjectFactory.deserialize(
+        serialized.objectPlacement, scene, dynamicSystem.idAllocators,
+      ),
       ...Stage.deserializeCommonState(serialized, deps, CreativeStage.stageRules),
     );
   }
 
   // 弾薬の自動投入の可否を切り替える。
-  public setResupplyEnabled(on: boolean): void {
-    this.logistics.setResupplyEnabled(on);
+  public setAmmoResupplyEnabled(on: boolean): void {
+    this.logistics.setAmmoResupplyEnabled(on);
   }
 
   // RCS燃料の自動投入の可否を切り替える。
-  public setFuelResupplyEnabled(on: boolean): void {
-    this.logistics.setFuelResupplyEnabled(on);
+  public setRcsFuelResupplyEnabled(on: boolean): void {
+    this.logistics.setRcsFuelResupplyEnabled(on);
   }
 
   // 敵の波状攻撃の可否を切り替える。
@@ -157,44 +170,56 @@ export class CreativeStage extends Stage {
 
   // 操作艦の弾薬チェーンへマガジンを1つ追加する。操作艦がいなければ、操作艦が要ることを記録する。
   public addMagazineToShip(): void {
-    const player = this.ship;
+    const player = this.controlledShip;
     if (player === null || !player.motion.alive) {
       this._dynamicSystem.events.record({ kind: 'shipRequiredForAction', action: 'addMagazine' });
       return;
     }
     player.onPickup(1);
+    this._dynamicSystem.events.record({ kind: 'magazineAdded' });
   }
 
   // 操作艦の RCS 燃料を満タンにする。操作艦がいなければ、操作艦が要ることを記録する。
   public refillShipRcsFuel(): void {
-    const player = this.ship;
+    const player = this.controlledShip;
     if (player === null || !player.motion.alive) {
       this._dynamicSystem.events.record({ kind: 'shipRequiredForAction', action: 'refillRcsFuel' });
       return;
     }
-    player.refuelRcsFuel(player.totalMaxRcsFuel);
+    const added = player.refuelRcsFuel(player.totalMaxRcsFuel);
+    this._dynamicSystem.events.record({ kind: 'rcsFuelRefilled', fuel: added });
   }
 
-  // shape で選んだ形の敵を1体、自機の前方へ出す。操作艦がいなければ、操作艦が要ることを記録する。
-  public spawnManualEnemy(shape: EnemySpawnShape, colorValue: string): void {
-    const player = this.ship;
+  // すべての基地(健全な建造ドックを持つ船体)の主推進燃料と RCS 燃料を満タンにし、補充した隻数を記録する。
+  public refillBaseFuel(): void {
+    let ships = 0;
+    for (const ship of this._dynamicSystem.all().filter(isPresentationStageShip)) {
+      if (!ship.motion.alive || ship.mapKind !== 'base') continue;
+      ship.refuelFuel(ship.totalMaxFuel);
+      ship.refuelRcsFuel(ship.totalMaxRcsFuel);
+      ships++;
+    }
+    this._dynamicSystem.events.record({ kind: 'baseFuelRefilled', ships });
+  }
+
+  // 組み立て型の敵を1体、自機の前方へ出す。操作艦がいなければ、操作艦が要ることを記録する。
+  public spawnManualEnemy(colorValue: string): void {
+    const player = this.controlledShip;
     if (player === null || !player.motion.alive) {
       this._dynamicSystem.events.record({ kind: 'shipRequiredForAction', action: 'spawnEnemy' });
       return;
     }
-    const enemy = this.manualSpawn.enemy(player, shape, colorValue);
-    if (enemy === null) return;
-    this.addEnemy(enemy);
+    this.addEnemy(this.manualSpawn.enemy(player, colorValue));
   }
 
   // 検証を通過した配置指定からオブジェクトを生成し、システムへ追加して配置を記録する。
   // 自機の隻数が上限に達していれば、作らずに返る(SPEC GAME.md 9.1)。
   public placeObject(name: string, selection: ObjectPlacementSelection, state: KinematicState): void {
     if (reachesPlacedShipLimit(
-      selection, this._dynamicSystem.all().filter(isModularShip).length,
+      selection, this._dynamicSystem.all().filter(isPresentationStageShip).length,
     )) return;
     // 自機は配置指定から艦として配置し、それ以外は生成した実体をそのままシステムへ追加する。
-    const placed = this.objectPlacement.createObject(name, selection, state);
+    const placed = this.placedObjectFactory.createObject(name, selection, state);
     if (placed.kind === 'ship') {
       const ship = this.addPlayer(placed.init);
       this._dynamicSystem.events.record({ kind: 'objectPlaced', name: ship.name });
@@ -210,7 +235,7 @@ export class CreativeStage extends Stage {
     this._dynamicSystem.events.record({ kind: 'objectPlaced', name: slot.name });
   }
 
-  // ステージ操作パネルを、指定したビューの右ドックへ置く。
+  // ステージ操作パネルを、指定したビューの右レールへ置く。
   private mountStageControlsPanel(inMapView: boolean): void {
     const root = inMapView ? this._hud.mapRoot : this._hud.combatRoot;
     const rightRail = hudRail(root, 'right');
@@ -225,8 +250,8 @@ export class CreativeStage extends Stage {
     camera: CameraFrame, view: ViewMode, displayTime: number,
   ): void {
     super.sync(camera, view, displayTime);
-    const ship = this.ship;
-    this.stageControlsPanel.setSpawnButtonsEnabled(ship !== null && ship.motion.alive);
+    const ship = this.controlledShip;
+    this.stageControlsPanel.setShipRequiredButtonsEnabled(ship !== null && ship.motion.alive);
     // 設定パネルは戦闘ビューでのみ出す(SPEC/GAME.md「9.2 設定パネル」)。レールは
     // 戦闘側に固定し、マップでは隠す。
     this.mountStageControlsPanel(false);
@@ -246,7 +271,7 @@ export class CreativeStage extends Stage {
     if (player) {
       this.logistics.updateLogistics(simTime, player, simSpeed, true);
       if (this.waveAttackEnabled) {
-        this.waveAttack.update(dt, player, this._dynamicSystem.all().filter(isEnemy), simTime, this);
+        this.waveAttack.update(dt, player, this._dynamicSystem.all().filter(isWaveEnemy), simTime, this);
       }
     }
   }
@@ -254,7 +279,7 @@ export class CreativeStage extends Stage {
   // 'instant' の艦が次に消化するノードの時刻。待っているノードが1つも無ければ null。
   public nextSimulationEventTime(simTime: number): number | null {
     let next: number | null = null;
-    for (const ship of this._dynamicSystem.all().filter(isModularShip)) {
+    for (const ship of this._dynamicSystem.all().filter(isPresentationStageShip)) {
       const t = ship.instantNodeTime;
       if (t !== null && t >= simTime && (next === null || t < next)) next = t;
     }
@@ -263,7 +288,7 @@ export class CreativeStage extends Stage {
 
   // ノード時刻ちょうどでノードの絶対状態へ乗り移る。
   public applySimulationEvents(simTime: number): void {
-    for (const ship of this._dynamicSystem.all().filter(isModularShip)) ship.executeInstantNodesUpTo(simTime);
+    for (const ship of this._dynamicSystem.all().filter(isPresentationStageShip)) ship.executeInstantNodesUpTo(simTime);
   }
 
   // 勝利条件を持たないモードなので、常に false。
@@ -285,7 +310,7 @@ export class CreativeStage extends Stage {
   public dispose(): void {
     super.dispose();
     this.objectPlacement.dispose();
-    this.stageControlsPanel.element.remove();
+    this.stageControlsPanel.dispose();
   }
 
   // 共通の内訳へ、波状攻撃のトグルと進行状況、手動スポーンと配置を足して直列化する。
@@ -295,7 +320,7 @@ export class CreativeStage extends Stage {
       waveAttackEnabled: this.waveAttackEnabled,
       waveAttack: this.waveAttack.serialize(),
       manualSpawn: this.manualSpawn.serialize(),
-      objectPlacement: this.objectPlacement.serialize(),
+      objectPlacement: this.placedObjectFactory.serialize(),
     };
   }
 }

@@ -1,8 +1,8 @@
 // クリエイティブモードの物体配置。配置パネルを持ち、フォームの値を検証して初期状態を組み、
 // 置くと決まった物体の指定を受け手へ渡す。配置プレビューをどの値で出すかもここが決める。
-import { OrbitingMotion } from '../../physics/celestial-motion';
 import {
-  meanMotionFromSemiMajor, orbitalElementsFromClassical, orbitalElementsOf, semiMajorFromPeriod,
+  meanMotionFromSemiMajor, orbitalElementsFromClassical, orbitalElementsOf,
+  semiMajorEccentricityFromApsides, semiMajorFromPeriod,
   stateFromOrbitalElements, timeSincePeriapsis, type OrbitalElements,
 } from '../../physics/elements';
 import { haloState, lissajousState } from '../../physics/halo';
@@ -10,13 +10,13 @@ import { addPrimaryRelative, kinematicState, type KinematicState } from '../../p
 import { secondaryFrameOf } from '../../physics/lagrange';
 import { isOccluded } from '../../physics/occlusion';
 import { ObjectPlacementPreviewView } from '../../render/creative/object-placement-preview-view';
-import { LINE_RENDER_ORDER, type LineStyle } from '../../render/line-style';
-import { EntityIdAllocator, type EntityIdAllocators } from '../dynamic/dynamic-entity/entity-id';
-import { AmmoPickup, RcsFuelPickup } from '../dynamic/dynamic-entity/pickup';
-import { isModularShip, type ModularShipInit } from '../ship/modular-ship';
-import { createBasePreset } from '../ship/ship-presets';
-import { generateRandomName } from '../random-name';
-import { generateDriftingEnemy } from '../stages/spawner/enemy-generator';
+import { LINE_RENDER_ORDER, type LineStyle } from '../../render/lines/line-style';
+import {
+  isOrbitingCelestialBody, isPresentationShip,
+  type PresentationCelestialSystem,
+  type PresentationObjectPlacementEvents,
+  type PresentationObjectPlacementRoster,
+} from '../presentation-ports';
 import { elementsFormFromState } from './duplicate-form';
 import {
   ObjectPlacerPanel, type ElementsForm, type LagrangeForm, type ObjectPlacementSelection,
@@ -26,7 +26,7 @@ import {
   validateEllipticPlacementFields, validateLagrangePlacementFields,
   type PlacementFieldIssue,
 } from './placement-validation';
-import { orbitSlotFromHalo, orbitSlotFromLissajous } from '../navigation/orbit-slot-source';
+import { orbitSlotFromHalo, orbitSlotFromLissajous } from '../navigation/orbit-slot-builders';
 import type { OrbitSlotOrbit } from '../navigation/orbit-slot';
 import { MARKER_PRIORITY } from '../marker/marker-priority';
 import { pointPlacement } from '../marker/marker-placement';
@@ -35,13 +35,9 @@ import type * as THREE from 'three/webgpu';
 import type { Vec3 } from '../../math/vec3';
 import type { CelestialBody } from '../../physics/celestial-body';
 import type { CameraFrame } from '../../render/camera/camera-frame';
-import type { CelestialSystem } from '../celestial/celestial-system';
-import type { DynamicEntity } from '../dynamic/dynamic-entity/dynamic-entity';
-import type { DynamicEntityKind } from '../dynamic/dynamic-entity/entity-kind';
-import type { EntityRoster } from '../dynamic/entity-roster';
-import type { RunEventSink } from '../run-events';
+import type { DynamicEntityKind } from '../dynamic/entity/entity-kind';
 import type { HudLayers } from '../hud/hud-layers';
-import type { MarkerDeclaration } from '../../marker/marker-declaration';
+import type { MarkerDeclaration } from '../../marker-kit/marker-declaration';
 import type { ViewMode } from '../view/view-mode';
 
 // 軌道上へ配置できる自機の上限隻数。
@@ -63,19 +59,9 @@ const DEG = Math.PI / 180;
 // 配置プレビューの ▷ マーカーの id。
 const PREVIEW_MARKER_ID = 'creative-preview';
 
-// 置くと決まった物体。自機は実体ではなく配置の指定で表す。
-export type PlacedObject =
-  | { readonly kind: 'ship'; readonly init: ModularShipInit }
-  | { readonly kind: 'entity'; readonly entity: DynamicEntity };
-
-// 配置した自機の id の、次に発番する連番。
-export interface SerializedObjectPlacement {
-  readonly playerIdAllocator: number;
-}
-
 // 検証を通った配置の指定の受け手。実体を作るのは受け手の側。軌道標識は実体ではないので
 // 別の口へ渡す。
-export interface ObjectPlacementSink {
+interface ObjectPlacementSink {
   placeObject(name: string, selection: ObjectPlacementSelection, state: KinematicState): void;
   placeOrbitSlot(name: string, orbit: OrbitSlotOrbit): void;
 }
@@ -85,46 +71,40 @@ export class ObjectPlacement {
   private readonly previewView: ObjectPlacementPreviewView;
   // このフレームのプレビュー ▷ マーカーの宣言。
   private readonly declarations: MarkerDeclaration[] = [];
-  private readonly playerIdAllocator: EntityIdAllocator;
 
   // 配置パネルとプレビューの表示資源を組む。placements は検証を通った配置の指定の受け手。
-  // playerIdCounter は配置した自機の id の次に発番する連番で、省けば連番の初めから発番する。
   public constructor(
     hud: HudLayers,
-    private readonly scene: THREE.Scene,
-    private readonly roster: EntityRoster,
-    private readonly idAllocators: EntityIdAllocators,
-    private readonly events: RunEventSink,
-    private readonly celestialSystem: CelestialSystem,
+    scene: THREE.Scene,
+    private readonly roster: PresentationObjectPlacementRoster,
+    private readonly events: PresentationObjectPlacementEvents,
+    private readonly celestialSystem: PresentationCelestialSystem,
     private readonly placements: ObjectPlacementSink,
-    playerIdCounter = 0,
   ) {
-    this.playerIdAllocator = new EntityIdAllocator('creative-player-', playerIdCounter);
-
     this.previewView = new ObjectPlacementPreviewView(scene, PREVIEW_LINE_STYLE);
 
     this.panel = new ObjectPlacerPanel(celestialSystem, hud.overlayManager);
     this.panel.onConfirm = (name, form) => this.place(name, form);
   }
 
-  // 配置した自機の id の連番を直列化した形へ畳む。
-  public serialize(): SerializedObjectPlacement {
-    return { playerIdAllocator: this.playerIdAllocator.serialize() };
-  }
-
   // オブジェクト配置モーダルを開く。focusId が基準天体になれる ID なら、基準天体の初期選択に使う。
-  public openObjectPlacer(focusId?: string): void {
-    this.panel.open(focusId !== undefined ? { kind: 'body', celestialBody: focusId as ReferenceCelestialBody } : undefined);
+  public openObjectPlacer(focusId?: string | null): void {
+    this.panel.open(focusId != null ? { kind: 'body', celestialBody: focusId as ReferenceCelestialBody } : undefined);
   }
 
   // 種類と軌道要素を引き継いで配置パネルを開く。state を軌道要素へ逆算できないときは、
-  // 種類だけを引き継ぎ、軌道を複製できなかったことを記録する。
+  // 種類だけを引き継ぎ、軌道を複製できなかったことを記録する。素材は手動配置の対象ではない
+  // ので、複製はできない。配置パネルを前回の値で開く。
   public openObjectPlacerForDuplicate(entityKind: DynamicEntityKind, state: KinematicState): void {
+    if (entityKind === 'material') {
+      this.panel.open();
+      return;
+    }
     // entityKind をフォームの種類へ写し、軌道要素への逆算を試す。
     const selection: ObjectPlacementSelection = entityKind === 'player' ? 'combat-ship'
       : entityKind === 'base' ? 'base-ship' : entityKind;
     const form = elementsFormFromState(
-      state, this.celestialSystem, state.t, this.celestialSystem.origin.id);
+      state, this.celestialSystem, state.t, this.celestialSystem.originId);
     if (form) {
       this.panel.open({ kind: 'form', selection, form });
       return;
@@ -191,7 +171,7 @@ export class ObjectPlacement {
   // 検証に落ちるか状態を組めなければ、落ちた理由を記録して何も渡さない。
   private place(name: string, form: ObjectPlacerForm): void {
     // combat/base preset は同じ ModularShip 上限を共有する(SPEC GAME.md 9.1)。
-    if (reachesPlacedShipLimit(form.selection, this.roster.all().filter(isModularShip).length)) {
+    if (reachesPlacedShipLimit(form.selection, this.roster.all().filter(isPresentationShip).length)) {
       this.events.record({ kind: 'shipPlacementLimitReached', limit: MAX_PLACED_SHIPS });
       return;
     }
@@ -211,53 +191,6 @@ export class ObjectPlacement {
     }
   }
 
-  // 種類ごとに実体を作り、id を採番して、空欄の名前を種類ごとの既定名で埋める。
-  public createObject(name: string, selection: ObjectPlacementSelection, state: KinematicState): PlacedObject {
-    // 自機は生成引数、それ以外は実体として返す。
-    switch (selection) {
-      case 'combat-ship': {
-        const id = this.playerIdAllocator.next();
-        return { kind: 'ship', init: { name: name.trim() || generateRandomName('player'), state, id } };
-      }
-      case 'enemy': {
-        const finalName = name.trim() || generateRandomName('enemy');
-        return {
-          kind: 'entity',
-          entity: generateDriftingEnemy(
-            finalName, state, '#ff6a00', '#ff6a00', this.scene, this.idAllocators,
-          ),
-        };
-      }
-      case 'ammo':
-        {
-          const finalName = name.trim() || generateRandomName('ammo');
-        return {
-          kind: 'entity',
-          entity: AmmoPickup.create({ state, name: finalName }, this.scene, this.idAllocators),
-        };
-        }
-      case 'fuel':
-        {
-          const finalName = name.trim() || generateRandomName('fuel');
-        return {
-          kind: 'entity',
-          entity: RcsFuelPickup.create({ state, name: finalName }, this.scene, this.idAllocators),
-        };
-        }
-      case 'base-ship': {
-        const id = this.playerIdAllocator.next();
-        return {
-          kind: 'ship',
-          init: {
-            name: name.trim() || generateRandomName('base'), state, id, assembly: createBasePreset(),
-          },
-        };
-      }
-      case 'orbit-slot':
-        throw new Error('createObject: 軌道標識は実体ではないのでここには来ない');
-    }
-  }
-
   // フォームの placementMode に応じて、軌道要素指定かラグランジュ点指定で初期状態を組む。
   private buildInitialState(form: ObjectPlacerForm): KinematicState {
     if (form.placementMode === 'lagrange') return this.buildLagrangeState(form);
@@ -267,7 +200,7 @@ export class ObjectPlacement {
   // ラグランジュ点まわりのハロー/リサジュー軌道の初期状態を組む。
   private buildLagrangeState(form: LagrangeForm): KinematicState {
     const motion = this.celestialSystem.entityOf(form.lagrangeSecondary).motion;
-    if (!(motion instanceof OrbitingMotion)) {
+    if (!isOrbitingCelestialBody(motion)) {
       throw new Error(`buildLagrangeState: ${form.lagrangeSecondary} は公転していないのでラグランジュ点を持たない`);
     }
     // 現在時刻の主天体・副天体系から、ハロー/リサジュー軌道の初期状態を算出する。
@@ -310,7 +243,7 @@ export class ObjectPlacement {
   // ラグランジュ点指定のフォームから、系と族の1メンバーを指す標識の記述を組む。
   private buildLagrangeSlotOrbit(form: LagrangeForm): OrbitSlotOrbit {
     const motion = this.celestialSystem.entityOf(form.lagrangeSecondary).motion;
-    if (!(motion instanceof OrbitingMotion)) {
+    if (!isOrbitingCelestialBody(motion)) {
       throw new Error(`buildSlotOrbit: ${form.lagrangeSecondary} は公転していないのでラグランジュ点を持たない`);
     }
     const secondaryId = form.lagrangeSecondary;
@@ -328,7 +261,7 @@ export class ObjectPlacement {
     if (form.sizeMode === 'apsides') {
       const rp = center.def.radius + form.peAltKm * 1e3;
       const ra = center.def.radius + form.apAltKm * 1e3;
-      return { a: (rp + ra) / 2, e: (ra - rp) / (ra + rp) };
+      return semiMajorEccentricityFromApsides(rp, ra);
     }
     if (form.sizeMode === 'semiMajorEcc') return { a: form.semiMajorKm * 1e3, e: form.eccentricity };
     return { a: semiMajorFromPeriod(form.periodHours * 3600, center.def.mu), e: form.eccentricity };

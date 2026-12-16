@@ -1,22 +1,23 @@
-// 軌道上の弾薬/RCS燃料補給ピックアップの投入・回収・デスポーンを担う。
+// 軌道上の弾薬/RCS燃料/素材補給ピックアップの投入・回収・デスポーンを担う。
 import { randomQuat } from '../../../math/quat';
 import { randSym } from '../../../math/random';
-import { add, addScaled, len, lenSq, randVec, rotateAxis, sub, v3 } from '../../../math/vec3';
+import { add, addScaled, len, lenSq, randVec, rotateAxis, sub, v3, type Vec3 } from '../../../math/vec3';
 import {
-  AmmoPickup, AMMO_PICKUP_MAGS, AMMO_PICKUP_RADIUS, isAmmoPickup,
-  isRcsFuelPickup, RcsFuelPickup, RCS_FUEL_PICKUP_RADIUS, RCS_FUEL_PICKUP_AMOUNT,
-} from '../../dynamic/dynamic-entity/pickup';
+  AmmoPickup, AMMO_PICKUP_RADIUS, isAmmoPickup,
+  isMaterialPickup, isRcsFuelPickup, MaterialPickup, MATERIAL_PICKUP_RADIUS,
+  RcsFuelPickup, RCS_FUEL_PICKUP_RADIUS, RCS_FUEL_PICKUP_AMOUNT,
+} from '../../dynamic/entity/pickup';
 import { kinematicState, orbitAxes, type KinematicState } from '../../../physics/kinematic-state';
 import type * as THREE from 'three/webgpu';
 import type { Attitude } from '../../../physics/attitude';
 import type { ModularShip } from '../../ship/modular-ship';
-import type { EntityRoster } from '../../dynamic/entity-roster';
+import type { EntityRoster } from '../../dynamic/entity-registry';
 import type { EntityRegistry } from '../../dynamic/entity-registry';
 import type { SimSpeedManager } from '../../dynamic/sim-speed-manager';
-import type { FormationRole } from '../../dynamic/dynamic-entity/entity-kind';
 
 export interface SerializedLogistics {
   readonly resupplyCheckAt: number;
+  // 弾薬の自動投入を有効にしているか。保存キーなので名前を据え置く。
   readonly resupplyEnabled: boolean;
   readonly rcsFuelResupplyEnabled: boolean;
 }
@@ -52,21 +53,32 @@ export function phaseShiftedBy(state: KinematicState<'eci'>, dist: number): Kine
   return kinematicState<'eci'>(state.t, rotateAxis(state.r, hHat, ang), rotateAxis(state.v, hHat, ang));
 }
 
-// 撃破ドロップのマガジン数の内訳(SPEC GAME.md 8)。盾役は補給の既定と同じ数、攻撃担当とエネルギー供給役は
-// それより少なく、陣形に属さない敵はさらに少ない。
-const DROP_MAGS_ATTACKER = 4;
-const DROP_MAGS_OTHER = 2;
+// 撃破ドロップが持つマガジン数(SPEC GAME.md 8)。落とした敵によらず 2。
+export const DROP_MAGS = 2;
 
-// 落とした敵の陣形での役割から、撃破ドロップのマガジン数を決める。
-export function dropMagsOf(formationRole: FormationRole | null): number {
-  if (formationRole === 'shield') return AMMO_PICKUP_MAGS;
-  if (formationRole === 'attacker' || formationRole === 'energy') return DROP_MAGS_ATTACKER;
-  return DROP_MAGS_OTHER;
+// モジュールの最大 HP 1 あたりの素材量 [素材/HP]。
+export const MATERIAL_PER_MODULE_MAX_HP = 1;
+
+// 撃破した敵の全モジュールの最大 HP の合計から、撃破ドロップの素材量 [kg] を決める。
+// 値が無い・有限でない敵からは出さない。
+export function dropMaterialOf(enemy: { readonly totalModuleMaxHp?: number }): number {
+  const total = enemy.totalModuleMaxHp;
+  if (total === undefined || !Number.isFinite(total) || total <= 0) return 0;
+  return total * MATERIAL_PER_MODULE_MAX_HP;
+}
+
+// 撃破ドロップの放出速度。自機の速度へ「自機から見た敵機の相対速度」の 0.15 倍を足し、
+// 小さな乱れを加える。自機がいないときは敵機の速度を引き継ぐ。
+function dropVelocity(state: KinematicState, playerState: KinematicState | null): Vec3 {
+  if (playerState === null) return state.v;
+  return add(
+    addScaled(playerState.v, sub(state.v, playerState.v), DROP_RELATIVE_VELOCITY_KEEP), randVec(1.5),
+  );
 }
 
 export class Logistics {
   // 弾薬補給を自動投入するかどうか。回収・デスポーンはこの値によらず走る。
-  private _resupplyEnabled: boolean;
+  private _ammoResupplyEnabled: boolean;
   // RCS燃料を自動投入するかどうか。弾薬設定とは独立している。
   private _rcsFuelResupplyEnabled: boolean;
 
@@ -78,10 +90,10 @@ export class Logistics {
     private readonly dynamicSystem: EntityRegistry & EntityRoster,
     automaticResupply: boolean,
     private resupplyCheckAt = 0,
-    resupplyEnabled = true,
+    ammoResupplyEnabled = true,
     rcsFuelResupplyEnabled = true,
   ) {
-    this._resupplyEnabled = automaticResupply && resupplyEnabled;
+    this._ammoResupplyEnabled = automaticResupply && ammoResupplyEnabled;
     this._rcsFuelResupplyEnabled = automaticResupply && rcsFuelResupplyEnabled;
   }
 
@@ -100,16 +112,16 @@ export class Logistics {
     );
   }
 
-  public get resupplyEnabled(): boolean { return this._resupplyEnabled; }
+  public get ammoResupplyEnabled(): boolean { return this._ammoResupplyEnabled; }
   public get rcsFuelResupplyEnabled(): boolean { return this._rcsFuelResupplyEnabled; }
 
   // 弾薬補給の自動投入の可否を切り替える。
-  public setResupplyEnabled(on: boolean): void {
-    this._resupplyEnabled = on;
+  public setAmmoResupplyEnabled(on: boolean): void {
+    this._ammoResupplyEnabled = on;
   }
 
   // RCS燃料の自動投入の可否を切り替える。
-  public setFuelResupplyEnabled(on: boolean): void {
+  public setRcsFuelResupplyEnabled(on: boolean): void {
     this._rcsFuelResupplyEnabled = on;
   }
 
@@ -160,13 +172,9 @@ export class Logistics {
   // 自機が居ないときは state の速度を引き継ぐ。補給は mags のマガジン数を持ち、以後は通常の補給と同じ
   // 回収・遠方デスポーンの規則に従う。
   public dropAt(state: KinematicState, playerState: KinematicState | null, mags: number): void {
-    // 自機が居ればその速度を基準に、敵機との相対速度の一部だけを乗せる。
-    const baseV = playerState === null
-      ? state.v
-      : addScaled(playerState.v, sub(state.v, playerState.v), DROP_RELATIVE_VELOCITY_KEEP);
     const ammoPickup = AmmoPickup.create(
       {
-        state: kinematicState<'eci'>(state.t, state.r, add(baseV, randVec(1.5))),
+        state: kinematicState<'eci'>(state.t, state.r, dropVelocity(state, playerState)),
         att: randomPickupAttitude(),
       },
       this._scene,
@@ -174,6 +182,24 @@ export class Logistics {
       mags,
     );
     this.dynamicSystem.add(ammoPickup);
+  }
+
+  // 撃破時に、敵機の位置へ素材ピックアップを materialKg [kg] ぶん落とす。素材量が 0 以下なら
+  // 出さない。放出速度は弾薬補給と同じ規則で、以後は通常の補給と同じ回収・遠方デスポーンの規則に従う。
+  public dropMaterialAt(
+    state: KinematicState, playerState: KinematicState | null, materialKg: number,
+  ): void {
+    if (!Number.isFinite(materialKg) || materialKg <= 0) return;
+    const materialPickup = MaterialPickup.create(
+      {
+        state: kinematicState<'eci'>(state.t, state.r, dropVelocity(state, playerState)),
+        att: randomPickupAttitude(),
+      },
+      this._scene,
+      this.dynamicSystem.idAllocators,
+      materialKg,
+    );
+    this.dynamicSystem.add(materialPickup);
   }
 
   // 近傍の補給を回収し、遠方のものをデスポーンし、残弾・残燃料が少なければ定期的に新規投入する。
@@ -184,16 +210,18 @@ export class Logistics {
   ): void {
     this.absorbNearbyAmmoPickups(player);
     this.absorbNearbyRcsFuelPickups(player);
-    const canResupplyAmmo = this._resupplyEnabled && simSpeed.canResupplyAmmo;
-    const canResupplyFuel = this._rcsFuelResupplyEnabled && simSpeed.canResupplyAmmo;
+    this.absorbNearbyMaterialPickups(player);
+    const canResupplyAmmo = this._ammoResupplyEnabled && simSpeed.canResupply;
+    const canResupplyFuel = this._rcsFuelResupplyEnabled && simSpeed.canResupply;
     this.despawnFarAmmoPickups(player, respawnOnDespawn && canResupplyAmmo);
     this.despawnFarRcsFuelPickups(player, respawnOnDespawn && canResupplyFuel);
+    this.despawnFarMaterialPickups(player);
 
     // 投入できない間は次回判定時刻を進めず、再開した直後のフレームで判定させる。
     if (!canResupplyAmmo && !canResupplyFuel) return;
     if (simTime < this.resupplyCheckAt) return;
     this.resupplyCheckAt = simTime + LOGISTICS_CHECK_INTERVAL;
-    if (canResupplyAmmo && player.magsLeft < LOGISTICS_LOW_MAGS && this.liveAmmoPickupCount() < MAX_ACTIVE_AMMO_PICKUPS) {
+    if (canResupplyAmmo && player.ammo.mags < LOGISTICS_LOW_MAGS && this.liveAmmoPickupCount() < MAX_ACTIVE_AMMO_PICKUPS) {
       this.spawnForPlayer(player);
     }
     if (canResupplyFuel && this.shouldResupplyFuel(player) && this.liveRcsFuelPickupCount() < MAX_ACTIVE_RCS_FUEL_PICKUPS) {
@@ -205,7 +233,7 @@ export class Logistics {
   public serialize(): SerializedLogistics {
     return {
       resupplyCheckAt: this.resupplyCheckAt,
-      resupplyEnabled: this._resupplyEnabled,
+      resupplyEnabled: this._ammoResupplyEnabled,
       rcsFuelResupplyEnabled: this._rcsFuelResupplyEnabled,
     };
   }
@@ -285,6 +313,32 @@ export class Logistics {
     for (let i = 0; i < respawn && count < MAX_ACTIVE_AMMO_PICKUPS; i++) {
       this.spawnForPlayer(player);
       count++;
+    }
+  }
+
+  // 回収半径内の生存中素材ピックアップを吸収し、自艦に積載する。
+  private absorbNearbyMaterialPickups(player: ModularShip): void {
+    for (const pickup of this.dynamicSystem.all().filter(isMaterialPickup)) {
+      if (!pickup.motion.alive) continue;
+      if (
+        lenSq(sub(pickup.motion.state.r, player.motion.state.r))
+        >= MATERIAL_PICKUP_RADIUS * MATERIAL_PICKUP_RADIUS
+      ) continue;
+      // 取り込んで消し、取り込んだことを記録する
+      pickup.motion.kill();
+      player.stowMaterial(pickup.materialKg);
+      this.dynamicSystem.events.record({ kind: 'materialPickedUp', amount: pickup.materialKg });
+    }
+  }
+
+  // デスポーン距離を超えた生存中素材ピックアップを消す。再投入はしない。
+  private despawnFarMaterialPickups(player: ModularShip): void {
+    for (const pickup of this.dynamicSystem.all().filter(isMaterialPickup)) {
+      if (!pickup.motion.alive) continue;
+      if (len(sub(
+        pickup.motion.state.r, player.motion.state.r,
+      )) <= LOGISTICS_DESPAWN_DIST) continue;
+      pickup.motion.kill();
     }
   }
 

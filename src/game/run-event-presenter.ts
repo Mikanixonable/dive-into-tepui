@@ -1,10 +1,10 @@
 // 直近のシミュレーション進行で記録されたイベントを読み、そのフレームで再生する効果音やトースト通知へ変換・反映するプレゼンテーション層。
 // 文面とキーのラベルはここで組む。
-import { KEY_MAPPING as K } from '../input/key-mapping';
+import { KEY_MAPPING as K } from '../input-devices/key-mapping';
 import { MAX_PHYS_SIM_SPEED } from './dynamic/sim-speed-manager';
 import { THROTTLE_LABELS, THROTTLE_LEVELS } from './player/throttle';
 import { len, sub } from '../math/vec3';
-import type { Notifier } from '../hud/notifier';
+import type { Notifier } from '../hud-kit/notifier';
 import type { SoundCue } from '../audio/sfx/sound-cue';
 import type { WorldSound } from '../audio/sfx/world-sfx';
 import type { UiSoundQueue } from './ui-sound-queue';
@@ -18,6 +18,8 @@ const CORRUPTION_TOAST_MS = 60000;
 // 鹵獲の告知を出す時間と、授与の後で出し始めるまでの遅れ [ms]。撃墜の演出と重ならないよう遅らせる(SPEC GAME.md 3.1)。
 const SALVAGE_TOAST_MS = 3000;
 const SALVAGE_TOAST_DELAY_MS = 500;
+// 遺物の発見は由来を読ませるので、授与より長く出す。
+const RELIC_TOAST_MS = 8000;
 
 // 自然損耗の理由ごとの文言。cause を足すと文言の追加漏れが型検査で落ちる。
 const ENEMY_LOSS_TEXT: Record<Exclude<EnemyDeathCause, 'killed'>, string> = {
@@ -50,10 +52,23 @@ function corruptionMessage(phase: string, dt: number, simDt: number, detail: str
   return `シミュレーション状態が壊れました(NaN/Infinity)。phase=${phase} dt=${dt} simDt=${simDt} — ${detail}`;
 }
 
-// 出来事 body が伴うゲーム世界の効果音。音を伴わない出来事なら null。
-function worldSoundOf(body: RunEventBody): WorldSound | null {
+// 音を宣言するフレームの時計。実時刻 nowMs [ms] に表示時刻 displayTime [sim s] を、倍率 simSpeed で描いている。
+export interface SoundFrameClock {
+  readonly nowMs: number;
+  readonly displayTime: number;
+  readonly simSpeed: number;
+}
+
+// シミュレーション時刻 t の出来事が画面に現れる実時刻 [s]。
+function realTimeOf(clock: SoundFrameClock, t: number): number {
+  return clock.nowMs / 1000 + (t - clock.displayTime) / Math.max(clock.simSpeed, 1e-9);
+}
+
+// 出来事 body が伴うゲーム世界の効果音。音を伴わない出来事なら null。発砲音は、発射が画面に現れる
+// 実時刻に鳴らす。
+function worldSoundOf(body: RunEventBody, clock: SoundFrameClock): WorldSound | null {
   switch (body.kind) {
-    case 'gunFired': return { kind: 'fire' };
+    case 'gunFired': return { kind: 'fire', at: realTimeOf(clock, body.muzzleState.t) };
     case 'gunSpunUp': return { kind: 'spinUp' };
     case 'gunDryFired': return { kind: 'emptyClick' };
     case 'gunMagazineFed': return { kind: 'magFeed' };
@@ -69,16 +84,20 @@ function worldSoundOf(body: RunEventBody): WorldSound | null {
     case 'altitudeWarned': return { kind: 'altAlarm' };
     case 'boosterDecoupled': return { kind: 'decouple' };
     case 'ammoPickedUp':
-    case 'rcsFuelPickedUp': return { kind: 'pickup' };
+    case 'rcsFuelPickedUp':
+    case 'materialPickedUp':
+    case 'magazineAdded':
+    case 'rcsFuelRefilled': return { kind: 'pickup' };
+    case 'baseFuelRefilled': return body.ships > 0 ? { kind: 'pickup' } : null;
     default: return null;
   }
 }
 
-// 出来事 events が伴うゲーム世界の効果音の宣言。id は出来事の通し番号。
-export function worldSoundCues(events: readonly RunEvent[]): SoundCue<WorldSound>[] {
+// 出来事 events が伴うゲーム世界の効果音の宣言。id は出来事の通し番号、clock は宣言するフレームの時計。
+export function worldSoundCues(events: readonly RunEvent[], clock: SoundFrameClock): SoundCue<WorldSound>[] {
   const cues: SoundCue<WorldSound>[] = [];
   for (const { seq, body } of events) {
-    const sound = worldSoundOf(body);
+    const sound = worldSoundOf(body, clock);
     if (sound !== null) cues.push({ id: seq, sound });
   }
   return cues;
@@ -103,8 +122,18 @@ export class RunEventPresenter {
     }
   }
 
-  // イベント1件を、対応する UI 効果音やトースト通知へ変換して発行する。
+  // イベント1件を、対応する UI 効果音やトースト通知へ変換して発行する。区画ごとに、担当する種類だけを
+  // 読み、他の区画の種類には触れない。
   private show(body: RunEventBody): void {
+    this.showTimeAndFaults(body);
+    this.showCombatAndFlight(body);
+    this.showSupply(body);
+    this.showManeuver(body);
+    this.showOperation(body);
+  }
+
+  // 時間加速・自動ワープと、機体状態の汚染の告知。
+  private showTimeAndFaults(body: RunEventBody): void {
     switch (body.kind) {
       case 'simSpeedChanged': {
         this.uiSounds.push('warp');
@@ -113,17 +142,23 @@ export class RunEventPresenter {
         this.notifier.hint(`時間加速 ×${body.speed}${gated}`, undefined, 'nav');
         return;
       }
-      case 'autoWarpStarted':
-        this.notifier.hint('ノードへ自動ワープ開始', undefined, 'nav');
+      case 'autoWarpStarted': {
+        const message = body.target === 'node' ? 'ノードへ自動ワープ開始'
+          : body.target === 'navigationCommand' ? '航行指令の到着へ自動ワープ開始'
+          : '次の出来事へ自動ワープ開始';
+        this.notifier.hint(message, undefined, 'nav');
         return;
+      }
       case 'autoWarpCancelled':
         this.notifier.hint('自動ワープ解除', undefined, 'nav');
         return;
-      case 'autoWarpUnavailable':
-        this.notifier.hint(body.reason === 'noNode'
-          ? `マニューバノードがありません ([${K.toggleMapMode.label}] で計画)`
-          : 'ノード時刻を通過しています', undefined, 'warn');
+      case 'autoWarpUnavailable': {
+        const message = body.reason === 'noEvent'
+          ? `次の出来事がありません ([${K.toggleMapMode.label}] で計画)`
+          : body.reason === 'eventPassed' ? '出来事の時刻が近すぎます' : 'ノード時刻を通過しています';
+        this.notifier.hint(message, undefined, 'warn');
         return;
+      }
       case 'controlledStateCorrupted': {
         const detail = `controlled ${describeState(body.state)} ${describeAttitude(body.attitude)} simTime=${body.simTime}`;
         this.showCorruption(corruptionMessage(body.phase, body.dt, body.simDt, detail));
@@ -134,7 +169,13 @@ export class RunEventPresenter {
         this.showCorruption(corruptionMessage(body.phase, body.dt, body.simDt, detail));
         return;
       }
+    }
+  }
 
+  // 武装・撃破・飛行・ブースターの告知。
+  private showCombatAndFlight(body: RunEventBody): void {
+    switch (body.kind) {
+      // 機関砲の発射可否と残弾。
       case 'gunDisabled':
         this.notifier.hint('武装が損傷しており発射できない', 3000, 'warn');
         return;
@@ -142,6 +183,7 @@ export class RunEventPresenter {
         this.notifier.hint('弾薬切れ — 軌道上の補給 ▣ を回収せよ', 3000, 'warn');
         return;
 
+      // 敵機の撃破・損失と自艦の喪失。
       case 'enemyDied':
         this.notifier.hint(body.cause === 'killed'
           ? `${body.name} 撃破`
@@ -151,6 +193,7 @@ export class RunEventPresenter {
         this.notifier.hint(body.reason, undefined, 'warn');
         return;
 
+      // 高度の警告と、姿勢・スロットルのモード切り替え。
       case 'altitudeWarned':
         this.notifier.hint(`警告: 高度が${Math.round(body.threshold / 1000)}km以下です`, 3000, 'warn');
         return;
@@ -173,6 +216,7 @@ export class RunEventPresenter {
         this.notifier.hint(`姿勢微調整モード: ${body.on ? 'ON' : 'OFF'}`);
         return;
 
+      // ブースターの追加・点火・分離。
       case 'boosterLimitReached':
         this.notifier.hint(`ブースターは最大 ${body.limit} 段です`, undefined, 'warn');
         return;
@@ -193,7 +237,13 @@ export class RunEventPresenter {
       case 'boosterDecoupled':
         this.notifier.hint(`ブースター分離: 残り ${body.stages} 段`);
         return;
+    }
+  }
 
+  // 補給の投入・取り込み・補充の告知。
+  private showSupply(body: RunEventBody): void {
+    switch (body.kind) {
+      // 軌道への補給の投入。
       case 'ammoResupplyDeployed':
         this.uiSounds.push('warp');
         this.notifier.hint('付近の軌道に補給が投入された — ▣ 弾薬マーカーへ接近して回収', 5000, 'nav');
@@ -202,13 +252,39 @@ export class RunEventPresenter {
         this.uiSounds.push('warp');
         this.notifier.hint('付近の軌道に RCS 燃料補給が投入された — ◈ 燃料マーカーへ接近して回収', 5000, 'nav');
         return;
+      // 投入された補給の取り込み。
       case 'ammoPickedUp':
         this.notifier.hint(`補給取り込み — ベルト +${body.mags} 連`, 3000);
         return;
       case 'rcsFuelPickedUp':
         this.notifier.hint(`補給取り込み — RCS燃料 +${Math.round(body.fuel)} kg`, 3000);
         return;
+      case 'materialPickedUp':
+        this.notifier.hint(`素材 +${Math.round(body.amount)} kg を積載`, 3000);
+        return;
+      case 'materialStockpiled':
+        this.notifier.hint(`素材 ${Math.round(body.amount)} kg を基地「${body.baseName}」の備蓄へ移した`, 3000);
+        return;
+      // 設定パネルなどからの直接の補充。
+      case 'magazineAdded':
+        this.notifier.hint('チェーンへマガジンを1つ追加', 3000);
+        return;
+      case 'rcsFuelRefilled':
+        this.notifier.hint(body.fuel > 0
+          ? `RCS燃料を満タンに補充(+${Math.round(body.fuel)} kg)`
+          : 'RCS燃料はすでに満タン', 3000);
+        return;
+      case 'baseFuelRefilled':
+        this.notifier.hint(body.ships > 0
+          ? `基地 ${body.ships} 隻の燃料を満タンに補充`
+          : '基地がありません', 3000);
+        return;
+    }
+  }
 
+  // 軌道計画のノードの達成と脱落の告知。
+  private showManeuver(body: RunEventBody): void {
+    switch (body.kind) {
       case 'maneuverNodeApproaching':
         this.notifier.hint('マニューバ実行点に接近 — BURN ガイドの方向へ加速せよ', 5000, 'plan');
         return;
@@ -220,7 +296,15 @@ export class RunEventPresenter {
       case 'planNodesDropped':
         this.notifier.hint(`${body.ship}: 起点より前のマニューバノード ${body.count} 件を復元できません`, undefined, 'warn');
         return;
+      case 'navigationCommandExpired':
+        this.notifier.hint(`${body.ship} の航行指令は到着予定時刻を過ぎたため、失効しました`, undefined, 'warn');
+        return;
+    }
+  }
 
+  // 視点・操作対象・ターゲット・配置・鹵獲・波状攻撃の告知。
+  private showOperation(body: RunEventBody): void {
+    switch (body.kind) {
       case 'combatViewUnavailable':
         this.notifier.hint('操作できる艦または基地がいません', undefined, 'warn');
         return;
@@ -270,6 +354,23 @@ export class RunEventPresenter {
         this.notifier.toast(`波状攻撃 第${body.wave}波 接近中！`, 3000);
         return;
 
+      case 'raidForecasted': {
+        const label = body.raidKind === 'raid' ? '襲撃予報' : '増援予報';
+        const hours = Math.round(body.leadSec / 3600);
+        this.notifier.toast(`${label}: ${body.targetName}へ 敵${body.size}機 — ${hours}時間後に到達`, 5000);
+        return;
+      }
+      case 'raidArrived':
+        this.notifier.toast(
+          `${body.raidKind === 'raid' ? '襲撃' : '増援'}が${body.targetName}に到達 — 防衛戦開始`, 5000,
+        );
+        return;
+      case 'raidMissed':
+        this.notifier.toast(
+          `${body.raidKind === 'raid' ? '襲撃' : '増援'}は${body.targetName}に届かなかった`, 5000,
+        );
+        return;
+
       case 'objectPlaced':
         this.notifier.hint(`${body.name} を配置`);
         return;
@@ -297,6 +398,16 @@ export class RunEventPresenter {
 
       case 'salvageTenderArrived':
         this.notifier.hint('補給艇が鹵獲品を積んで現れた — 建造ドックへ接続すると積荷を使える', 6000);
+        return;
+
+      case 'relicReflection':
+        this.notifier.hint(
+          `微弱なレーザー反射を検出 — 距離 ${Math.round(body.distanceKm).toLocaleString('ja-JP')} km`, 5000);
+        return;
+      case 'relicDiscovered':
+        this.uiSounds.push('salvage-award');
+        setTimeout(() => this.notifier.toast(
+          `<b>遺物 ${body.name} を発見</b><br>${body.origin}`, RELIC_TOAST_MS), SALVAGE_TOAST_DELAY_MS);
         return;
 
       case 'blueprintRenamed':

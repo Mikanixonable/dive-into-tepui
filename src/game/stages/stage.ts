@@ -1,39 +1,44 @@
 // 全ステージ共通の骨格。撃破数による勝利判定・常時解放・HUD補助表示なしを既定実装として持ち、
 // 必要なステージだけ override する。
 import { isModularShip, ModularShip, type ModularShipInit } from '../ship/modular-ship';
-import { dropMagsOf, Logistics } from './stage-utils/logistics';
+import { dropMaterialOf, DROP_MAGS, Logistics } from './stage-utils/logistics';
 import { ScoreCounter } from './stage-utils/score-counter';
-import { StatusPanel } from './stage-utils/status-panel';
+import { StatusPanel } from '../hud/panels/stage-status-panel';
 import { loadEphemerisPoints } from '../../physics/ephemeris/catalog';
 import { profileAtOrNull } from '../../physics/ephemeris/profile';
 import { calendarDateToJulianDate, parseCalendarDate, type TdbJulianDate } from '../../physics/time';
 import { addPrimaryRelative, kinematicState, type KinematicState } from '../../physics/kinematic-state';
-import { v3 } from '../../math/vec3';
+import { add, dot, len, scale, sub, v3 } from '../../math/vec3';
+import { RELICS, relicById, type RelicDefinition } from '../relic-catalog';
+import { OrbitSlot } from '../navigation/orbit-slot';
+import { orbitSlotStateAt } from '../navigation/orbit-slot-state';
+import { RelicHunt } from './stage-utils/relic-hunt';
 import { solarSystem } from '../celestial/solar-system/solar-system';
+import { BODY_REVEAL_BASE, revealedAfterClear } from './body-reveal';
 import { CAMPAIGN_STAGE_RULES, type StageRules } from './stage-rules';
 import {
   crossedSalvageMilestones, nextSalvageMilestoneRemaining, nextSalvageRemaining, SALVAGE_REPEAT_EVERY,
   salvageGranted,
-} from '../ship/salvage-blueprints';
+} from '../ship/ship-salvage-blueprints';
 import { SalvageCargo } from './stage-utils/salvage-cargo';
 import type { ShipBlueprintShelf } from '../ship/ship-blueprint';
 import type * as THREE from 'three/webgpu';
-import type { Enemy } from '../dynamic/dynamic-entity/enemy';
 import type { HudLayers } from '../hud/hud-layers';
 import type { SimSpeedManager } from '../dynamic/sim-speed-manager';
 import type { CameraFrame } from '../../render/camera/camera-frame';
-import type { MarkerDeclaration } from '../../marker/marker-declaration';
-import type { ObjectAuthoring } from '../pickable/inspected-object';
+import type { MarkerDeclaration } from '../../marker-kit/marker-declaration';
+import type { PresentationStageAuthoring, PresentationStageEnemy } from '../presentation-ports';
 import type { EnemyDeathCause, PlayerLossCause, StageOutcome } from './stage-outcome';
-import { ENEMY_MAX_ATTACKERS_PER_GROUP } from '../dynamic/dynamic-entity/enemy-fire-controller';
+import { ENEMY_MAX_ATTACKERS_PER_GROUP } from '../dynamic/entity/enemy-fire-controller';
 import type { StageSimulationEvents } from './stage-simulation-events';
 import type { ControlSelection } from '../control-selection';
 import type { CommandQueue } from '../command-queue';
 import type { CelestialSystem } from '../celestial/celestial-system';
-import type { EntityRoster } from '../dynamic/entity-roster';
+import type { EntityRoster } from '../dynamic/entity-registry';
 import type { EntityRegistry } from '../dynamic/entity-registry';
 import type { OrbitSlotRegistry } from '../navigation/orbit-slot-registry';
 import type { ViewMode } from '../view/view-mode';
+import type { RaidForecastSummary } from '../raid-forecast';
 
 // 作中の日時。遠未来 UTC は定義できないため、天体力学では TDB として解釈する。ステージの epoch の
 // 宣言以外から読まない(元期は共有の定数ではなく、ステージの宣言)。
@@ -86,6 +91,8 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
   public static readonly selectKey: string | null = null;
   // 開始前に開始日時の指定画面を挟まない。挟むステージだけが true を宣言する。
   public static readonly picksStartEpoch: boolean = false;
+  // 勝敗を判定する。判定しないステージ(CREATIVE・デバッグ専用)は、判定するステージだけが true のままにする。
+  public static readonly judgesOutcome: boolean = true;
   // 選択画面でこのステージを並べるタブの名前。
   public static readonly selectGroup: string = 'ステージモード';
 
@@ -104,7 +111,7 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
   // 艦の軌道計画を自動実行させるか。既定では実行しない。
   public readonly executesPlans: boolean = false;
   // オブジェクトの配置・複製に対応するステージは自身の編集口を返す。既定では非対応。
-  public readonly authoring: ObjectAuthoring | null = null;
+  public readonly authoring: PresentationStageAuthoring | null = null;
 
   protected readonly logistics: Logistics;
   private readonly statusPanel: StatusPanel;
@@ -125,6 +132,8 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
   private readonly grantedSalvageNames = new Set<string>();
   // まだ補給艇で届けていない積荷(SPEC GAME.md 2.3)。
   protected readonly salvageCargo: SalvageCargo;
+  // 遺物の反射の検出と発見の状態(SPEC GAME.md 3.2)。勝敗を判定するステージだけが使う。
+  private readonly relicHunt: RelicHunt;
 
   public get phase(): GamePhase { return this._phase; }
   public get isPlaying(): boolean { return this._phase === 'playing'; }
@@ -132,12 +141,24 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
   public get enemiesMayFire(): boolean { return true; }
   private _result: StageResult | null = null;
   public get result(): StageResult | null { return this._result; }
-  // 勝敗と結果画面の内容を同時に確定させ、確定したことを出来事として記録する。
+  // このランで解放されている天体の id。勝利で増える。
+  private _revealedBodies: readonly string[];
+  public get revealedBodies(): readonly string[] { return this._revealedBodies; }
+  // 勝敗と結果画面の内容を同時に確定させ、確定したことを出来事として記録する。勝利したときは、
+  // そのステージに対応する天体を解放する。
   protected decide(phase: Exclude<GamePhase, 'playing'>, result: StageResult): void {
     this._phase = phase;
     this._result = result;
+    if (phase === 'won') this._revealedBodies = revealedAfterClear(this._revealedBodies, this.id);
     this._dynamicSystem.events.record({ kind: 'stageDecided' });
+    this.onDecided();
   }
+  // 決着が確定したときの、ステージ固有の締め。既定では何もしない。
+  protected onDecided(): void { }
+  // ランが畳まれるときの、ステージ固有の締め。決着を経ずに終わるランでも、ランの中だけに
+  // 残る状態をスロットへ書き戻すための出来事として吐き出す。決着時の締めと共有し、決着済み
+  // のランで呼んでも二重に効かない。既定では何もしない。
+  public onRunEnd(): void { }
   // 協力者 deps と全ステージ共通の状態から組む。省いた状態は新しいランの初期値(スコア 0・進行中・
   // 補給タイマー未経過)から始まる。固有の状態を持つ具象ステージは、自分の分を deps の直後に受け、
   // 共通の状態を末尾で受けてここへ渡す。
@@ -146,8 +167,9 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
     public readonly scoreCounter = new ScoreCounter(),
     private _phase: GamePhase = 'playing',
     logistics?: Logistics,
-    private _reinforced = false,
     salvageCargo?: SalvageCargo,
+    revealedBodies: readonly string[] = BODY_REVEAL_BASE,
+    relicHunt: RelicHunt = RelicHunt.create(),
   ) {
     const [hud, scene, dynamicSystem, celestialSystem, controlSelection, commandQueue, orbitSlots, blueprintShelf] = deps;
     this._hud = hud;
@@ -161,6 +183,8 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
     // 補給・積荷・パネルは共通部品としてここで組む。記録があるものは復元済みの値が渡る。
     this.logistics = logistics ?? new Logistics(scene, dynamicSystem, this.stageRules.automaticResupply);
     this.salvageCargo = salvageCargo ?? new SalvageCargo();
+    this._revealedBodies = revealedBodies;
+    this.relicHunt = relicHunt;
     this.statusPanel = new StatusPanel(hud.combatRoot);
   }
 
@@ -173,7 +197,6 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
     const scoreCounter = serialized?.scoreCounter;
     const phase = serialized?.phase;
     const logistics = serialized?.logistics;
-    const reinforced = serialized?.reinforced;
     // null も欠けと同じく新しいランの初期値から始める(既定引数は undefined でしか働かない)。
     return [
       scoreCounter == null ? undefined : ScoreCounter.deserialize(scoreCounter),
@@ -181,8 +204,9 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
       logistics == null
         ? undefined
         : Logistics.deserialize(logistics, scene, dynamicSystem, rules.automaticResupply),
-      reinforced ?? undefined,
       SalvageCargo.deserialize(serialized?.pendingSalvageCargo ?? null),
+      serialized?.revealedBodies ?? BODY_REVEAL_BASE,
+      RelicHunt.deserialize(serialized?.relics ?? null),
     ];
   }
 
@@ -226,6 +250,18 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
     return this._dynamicSystem.all().filter(isModularShip).find((ship) => ship.motion.alive) ?? null;
   }
 
+  // 操作対象そのものがモジュール艦ならそれ、そうでなければ null。操作艦へ直接作用する
+  // ユーザー操作はこちらを使う — ship のフォールバックでは選んでいない別の艦へ作用しうる。
+  protected get controlledShip(): ModularShip | null {
+    const controlled = this._controlSelection.current;
+    return controlled instanceof ModularShip ? controlled : null;
+  }
+
+  // この id の艦が操作対象かどうか。
+  public isControlledShip(shipId: string): boolean {
+    return this._controlSelection.current?.id === shipId;
+  }
+
   // 自機を1隻置き、操作対象が居なければそれを操作対象にする。state を省いた新規配置は
   // 既定の円軌道(defaultPlayerState)に置き、機首と上面はその位置で最も強く引く天体を基準に向ける。
   protected addPlayer(init: ModularShipInit = {}): ModularShip {
@@ -237,17 +273,30 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
   }
 
   // 状態を指定しない自機の、いまの simTime における既定の状態: ECI 原点の天体を回る、
-  // 高度 PLAYER_INITIAL_ALT・傾斜角 PLAYER_INITIAL_INC_DEG の円軌道上。
+  // 高度 PLAYER_INITIAL_ALT・傾斜角 PLAYER_INITIAL_INC_DEG の円軌道上。位相は、開始時点で
+  // 自機が中心天体の昼側に来るよう、軌道上で太陽方向に最も近い位置を選ぶ(SPEC GAME.md 2)。
   private defaultPlayerState(): KinematicState {
     const t = this._dynamicSystem.simTime;
     const center = this._celestialSystem.origin.motion;
     const radius = center.def.radius + PLAYER_INITIAL_ALT;
     const speed = Math.sqrt(center.def.mu / radius);
     const inc = (PLAYER_INITIAL_INC_DEG * Math.PI) / 180;
+    // 位相0の位置方向 r̂ と進行方向 t̂。位相 θ では
+    // pos = 半径*(r̂ cosθ + t̂ sinθ), vel = 速さ*(t̂ cosθ − r̂ sinθ)。
+    const rHat = v3(1, 0, 0);
+    const tHat = v3(0, Math.sin(inc), -Math.cos(inc));
+    const centerState = center.stateAt(t);
+    // 太陽方向へ最も近い位相。dot が最大になる θ は atan2(t̂・ŝ, r̂・ŝ)。
+    const sun = this._celestialSystem.sunDirFrom(centerState.r, t);
+    const phase = Math.atan2(dot(tHat, sun), dot(rHat, sun));
+    const cos = Math.cos(phase);
+    const sin = Math.sin(phase);
     const rel = kinematicState<'primaryRel'>(
-      t, v3(radius, 0, 0), v3(0, speed * Math.sin(inc), -speed * Math.cos(inc)),
+      t,
+      add(scale(rHat, radius * cos), scale(tHat, radius * sin)),
+      add(scale(tHat, speed * cos), scale(rHat, -speed * sin)),
     );
-    return addPrimaryRelative(center.stateAt(t), rel);
+    return addPrimaryRelative(centerState, rel);
   }
 
   // 自機の発砲を1発数える。
@@ -261,12 +310,11 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
   }
 
   // 敵を登録し、出撃数をスコアへ記録する。
-  public addEnemy(enemy: Enemy): void {
+  public addEnemy(enemy: PresentationStageEnemy): void {
     this._dynamicSystem.add(enemy);
     this.scoreCounter.recordSpawnEnemy();
   }
 
-  // 戦場に現れた敵の数。実体化を待つ敵は、実体化した時点から数える。
   // 戦場に現れた敵の数。実体化を待つ敵は、実体化した時点から数える。
   public get enemiesAppeared(): number {
     return this.scoreCounter.totalEnemiesSpawned - this._dynamicSystem.pendingEnemyCount;
@@ -276,6 +324,9 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
   protected abstract briefingHtml(): string;
   // 毎フレーム呼ぶ。台本が相手にする自艦は this.ship から引く。
   public abstract update(dt: number, simTime: number, simSpeed: SimSpeedManager): void;
+
+  // 襲撃・増援の予報のうち、表示と自動ワープが読むもの。到達時刻と種別。予報が無ければ null。
+  public nextRaidForecast(): RaidForecastSummary | null { return null; }
 
   // 時刻に固定したイベントの、次の時刻(無ければ null)と、その時刻に達したときの適用。既定ではイベントを持たない。
   public nextSimulationEventTime(_simTime: number): number | null { return null; }
@@ -299,14 +350,57 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
     };
   }
 
-  // 同じ攻撃グループで同時に発砲してよい敵の数。援護付きの周回では 1 つ減る(1 を下回らない)。
+  // 同じ攻撃グループで同時に発砲してよい敵の数。
   public get enemyAttackLimit(): number {
-    return Math.max(1, ENEMY_MAX_ATTACKERS_PER_GROUP - (this._reinforced ? 1 : 0));
+    return ENEMY_MAX_ATTACKERS_PER_GROUP;
   }
 
   // 再出撃のときの選択を、周回を始める前に当てる。省いた選択は既定のまま。
   public applyRunOptions(options: RunOptions): void {
-    this._reinforced = options.reinforced;
+    this._revealedBodies = options.revealedBodies;
+    if (this.stageClass.judgesOutcome) this.placeDiscoveredRelics(options.discoveredRelics);
+  }
+
+  // 発見済みの遺物を、新しいランの軌道標識として台帳へ置く。このランでは反射の検出を起こさない。
+  private placeDiscoveredRelics(ids: readonly string[]): void {
+    const earthRadius = this.earthRadius();
+    if (earthRadius === null) return;
+    for (const id of ids) {
+      const relic = relicById(id);
+      if (relic === null) continue;
+      this.relicHunt.markDiscovered(id);
+      this._orbitSlots.add(relic.orbit(earthRadius), relic.name);
+    }
+  }
+
+  // 地球の半径 [m]。地球が無い星系では null。
+  private earthRadius(): number | null {
+    return this._celestialSystem.findMotion('earth')?.def.radius ?? null;
+  }
+
+  // 遺物の反射の検出と発見を、操作艦の位置で判定する。遺物を置くのは勝敗を判定するステージだけ。
+  // 進行の後に呼び、艦が動いた後の位置で判定する。
+  public observeRelics(simTime: number): void {
+    if (!this.stageClass.judgesOutcome) return;
+    const earthRadius = this.earthRadius();
+    const shipR = this.controlledShip?.motion.state.r ?? null;
+    if (earthRadius === null || shipR === null) return;
+    const distanceOf = (relic: RelicDefinition): number | null => {
+      const orbit = relic.orbit(earthRadius);
+      const state = orbitSlotStateAt(new OrbitSlot(relic.id, relic.name, orbit), simTime, this._celestialSystem);
+      return state === null ? null : len(sub(shipR, state.r));
+    };
+    for (const signal of this.relicHunt.observe(RELICS, distanceOf)) {
+      if (signal.kind === 'reflection') {
+        this._dynamicSystem.events.record({ kind: 'relicReflection', distanceKm: signal.distance / 1000 });
+        continue;
+      }
+      const { relic } = signal;
+      this._orbitSlots.add(relic.orbit(earthRadius), relic.name);
+      this._dynamicSystem.events.record({
+        kind: 'relicDiscovered', id: relic.id, name: relic.name, origin: relic.origin,
+      });
+    }
   }
 
   // 交戦中の集団が 0 になった波間に、積まれた鹵獲を補給艇で届ける。既定では届けない(SPEC GAME.md 2.3)。
@@ -319,13 +413,16 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
     return null;
   }
 
-  // 敵1体の消滅を原因ごとに数えて記録する。撃破では敵機の位置へ弾薬補給を1個放出する。
-  // 撃破以外の消滅でも、残存数が 0 になれば勝利で決着させる。
-  public recordEnemyDeath(enemy: Enemy, simTime: number, cause: EnemyDeathCause = 'killed'): void {
+  // 敵1体の消滅を原因ごとに数えて記録する。撃破では敵機の位置へ弾薬補給と素材ピックアップを
+  // 1個ずつ放出する。撃破以外の消滅でも、残存数が 0 になれば勝利で決着させる。
+  public recordEnemyDeath(enemy: PresentationStageEnemy, simTime: number, cause: EnemyDeathCause = 'killed'): void {
     if (cause === 'killed') {
       const killsBefore = this.scoreCounter.kills;
       this.scoreCounter.recordKill();
-      this.logistics.dropAt(enemy.motion.state, this.ship?.motion.state ?? null, dropMagsOf(enemy.formationRole));
+      this.logistics.dropAt(enemy.motion.state, this.ship?.motion.state ?? null, DROP_MAGS);
+      this.logistics.dropMaterialAt(
+        enemy.motion.state, this.ship?.motion.state ?? null, dropMaterialOf(enemy),
+      );
       this.grantSalvageBlueprints(killsBefore);
     } else {
       this.scoreCounter.recordEnemyLoss();
@@ -389,8 +486,9 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
       scoreCounter: this.scoreCounter.serialize(),
       phase: this._phase,
       logistics: this.logistics.serialize(),
-      reinforced: this._reinforced,
       pendingSalvageCargo: this.salvageCargo.serialize(),
+      revealedBodies: this._revealedBodies,
+      relics: this.relicHunt.serialize(),
     };
   }
 }
