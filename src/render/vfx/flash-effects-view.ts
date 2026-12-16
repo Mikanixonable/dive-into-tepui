@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { flashResources, smokeResources } from '../billboard';
 import { InstancedPool } from '../instanced-pool';
-import { clamp01, lerp } from '../../math/scalar';
+import { lerp, smoothstep } from '../../math/scalar';
 import type { CameraFrame } from '../camera/camera-frame';
 import type { KinematicState } from '../../physics/kinematic-state';
 
@@ -32,8 +32,7 @@ const SMOKE_CONVERGE_START = 0.6;
 
 // 寿命に対する比 t(0..1)から、黒煙の縮み具合(1..0)を出す。
 function smokeConvergence(t: number): number {
-  const u = clamp01((t - SMOKE_CONVERGE_START) / (1 - SMOKE_CONVERGE_START));
-  return 1 - u * u * (3 - 2 * u);
+  return 1 - smoothstep(SMOKE_CONVERGE_START, 1, t);
 }
 
 export class FlashEffectsView {
