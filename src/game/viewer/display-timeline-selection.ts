@@ -1,6 +1,7 @@
 // タイムラインパネルで選ぶ座標系・表示期間・表示時刻・時刻表記を持つ。選択から両側に共通の
 // 表示期間を求め、カメラの基準と現在のビューに合わせる規則を担う。
 import { isDestroyedTarget } from './nav-target-selection';
+import { clamp01 } from '../../math/scalar';
 import type { FrameRotationSource, ReferenceFrame } from '../../physics/frame';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import type { ReferenceFrames } from '../../physics/reference-frames';
@@ -118,7 +119,7 @@ export class DisplayTimelineSelection implements DisplayTimelineSource {
       isDestroyedTarget(frame.center, roster) ? undefined : frames.frameOf(frame.center, frame.rotatingWith),
       serialized.durationKey,
       serialized.customDurationSec,
-      Math.max(0, Math.min(1, sliderT)),
+      clamp01(sliderT),
       serialized.tickLabelMode,
       serialized.showElementTimes,
       serialized.followCamera,
@@ -170,7 +171,7 @@ export class DisplayTimelineSelection implements DisplayTimelineSource {
   // 現在からの相対時刻 sec(負なら過去側)へスクラブ位置を移す。時間軸 [−durationSec, +durationSec]
   // の範囲へ収める。
   public jumpToTime(sec: number, durationSec: number): void {
-    this._sliderT = Math.max(0, Math.min(1, 0.5 + sec / (2 * durationSec)));
+    this._sliderT = clamp01(0.5 + sec / (2 * durationSec));
   }
 
   // 時刻ラベルの表記を mode へ切り替える。

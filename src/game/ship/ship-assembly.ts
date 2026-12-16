@@ -4,6 +4,7 @@ import {
   finiteQuat, LOCAL_UP, Q_IDENTITY, qFromAxisAngle, qMul,
 } from '../../math/quat';
 import { finiteVec, v3 } from '../../math/vec3';
+import { clamp01 } from '../../math/scalar';
 import {
   SHIP_MODULE_CATALOG, type ShipModuleCatalog,
 } from './ship-module-catalog';
@@ -394,7 +395,7 @@ export class ShipAssembly {
       throw new Error(`not a deployable module: ${id}`);
     }
     if (!Number.isFinite(deployed)) throw new Error(`deployment must be finite: ${id}`);
-    node.instance.deployed = Math.max(0, Math.min(1, deployed));
+    node.instance.deployed = clamp01(deployed);
   }
 
   // 機関砲 id の弾薬を ammo へ置き換える。装填中の残弾は装弾数まで、予備は 0 以上の整数へ収める。

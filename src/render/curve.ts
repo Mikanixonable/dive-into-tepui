@@ -3,6 +3,7 @@
 
 import * as THREE from 'three/webgpu';
 import { MaxHeap } from '../math/max-heap';
+import { clamp01 } from '../math/scalar';
 import { CameraScale } from './camera/camera-scale';
 import type { LineStyle } from './lines/line-style';
 import { markOverlay } from './pipeline/lit-layer';
@@ -66,7 +67,7 @@ function projectToSegment(
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const lenSq = dx * dx + dy * dy + dz * dz;
   const t = lenSq > 0
-    ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy + (pz - az) * dz) / lenSq))
+    ? clamp01(((px - ax) * dx + (py - ay) * dy + (pz - az) * dz) / lenSq)
     : 0;
   return out.set(ax + dx * t, ay + dy * t, az + dz * t);
 }
@@ -481,7 +482,7 @@ export function buildHermiteCurve(knots: CurveKnots, maxCount: number): HermiteC
       if (ts[mid]! <= t) lo = mid; else hi = mid - 1;
     }
     const h = ts[lo + 1]! - ts[lo]!;
-    const s = Math.max(0, Math.min(1, (t - ts[lo]!) / h));
+    const s = clamp01((t - ts[lo]!) / h);
     // エルミート基底の重み。接線の項は区間幅 h を掛けて、区間内の変数 s の微分へ直す。
     const s2 = s * s, s3 = s2 * s;
     const w0 = 2 * s3 - 3 * s2 + 1, w1 = (s3 - 2 * s2 + s) * h;

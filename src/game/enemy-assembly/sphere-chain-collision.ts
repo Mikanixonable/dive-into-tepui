@@ -5,6 +5,7 @@ import { qInvert, qRotate, qSlerp, type Quat } from '../../math/quat';
 import { kinematicState, type KinematicState } from '../../physics/kinematic-state';
 import { linearSphereContact } from '../../physics/sphere-contact';
 import type { SphereHit } from '../../math/triangle-mesh';
+import { clamp01 } from '../../math/scalar';
 
 /** 判定用の球1個。中心・半径とも敵ローカル座標。 */
 export interface CollisionSphere {
@@ -173,7 +174,7 @@ function segmentSphereDistanceSq(start: Vec3, end: Vec3, sphere: CollisionSphere
   const pz = sphere.cz - start.z;
   // 球の中心に最も近い線分上の点を、媒介変数 t ∈ [0, 1] で取る
   const lengthSq = dx * dx + dy * dy + dz * dz;
-  const t = lengthSq > 0 ? Math.min(1, Math.max(0, (px * dx + py * dy + pz * dz) / lengthSq)) : 0;
+  const t = lengthSq > 0 ? clamp01((px * dx + py * dy + pz * dz) / lengthSq) : 0;
   const qx = px - dx * t;
   const qy = py - dy * t;
   const qz = pz - dz * t;

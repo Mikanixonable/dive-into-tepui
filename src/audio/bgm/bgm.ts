@@ -4,6 +4,7 @@ import { BGM_TRACKS } from './tracks/tracks';
 import { Conductor } from './conductor';
 import type { AudioEngine } from '../audio-engine';
 import { trackCycleDurationSec } from './track-cycle';
+import { clamp01 } from '../../math/scalar';
 
 const PUMP_INTERVAL_MS = 120; // スケジューラを回す間隔
 const LOOKAHEAD_SEC = 0.6; // まとめてスケジュールする先読みの幅。タイマーの揺れをこの幅で吸収する
@@ -19,7 +20,7 @@ export function parseBgmVolume(text: string | null): number {
   if (text === null) return DEFAULT_BGM_VOLUME;
   const vol = Number.parseFloat(text);
   if (Number.isNaN(vol)) return DEFAULT_BGM_VOLUME;
-  return Math.min(1, Math.max(0, vol));
+  return clamp01(vol);
 }
 
 // ユーザー音量を保存文字列へ書き出す。

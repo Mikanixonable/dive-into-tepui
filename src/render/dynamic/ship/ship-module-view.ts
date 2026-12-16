@@ -4,6 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { qNormalize } from '../../../math/quat';
 import { add, sub, v3, type Vec3 } from '../../../math/vec3';
+import { clamp01 } from '../../../math/scalar';
 import { deployablePanelPoses, type DeployablePanelKind } from '../../../physics/ship-panel-layout';
 import { disposeOwnedRenderResources } from '../../dispose-owned-render-resources';
 import { markLitOpaque, markOverlay, markShadowCaster } from '../../pipeline/lit-layer';
@@ -169,7 +170,7 @@ export class ShipModuleView {
       });
     }
     // 強さを殻の色・不透明度へ掛ける。
-    const intensity = Math.min(1, Math.max(0, emphasis.intensity));
+    const intensity = clamp01(emphasis.intensity);
     if (outlined) {
       shell.outline.opacity = OUTLINE_OPACITY * intensity;
     } else {

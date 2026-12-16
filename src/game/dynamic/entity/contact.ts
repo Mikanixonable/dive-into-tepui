@@ -2,6 +2,7 @@
 // Motion の接触反応と contactDamageSpeed が読む。
 import type { KinematicState } from '../../../physics/kinematic-state';
 import { type Vec3, dot, sub } from '../../../math/vec3';
+import { clamp01 } from '../../../math/scalar';
 
 // self/other は受け手ごとに入れ替えて組み直す(normal も向きが反転する)ので、同じ解決結果から
 // 自分用と相手用の2つを作る。
@@ -42,5 +43,5 @@ export function contactDamageSpeed(other: ContactDamageSource, contact: Contact)
 // 接触速度に応じたダメージ割合 [0..1]。下限速度未満は 0、上限速度以上で 1、間は線形補間。
 export function collisionDamageFraction(speed: number): number {
   const span = COLLISION_DAMAGE_FULL_CLOSING_SPEED - COLLISION_DAMAGE_MIN_CLOSING_SPEED;
-  return Math.min(1, Math.max(0, (speed - COLLISION_DAMAGE_MIN_CLOSING_SPEED) / span));
+  return clamp01((speed - COLLISION_DAMAGE_MIN_CLOSING_SPEED) / span);
 }

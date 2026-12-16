@@ -1,6 +1,7 @@
 // モジュール定義から HP・温度・資源を持つ可変 instance を生成・複製する。
 import type { ShipModuleDefinition, ShipModuleKind, FuelKind } from './ship-module-definition';
 import { MAG_ROUNDS, START_SPARE_MAGS } from '../player/ammo-spec';
+import { clamp01 } from '../../math/scalar';
 
 interface InstanceBase {
   readonly id: string;
@@ -64,7 +65,7 @@ function normalizedHp(value: number | null, maxHp: number): number {
 }
 
 function normalizedFraction(value: number | null): number {
-  return value !== null && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+  return value !== null && Number.isFinite(value) ? clamp01(value) : 0;
 }
 
 // 0 以上 max 以下の整数。読めない値は fallback。

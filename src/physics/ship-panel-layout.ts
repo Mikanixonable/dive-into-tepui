@@ -16,6 +16,7 @@ import {
 } from './player-shape';
 import { qFromAxisAngle, qMul, qRotate, type Quat } from '../math/quat';
 import { add, v3, type Vec3 } from '../math/vec3';
+import { clamp01 } from '../math/scalar';
 
 export type DeployablePanelKind = 'solar_panel' | 'radiator';
 
@@ -107,7 +108,7 @@ function solarPanelPoses(shape: ChainShape, faceZ: number, deployed: number): re
 
 // 1列ぶんのパネル鎖を、根元から順に並べる。
 function chainPoses(shape: ChainShape, faceZ: number, deployed: number): readonly PanelPose[] {
-  const psi = shape.halfFold(Math.max(0, Math.min(1, deployed)));
+  const psi = shape.halfFold(clamp01(deployed));
   const halfThickness = shape.thickness / 2;
   const result: PanelPose[] = [];
   // 根元ヒンジの位置(u, w)。パネル i は面の側 side = (-1)^i にヒンジを持つ。

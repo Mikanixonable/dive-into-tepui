@@ -7,6 +7,7 @@ import {
 import type { Quat } from '../../math/quat';
 import type { KinematicState } from '../../physics/kinematic-state';
 import type { SphereHit } from '../../math/triangle-mesh';
+import { clamp01 } from '../../math/scalar';
 import type { AssemblyPartDef } from '../../physics/assembly-shape';
 
 // 球を置く間隔(部品の半径に対する比率)。中心線は管を覆うには過密なので間引くが、
@@ -138,6 +139,6 @@ function centerlineDistance(point: Vec3, centerline: readonly Vec3[]): number {
 function segmentDistanceSq(point: Vec3, a: Vec3, b: Vec3): number {
   const ab = sub(b, a);
   const lengthSq = lenSq(ab);
-  const t = lengthSq > 0 ? Math.min(1, Math.max(0, dot(sub(point, a), ab) / lengthSq)) : 0;
+  const t = lengthSq > 0 ? clamp01(dot(sub(point, a), ab) / lengthSq) : 0;
   return distSq(point, addScaled(a, ab, t));
 }

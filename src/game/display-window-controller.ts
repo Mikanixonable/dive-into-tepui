@@ -15,6 +15,7 @@ import type { CelestialBodies } from './celestial/celestial-bodies';
 import {
   APERIODIC_ARC_DURATION, DISPLAY_DURATION_MAX,
 } from './viewer/display-timeline-selection';
+import { clamp01 } from '../math/scalar';
 import type { DisplayTimelineSource, TickLabelMode } from './viewer/display-timeline-selection';
 import type { DisplayTimelineCommands } from './viewer/display-timeline-commands';
 
@@ -184,7 +185,7 @@ export class DisplayWindowController {
   private predictionCoverageRatio(controlled: DynamicEntity | null): number {
     const end = controlled?.motion.predicted?.state.t;
     if (end === undefined || this._current.duration <= 0) return 1;
-    const ratio = Math.max(0, Math.min(1, (end - this._current.simTime) / this._current.duration));
+    const ratio = clamp01((end - this._current.simTime) / this._current.duration);
     return 0.5 + ratio / 2;
   }
 

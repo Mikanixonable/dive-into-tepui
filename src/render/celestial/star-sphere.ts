@@ -6,6 +6,7 @@ import { glowMeanAlpha } from '../glow-texture';
 import { createOutlineCircle, type OutlineCircle } from './outline-circle';
 import { showsPhysicalSphere } from './screen-lod';
 import { CELESTIAL_SHELL_RADIUS, POINT_IMAGE_SIZE } from './starfield';
+import { clamp01 } from '../../math/scalar';
 import type { RenderStyle } from '../render-style';
 
 // 点像を天球殻上へ置くための書き込み先。
@@ -17,7 +18,7 @@ const STELLAR_LIMB_MEAN = 1 - STELLAR_LIMB_DARKENING / 3;
 
 // 視線と面法線の余弦 μ に対する、円盤平均で正規化した恒星面の相対輝度。
 export function stellarLimbIntensity(mu: number): number {
-  const boundedMu = Math.max(0, Math.min(1, mu));
+  const boundedMu = clamp01(mu);
   return (1 - STELLAR_LIMB_DARKENING * (1 - boundedMu)) / STELLAR_LIMB_MEAN;
 }
 

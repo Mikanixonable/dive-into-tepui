@@ -8,6 +8,7 @@ import { ellipsoidAltitude } from '../../../physics/atmosphere';
 import { frameOfCelestialBody, framePoint, toFramePoint, toFrameState, toInertialPoint } from '../../../physics/frame';
 import { strongestAttractor } from '../../../physics/attractor';
 import { add, addScaled, len, norm, randPerp, randVec, scale, sub, v3, type Vec3 } from '../../../math/vec3';
+import { clamp01 } from '../../../math/scalar';
 import { generateApproachingEnemy } from '../enemy-generator';
 import type { CelestialBody } from '../../../physics/celestial-body';
 import type { Enemy } from '../../dynamic/entity/enemy';
@@ -324,7 +325,7 @@ function makeSubGroupHexes(baseHex: number): number[] {
     const lOffset = (Math.random() - 0.5) * 0.25;
     const subColor = new THREE.Color().setHSL(
       (hsl.h + hOffset + 1) % 1,
-      Math.max(0, Math.min(1, hsl.s + sOffset)),
+      clamp01(hsl.s + sOffset),
       Math.max(0.1, Math.min(0.9, hsl.l + lOffset))
     );
     subGroups.push(subColor.getHex());

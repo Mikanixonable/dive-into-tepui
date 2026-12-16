@@ -3,6 +3,7 @@
 // マップビューでの軌道要素アイコンの表示可否とピック候補の選出可否は、この1関数を両方が
 // 呼ぶことで揃える — 見えているのに押せない/見えないのに押せる、という食い違いを防ぐ。
 import { addScaled, dot, len, lenSq, scale, sub, type Vec3 } from '../math/vec3';
+import { clamp01 } from '../math/scalar';
 import type { CelestialBody } from './celestial-body';
 
 // 手前側交点が対象点よりこの距離以上カメラ寄りのときだけ遮蔽と判定する余裕。対象点自身が
@@ -48,8 +49,7 @@ export function occlusionOpacity(
     const separation = Math.acos(separationCos);
     const apparentRadius = Math.asin(Math.min(1, radius / centerDistance));
     const normalizedSeparation = separation / Math.max(apparentRadius, 1e-12);
-    const fade = Math.max(0, Math.min(1,
-      (normalizedSeparation - OCCLUSION_FADE_END) / (OCCLUSION_FADE_START - OCCLUSION_FADE_END)));
+    const fade = clamp01((normalizedSeparation - OCCLUSION_FADE_END) / (OCCLUSION_FADE_START - OCCLUSION_FADE_END));
     opacity = Math.min(opacity, fade);
   }
   return opacity;

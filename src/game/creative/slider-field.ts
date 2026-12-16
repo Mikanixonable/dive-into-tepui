@@ -1,4 +1,5 @@
 import { buildLabeledRow, Slider, ValueInput } from '../../hud-kit/widgets';
+import { clamp01 } from '../../math/scalar';
 
 // 軌道要素の数値入力に、値の範囲を操作するスライダーを添える。
 function buildNumberRow(label: string, defaultValue: number, step: number, min?: number, max?: number): { row: HTMLElement; input: HTMLInputElement } {
@@ -65,7 +66,7 @@ export function sliderField(root: HTMLElement, label: string, defaultValue: numb
   let fromT = (t: number): number => t;
   // 入力値を正規化したスライダー位置へ反映する。
   const syncSliderFromInput = (): void => {
-    const t = Math.max(0, Math.min(1, toT(Number(input.value))));
+    const t = clamp01(toT(Number(input.value)));
     slider.setValue(Math.round(t * 1000));
   };
   input.addEventListener('input', syncSliderFromInput);

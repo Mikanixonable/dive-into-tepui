@@ -7,6 +7,7 @@
 // 多数の位置で同じ区間の日照率を引くときは ShadowCasters を使う。影を落としえない天体を保守的な
 // 幾何で先に除くだけで、値は全天体を走査した sunlitFactor と一致する。
 import { distSq, type Vec3 } from '../math/vec3';
+import { clamp01 } from '../math/scalar';
 import type { CelestialBody } from './celestial-body';
 import type { KinematicState } from './kinematic-state';
 
@@ -95,7 +96,7 @@ export function sphereSunlitFactor(
     );
     if (lit === 0) return 0;
   }
-  return Math.min(1, Math.max(0, lit));
+  return clamp01(lit);
 }
 
 // r のまわりへ body が落としうる影の濃さの上限 0..1。両円盤が最も都合よく重なったとき —
@@ -143,7 +144,7 @@ export function sunlitFactor(
       r, tx * inv, ty * inv, tz * inv, sunDist, sinSunAng, sunAngRadius, body, pivot, t);
     if (lit === 0) return 0; // 本影に入った時点で、以降の天体を見ても答えは変わらない
   }
-  return Math.min(1, Math.max(0, lit));
+  return clamp01(lit);
 }
 
 // 浮動小数の丸めへの余裕(相対)。shadowedFraction は垂直距離の2乗を distSq − along² で出すので、

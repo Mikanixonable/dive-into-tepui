@@ -1,4 +1,5 @@
 import { SHIP_ARROWHEAD_POINTS, triangleHpMarkerSvg } from './marker-shapes';
+import { clamp01 } from '../../math/scalar';
 
 // 船体の HP 表現だけを担当する renderer。船の物理・部品構成は知らない。
 // 塗りのクリップ形は SVG の id で引くので、艦の識別子から重複しない id を作る。
@@ -19,7 +20,7 @@ export class ShipMarkerRenderer {
   // 残 HP 比を示す。isEnemy は中抜きスタイルを選ぶ。
   public headingHpMarker(hp: number, maxHp: number, isEnemy = false): string {
     // 塗りの上端は、底辺から矢尻の頂点までを残 HP 比で内分した高さ。
-    const ratio = maxHp > 0 ? Math.max(0, Math.min(1, hp / maxHp)) : 0;
+    const ratio = maxHp > 0 ? clamp01(hp / maxHp) : 0;
     const fillTopY = (21 - ratio * (21 - 1.5)).toFixed(2);
     const aria = `HP ${Math.max(0, hp)} / ${maxHp}`;
     if (isEnemy) {

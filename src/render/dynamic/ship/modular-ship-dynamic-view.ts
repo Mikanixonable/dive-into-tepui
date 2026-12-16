@@ -1,6 +1,7 @@
 // モジュール船の本体、推進・RCS・再突入・給弾・姿勢マーカーを1体分の表示へ同期する。
 import * as THREE from 'three/webgpu';
 import type { Vec3 } from '../../../math/vec3';
+import { clamp01 } from '../../../math/scalar';
 import type { KinematicState } from '../../../physics/kinematic-state';
 import type { BeltNodes } from '../player/belt-view';
 import { BeltView } from '../player/belt-view';
@@ -168,5 +169,5 @@ function mainThrustRatio(anchor: THREE.Object3D, thrust: Vec3 | null, maxAccel: 
   if (thrust === null || !(maxAccel > 0)) return 0;
   const exhaust = new THREE.Vector3(0, 0, 1).applyQuaternion(anchor.getWorldQuaternion(new THREE.Quaternion()));
   const along = -(exhaust.x * thrust.x + exhaust.y * thrust.y + exhaust.z * thrust.z);
-  return Math.max(0, Math.min(1, along / maxAccel));
+  return clamp01(along / maxAccel);
 }

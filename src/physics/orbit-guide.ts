@@ -12,6 +12,7 @@ import {
 } from './earth-reference-orbits';
 import { type OrbitalElements, positionOnOrbit, trueAnomalyFromMean } from './elements';
 import { type Vec3, add, cross, len, norm, scale, sub } from '../math/vec3';
+import { clamp01 } from '../math/scalar';
 import type { CelestialBody } from './celestial-body';
 
 // ガイド線の曲線の渡し方。閉じた式で書けるものは関数、焼き込みの離散サンプルしか無いものは
@@ -114,13 +115,13 @@ function bracketMember(family: CatalogFamily, s: number): { lo: number; hi: numb
   const members = family.members;
   const last = members.length - 1;
   if (last <= 0) return { lo: 0, hi: 0, f: 0 };
-  const target = Math.min(1, Math.max(0, s));
+  const target = clamp01(s);
   let i = 0;
   while (i < last - 1 && (members[i + 1]?.s ?? 0) < target) i++;
   const lo = members[i]?.s ?? 0;
   const hi = members[i + 1]?.s ?? 0;
   const span = hi - lo;
-  return { lo: i, hi: i + 1, f: span > 0 ? Math.min(1, Math.max(0, (target - lo) / span)) : 0 };
+  return { lo: i, hi: i + 1, f: span > 0 ? clamp01((target - lo) / span) : 0 };
 }
 
 // 族の s の位置にある軌道を、ECI [m] のガイド線として返す。s は 0 が族の始端、1 が終端で、

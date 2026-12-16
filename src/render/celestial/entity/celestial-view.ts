@@ -8,6 +8,7 @@ import {
 } from '../../../physics/celestial-body-def';
 import { orbitalElementsOf } from '../../../physics/elements';
 import { len, sub, type Vec3 } from '../../../math/vec3';
+import { clamp01 } from '../../../math/scalar';
 import type { FloatingOrigin } from '../../camera/floating-origin';
 import type { CameraFrame } from '../../camera/camera-frame';
 import type { GraphicsSettingsData } from '../../graphics-settings';
@@ -219,7 +220,7 @@ export abstract class CelestialView {
     const farDist = isSatellite
       ? SATELLITE_ORBIT_LINE_FADE_FAR_DIST : PLANET_ORBIT_LINE_FADE_FAR_DIST;
     const distance = len(sub(motion.stateAt(displayTime).r, cameraPos));
-    return Math.min(1, Math.max(0, (distance - nearDist) / (farDist - nearDist)))
+    return clamp01((distance - nearDist) / (farDist - nearDist))
       * REFERENCE_LINE_OPACITY;
   }
 }

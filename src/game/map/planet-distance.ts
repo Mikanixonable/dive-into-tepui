@@ -1,5 +1,6 @@
 // ECI 位置から最寄りの登録惑星までの距離と、マップ用の距離フェードを求める。
 import type { Vec3 } from '../../math/vec3';
+import { clamp01 } from '../../math/scalar';
 import type { CelestialBody } from '../../physics/celestial-body';
 
 const MAP_PLANET_SHIP_LABEL_START = 5e8;
@@ -26,6 +27,6 @@ export function nearestPlanetDistance(
 export function mapPlanetFadeOpacity(distance: number | null): number {
   if (distance === null) return 1;
   if (distance >= MAP_PLANET_SHIP_LABEL_END) return 0;
-  return Math.max(0, Math.min(1, (MAP_PLANET_SHIP_LABEL_END - distance)
-    / (MAP_PLANET_SHIP_LABEL_END - MAP_PLANET_SHIP_LABEL_START)));
+  return clamp01((MAP_PLANET_SHIP_LABEL_END - distance)
+    / (MAP_PLANET_SHIP_LABEL_END - MAP_PLANET_SHIP_LABEL_START));
 }

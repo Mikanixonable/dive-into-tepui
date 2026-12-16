@@ -6,6 +6,7 @@ import {
 } from './capped-cylinder-contact';
 import { add, addScaled, dot, finiteVec, len, lenSq, sub, v3, type Vec3 } from '../math/vec3';
 import { finiteQuat, qNormalize, qRotate, qSlerp, type Quat } from '../math/quat';
+import { clamp01 } from '../math/scalar';
 
 export interface CompoundCylinderPrimitive extends CappedCylinder {
   readonly moduleId: string;
@@ -360,7 +361,7 @@ function sweptPrimitiveSphereContact(
   const r1 = sub(sphereEnd, pCenterEnd);
   const v = sub(r1, r0);
   const vSq = lenSq(v);
-  const tClosest = vSq > 1e-12 ? Math.max(0, Math.min(1, -dot(r0, v) / vSq)) : 0;
+  const tClosest = vSq > 1e-12 ? clamp01(-dot(r0, v) / vSq) : 0;
   const closestRel = addScaled(r0, v, tClosest);
   if (lenSq(closestRel) > maxCombinedRadius * maxCombinedRadius + 1e-6) {
     return null;

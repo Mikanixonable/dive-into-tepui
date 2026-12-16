@@ -5,6 +5,7 @@ import { ECLIPTIC_BASIS, EQUATOR_BASIS, planeBasisFromPole, type PlaneBasis } fr
 import { CameraScale } from './camera/camera-scale';
 import { markOverlay } from './pipeline/lit-layer';
 import { placeScreenLabel, SCENE_LABEL_STYLE } from './scene-label';
+import { clamp01 } from '../math/scalar';
 import type { Viewport } from './viewport';
 
 // 4面ぶんの表示可否。
@@ -77,7 +78,7 @@ function crossPoints(basis: PlaneBasis, spacing: number): Float32Array {
 
 // edge0→edge1 の区間を 0→1 へ滑らかに補間する(範囲外はクランプ)。
 function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
+  const t = clamp01((value - edge0) / (edge1 - edge0));
   return t * t * (3 - 2 * t);
 }
 

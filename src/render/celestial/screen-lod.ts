@@ -1,5 +1,7 @@
 // 見かけの大きさ [px] から詳細度(球の分割段・環の被覆率・球として描くか)を決める純関数群。
 
+import { clamp01 } from '../../math/scalar';
+
 // 球の分割段。経度方向・緯度方向の分割数。
 export interface SphereLodLevel {
   readonly widthSegments: number;
@@ -37,7 +39,7 @@ export function sphereLodLevel(apparentDiameterPx: number): SphereLodLevel {
 /** 環の帯が1画素の幅を覆う割合 [0,1](見かけ幅 [px] を 1 で頭打ち)。幅か換算が正でなければ 0。 */
 export function ringPixelCoverage(widthMeters: number, metersPerPixel: number): number {
   if (!(widthMeters > 0) || !(metersPerPixel > 0)) return 0;
-  return Math.max(0, Math.min(1, widthMeters / metersPerPixel));
+  return clamp01(widthMeters / metersPerPixel);
 }
 
 // 天体を球体として描く見かけ直径の下限 [px]。

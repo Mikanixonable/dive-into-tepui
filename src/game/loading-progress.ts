@@ -2,6 +2,8 @@
 // 段の中は同期処理なので、そこで進捗だけを書いてもゲージは描き変わらない —
 // 動くのは enter() が挟む1フレームだけである。
 
+import { clamp01 } from '../math/scalar';
+
 // 起動の段。並びは実行順。
 type LoadingPhase = 'system' | 'bodies' | 'run' | 'shaders';
 
@@ -35,6 +37,6 @@ export class LoadingProgress {
 
   // 現在フェーズ内の進捗値 [0, 1] を更新する。
   public within(ratio: number, note?: string): void {
-    this.report(this.completed + this.currentWeight * Math.min(1, Math.max(0, ratio)), note);
+    this.report(this.completed + this.currentWeight * clamp01(ratio), note);
   }
 }

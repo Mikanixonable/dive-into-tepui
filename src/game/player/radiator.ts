@@ -2,6 +2,7 @@
 import { pointVelocityLocal, type Attitude } from '../../physics/attitude';
 import { qRotate } from '../../math/quat';
 import { add, dot, v3, type Vec3 } from '../../math/vec3';
+import { clamp01 } from '../../math/scalar';
 import { deployablePanelPoses } from '../../physics/ship-panel-layout';
 import { RADIATOR_FOLD_COUNT, RADIATOR_PANEL_WIDTH, RADIATOR_SEGMENT_LENGTH } from '../../physics/player-shape';
 import { kinematicState } from '../../physics/kinematic-state';
@@ -78,7 +79,7 @@ export class RadiatorSystem {
     if (this.panels.assembly !== null) this.panels.syncAssembly();
     for (const [key, state] of this.panels) {
       state.update(dt, RADIATOR_DEPLOY_TIME);
-      this.wear.set(key, Math.max(0, Math.min(1, wear[key] ?? 0)));
+      this.wear.set(key, clamp01(wear[key] ?? 0));
     }
   }
 

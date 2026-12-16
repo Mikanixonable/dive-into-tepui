@@ -28,6 +28,7 @@ import { isOccluded } from '../physics/occlusion';
 import type { CelestialBody } from '../physics/celestial-body';
 import type { OrbitingObject } from './dynamic/entity/orbiting-object';
 import type { ProjectFn } from '../math/projection';
+import { clamp01 } from '../math/scalar';
 import type { RunEvent } from './run-events';
 import type { NavTargetSource } from './viewer/nav-target-selection';
 import type { NavTargetCommands } from './viewer/nav-target-commands';
@@ -46,7 +47,7 @@ const MAP_AMMO_FADE_END = 1e8;
 function ammoFadeOpacity(pos: Vec3, viewerPos: Vec3 | null): number {
   if (!viewerPos) return 0;
   const distance = len(sub(pos, viewerPos));
-  return Math.max(0, Math.min(1, (MAP_AMMO_FADE_END - distance) / (MAP_AMMO_FADE_END - MAP_AMMO_FADE_START)));
+  return clamp01((MAP_AMMO_FADE_END - distance) / (MAP_AMMO_FADE_END - MAP_AMMO_FADE_START));
 }
 
 export class Targeter {

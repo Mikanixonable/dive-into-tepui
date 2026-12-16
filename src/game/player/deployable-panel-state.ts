@@ -1,4 +1,5 @@
 // 展開式パネルに共通する、展開目標への線形補間の状態。
+import { clamp01 } from '../../math/scalar';
 
 export interface SerializedDeployablePanelState {
   readonly deployTarget: 0 | 1;
@@ -10,7 +11,7 @@ export class DeployablePanelState {
 
   // target は展開目標(0 = 収納、1 = 展開)、value は展開度で 0..1 へ収める。
   public constructor(private _target: 0 | 1, value: number) {
-    this._value = Math.max(0, Math.min(1, value));
+    this._value = clamp01(value);
   }
 
   // 展開度(0 = 収納、1 = 展開)。

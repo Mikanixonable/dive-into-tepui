@@ -3,6 +3,7 @@
 import type * as THREE from 'three/webgpu';
 import { type OrbitalElements, orbitalElementsFromClassical } from '../../../physics/elements';
 import { add, len, scale, sub, type Vec3 } from '../../../math/vec3';
+import { clamp01 } from '../../../math/scalar';
 import { LINE_RENDER_ORDER, type LineStyle } from '../../lines/line-style';
 import type { CameraFrame } from '../../camera/camera-frame';
 import { EllipseLine } from '../../lines/ellipse-line';
@@ -70,7 +71,7 @@ export class GeostationaryOverlay {
     const centerPos = center.positionAt(pivot);
     const elements = this.elementsAround(center, pivot);
     const dist = len(sub(centerPos, camera.position));
-    const fade = 1.0 - Math.min(1, Math.max(0, (dist - FADE_NEAR_DIST) / FADE_SPAN));
+    const fade = 1.0 - clamp01((dist - FADE_NEAR_DIST) / FADE_SPAN);
     // リングとラベルへ同じ visible を渡し、片方だけが焼き付く経路を作らない。
     this.line.sync(visible ? elements : null, ringStyle(fade), camera);
     return this.labelAt(elements, centerPos, fade, visible);

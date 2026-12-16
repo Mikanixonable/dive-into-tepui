@@ -4,6 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { STEFAN_BOLTZMANN } from '../physics/thermal';
 import { SOLAR_CONSTANT } from '../physics/astronomical-unit';
+import { clamp01 } from '../math/scalar';
 import type { FloatNode, Vec3Node } from './tsl-types';
 
 // 表が張る温度の範囲 [K] と段数。下端は可視域の放射が表示値 1e-6 に届かない温度、上端は
@@ -128,8 +129,7 @@ export function blackbodyEmissiveNode(temperature: FloatNode, emissivity: FloatN
 export function blackbodyEmissive(
   temperature: number, emissivity: number, out: THREE.Color,
 ): THREE.Color {
-  const t = Math.min(1, Math.max(0,
-    (temperature - MIN_TEMPERATURE) / (MAX_TEMPERATURE - MIN_TEMPERATURE))) * (STEPS - 1);
+  const t = clamp01((temperature - MIN_TEMPERATURE) / (MAX_TEMPERATURE - MIN_TEMPERATURE)) * (STEPS - 1);
   const i = Math.min(STEPS - 2, Math.floor(t));
   const f = t - i;
   const lerp = (c: number): number =>

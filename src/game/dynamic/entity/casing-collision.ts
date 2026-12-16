@@ -1,6 +1,7 @@
 // 薬莢の表示寸法から組んだカプセル形状と、その接触判定。
 import { qRotate } from '../../../math/quat';
 import { add, addScaled, dot, lenSq, sub, v3, type Vec3 } from '../../../math/vec3';
+import { clamp01 } from '../../../math/scalar';
 import type { ContactGeometry } from '../../../physics/collision-response';
 import {
   capsuleCapsuleContact, sweptCapsuleCapsuleContact, capsuleSphereContact,
@@ -94,7 +95,7 @@ export function casingSweptEntityCollision(
   const r1 = sub(otherState.r, selfState.r);
   const v = sub(r1, r0);
   const vSq = lenSq(v);
-  const t = vSq > 1e-12 ? Math.max(0, Math.min(1, -dot(r0, v) / vSq)) : 0;
+  const t = vSq > 1e-12 ? clamp01(-dot(r0, v) / vSq) : 0;
   const closest = addScaled(r0, v, t);
   if (lenSq(closest) > CASING_PAIR_BOUND_DISTANCE_SQ) return null;
 

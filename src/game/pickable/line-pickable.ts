@@ -4,6 +4,7 @@ import type { Vec3 } from '../../math/vec3';
 import { isOccluded } from '../../physics/occlusion';
 import type { CelestialBody } from '../../physics/celestial-body';
 import type { ProjectFn } from '../../math/projection';
+import { clamp01 } from '../../math/scalar';
 
 type LinePickKind = 'orbit-body' | 'orbit-ship' | 'orbit-guide' | 'orbit-slot';
 type LineCalcMethod = 'analytic' | 'numeric' | 'guide';
@@ -30,7 +31,7 @@ function distanceSqToSegment(px: number, py: number, ax: number, ay: number, bx:
     return ex * ex + ey * ey;
   }
   // 線分上の最近点。
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  const t = clamp01(((px - ax) * dx + (py - ay) * dy) / lenSq);
   const cx = ax + dx * t, cy = ay + dy * t;
   const ex = px - cx, ey = py - cy;
   return ex * ex + ey * ey;

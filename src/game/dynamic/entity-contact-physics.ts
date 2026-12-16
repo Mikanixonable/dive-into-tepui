@@ -3,6 +3,7 @@
 import { type KinematicState, kinematicState } from '../../physics/kinematic-state';
 import { type Vec3, add, distSq, scale, sameVec } from '../../math/vec3';
 import { HierarchicalSpatialGrid } from '../../math/hierarchical-spatial-grid';
+import { clamp01 } from '../../math/scalar';
 import type { DynamicReactionServices, EntityContactParticipant } from './dynamic-simulation-participant';
 import type { EngagementZone } from './engagement-zone';
 import type { CollisionResponse } from '../../physics/collision-response';
@@ -100,7 +101,7 @@ function canBoundingSpheresOverlap(
   const vSq = vx * vx + vy * vy + vz * vz;
   if (vSq <= 1e-12) return false;
 
-  const t = Math.max(0, Math.min(1, -(prevDx * vx + prevDy * vy + prevDz * vz) / vSq));
+  const t = clamp01(-(prevDx * vx + prevDy * vy + prevDz * vz) / vSq);
   const closestX = prevDx + vx * t;
   const closestY = prevDy + vy * t;
   const closestZ = prevDz + vz * t;

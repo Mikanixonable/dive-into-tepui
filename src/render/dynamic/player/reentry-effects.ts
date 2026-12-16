@@ -3,6 +3,7 @@
 import type * as THREE from 'three/webgpu';
 import { addScaled, lenSq, norm } from '../../../math/vec3';
 import type { Vec3 } from '../../../math/vec3';
+import { clamp01 } from '../../../math/scalar';
 import type { KinematicState } from '../../../physics/kinematic-state';
 import { Billboard } from '../../billboard';
 import type { FloatingOrigin } from '../../camera/floating-origin';
@@ -40,7 +41,7 @@ export class ReentryEffects {
     visible: boolean, cameraQuat: THREE.Quaternion,
   ): void {
     const t = (qdyn - REENTRY_GLOW_MIN_Q) / (REENTRY_GLOW_FULL_Q - REENTRY_GLOW_MIN_Q);
-    const intensity = Math.max(0, Math.min(1, t));
+    const intensity = clamp01(t);
     if (state === null || airspeed === null || !visible || intensity <= 0 || lenSq(airspeed) <= 1e-6) {
       this.core.hide();
       this.outer.hide();

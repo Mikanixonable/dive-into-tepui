@@ -1,4 +1,5 @@
 import { applyAlarmLevel, type AlarmLevel } from '../alarm-level-ui';
+import { clamp01 } from '../../math/scalar';
 
 // HP/温度/電力などの細い線のバー。常に左から右へ満ちる。量は中立の線で示し、注意域・警告域の
 // 閾値を目盛りで示す。塗りが注意色・警告色になるのは、呼び出し側が段を渡したときだけ。
@@ -29,7 +30,7 @@ export class Meter {
 
   // ratio は 0..1 にクランプして満ち幅へ反映する。
   public setRatio(ratio: number): void {
-    this.fill.style.width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
+    this.fill.style.width = `${clamp01(ratio) * 100}%`;
   }
 
   // 注意・警告の閾値の位置(0..1)へ目盛りを立てる。持たない段は null。呼び直すと立て直す。
@@ -39,7 +40,7 @@ export class Meter {
       if (ratio === null) continue;
       const mark = document.createElement('div');
       mark.className = 'w-meter-mark';
-      mark.style.setProperty('--at', `${Math.max(0, Math.min(1, ratio)) * 100}%`);
+      mark.style.setProperty('--at', `${clamp01(ratio) * 100}%`);
       this.track.appendChild(mark);
     }
   }

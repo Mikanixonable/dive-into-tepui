@@ -1,6 +1,7 @@
 // WebGPU 初期化や天体暦の構築など、しばらく無反応になり得る処理の間に表示するローディング画面。
 // showLoading/hideLoading の対で開閉し、表示中かどうかはこのモジュール自身が持つ。
 import { FONT_FAMILY, FONT_2XL, FONT_M, Z_LOADING_OVERLAY } from '../theme';
+import { clamp01 } from '../math/scalar';
 
 const GAUGE_SIZE = 72;
 const GAUGE_THICKNESS = 6;
@@ -12,7 +13,7 @@ let noteText: HTMLElement | null = null;
 
 // 進捗 ratio(0..1)ぶんを扇形に塗った円の background 指定。
 function gaugeBackground(ratio: number): string {
-  const deg = Math.max(0, Math.min(1, ratio)) * 360;
+  const deg = clamp01(ratio) * 360;
   return `conic-gradient(var(--color-primary) ${deg}deg, var(--surface-opaque) 0)`;
 }
 
@@ -42,7 +43,7 @@ export function showLoading(): void {
 // 進捗(0..1)を円形ゲージへ、note をゲージ下の注記へ反映する。表示中でなければ何もしない。
 export function setLoadingProgress(ratio: number, note?: string): void {
   if (!gauge || !percentText) return;
-  const clamped = Math.max(0, Math.min(1, ratio));
+  const clamped = clamp01(ratio);
   gauge.style.background = gaugeBackground(clamped);
   percentText.textContent = `${Math.round(clamped * 100)}%`;
   if (noteText && note !== undefined) noteText.textContent = note;

@@ -1,4 +1,5 @@
 // 船体の搭載モジュールから、検査ウィンドウの表示内容と選べる操作を導出する。
+import { clamp01 } from '../../math/scalar';
 import type { PropertyWindowContent, PropertyWindowItem } from '../../hud-kit/windows/property-window-content';
 import type { ShipAssembly } from '../ship/ship-assembly';
 import type { ShipModuleInstance } from '../ship/ship-module-instance';
@@ -16,7 +17,7 @@ export type ModuleInspectionAction =
 
 // 損耗率を0〜100%へ収め、残存HPを併記する。
 function wearText(module: ShipModuleInstance, maxHp: number): string {
-  const wear = maxHp > 0 ? Math.max(0, Math.min(1, 1 - module.hp / maxHp)) : 1;
+  const wear = maxHp > 0 ? clamp01(1 - module.hp / maxHp) : 1;
   return `${(wear * 100).toFixed(1)}% (${Math.floor(module.hp)} / ${maxHp})`;
 }
 

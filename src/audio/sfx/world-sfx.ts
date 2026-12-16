@@ -1,5 +1,6 @@
 // ゲーム世界内の物体・出来事(発砲・被弾・接触・爆発・噴射など)が発する合成効果音。
 // そのフレームの宣言どおりに、一回きりの音とループ音を鳴らす。
+import { clamp01 } from '../../math/scalar';
 import type { AudioEngine } from '../audio-engine';
 import type { SoundCue } from './sound-cue';
 
@@ -424,7 +425,7 @@ export class WorldSfx {
     if (!ctx) return;
     const t = ctx.currentTime;
     // 近さ 0〜1(1 が自機中心)から、音高と音量を決める。
-    const proximity = Math.max(0, Math.min(1, 1 - impactDistance / HIT_SOUND_DISTANCE_MAX));
+    const proximity = clamp01(1 - impactDistance / HIT_SOUND_DISTANCE_MAX);
     const frequency = 80 + 90 * proximity;
     const peakGain = 0.2 + 0.7 * proximity;
     const tailGain = 0.02 + 0.08 * proximity;
