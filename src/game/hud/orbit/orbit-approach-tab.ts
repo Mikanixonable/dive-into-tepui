@@ -1,6 +1,7 @@
 // 軌道分析パネルの接近タブ: ターゲットを原点として、操作対象との水平距離(位相差の弧長換算)と
 // 相対高度を折れ線で描き、相対傾斜角を1行併記する。縦横とも実距離なので、ドラッグは平行移動、
 // ホイール/ピンチは縦横同倍率のズームになる。
+import { fmtInclinationDeg } from '../../../hud-kit/format';
 import { injectOnce } from '../../../hud-kit/inject-style';
 import { PointerPanZoom } from '../../../hud-kit/pointer-pan-zoom';
 import { approachSeries, sharedAttractor } from './orbit-analysis-data';
@@ -116,7 +117,7 @@ export class ApproachTab implements AnalysisTab {
       this.drawOnAxes(source.palette, [], []);
       return;
     }
-    this.relIncValue.textContent = isFinite(series.relIncDeg) ? `${series.relIncDeg.toFixed(2)}°` : '---';
+    this.relIncValue.textContent = fmtInclinationDeg(series.relIncDeg);
     const points: (ChartPoint | null)[] = series.samples.map((s) => (s ? { x: s.x, y: s.y } : null));
     const current = points.find((p): p is ChartPoint => p !== null) ?? null;
     const marks: ChartMark[] = [{ point: { x: 0, y: 0 }, style: 'target' }];

@@ -47,6 +47,11 @@ export function fmtSpeed(ms: number): string {
   return unit === '' ? value : `${value} ${unit}`;
 }
 
+// パネル用傾斜角表記(例: "51.64°")。非有限値は "---"。
+export function fmtInclinationDeg(deg: number): string {
+  return isFinite(deg) ? `${deg.toFixed(2)}°` : '---';
+}
+
 // ランの元期(simTime=0 が指す絶対時刻)を、fmtDateTime へ渡せる unix 秒相当へ変換する。
 // simTime を足せばその瞬間の表示用 unix 秒になる。Date.UTC は西暦 0〜99 年を 1900+year
 // として解釈するため、年だけは setUTCFullYear で明示的に再設定する — 開始日時は西暦0年以降を受ける。

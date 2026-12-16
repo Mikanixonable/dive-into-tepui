@@ -1,6 +1,6 @@
 // 常設 ORBIT パネル(#hud-orbit)の同期: 自艦の基準・高度・速度・遠地点/近地点・傾斜角・
 // 周期・動圧・機体温度、および基準切替のセグメントコントロール。戦闘/マップ共通。
-import { fmtDistParts, fmtSpeedParts, fmtTime, type ValueParts } from '../../../hud-kit/format';
+import { fmtDistParts, fmtInclinationDeg, fmtSpeedParts, fmtTime, type ValueParts } from '../../../hud-kit/format';
 import { setReadout } from '../../../hud-kit/dom-elements';
 import { SyncThrottle } from '../../../hud-kit/sync-throttle';
 import type { PanelChrome } from '../panel-chrome';
@@ -120,7 +120,7 @@ export class OrbitPanel {
     setReadout(this.els.get('pe-label'), peSpec.nameJa, peSpec.short);
     this.syncRow('ap', fmtDistParts(view.apAltitudeM));
     this.syncRow('pe', fmtDistParts(view.peAltitudeM));
-    this.syncRow('inc', { value: isFinite(view.inclinationDeg) ? `${view.inclinationDeg.toFixed(2)}°` : '---', unit: '' });
+    this.syncRow('inc', { value: fmtInclinationDeg(view.inclinationDeg), unit: '' });
     this.syncRow('prd', { value: fmtTime(view.periodSec), unit: '' });
 
     // 動圧は大気を受ける機体だけ行自体を出す。閾値を越えた値は色と記号で示し、バーにも閾値を立てる。

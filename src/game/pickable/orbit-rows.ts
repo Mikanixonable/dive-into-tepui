@@ -1,6 +1,6 @@
 // 軌道上の実体に共通する軌道要素の行(基準天体・高度・速度・AP/PE/INC/PRD)。
 // 「軌道」グループにまとめ、プロパティウィンドウ先頭の折り畳みセクションへ描かれる。
-import { fmtDist, fmtSpeed, fmtTime } from '../../hud-kit/format';
+import { fmtDist, fmtInclinationDeg, fmtSpeed, fmtTime } from '../../hud-kit/format';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import { orbitInfo } from '../orbit-info';
 import { autoOrbitReference } from '../orbit-reference';
@@ -28,7 +28,7 @@ export function orbitRows(
     { key: 'pe', label: peSpec.full, value: fmtDist(oi.peAlt), group },
     {
       key: 'inc', label: ORBIT_ELEMENT_LABELS.inc.full,
-      value: isFinite(oi.incDeg) ? `${oi.incDeg.toFixed(2)}°` : '---', group,
+      value: fmtInclinationDeg(oi.incDeg), group,
     },
     { key: 'prd', label: ORBIT_ELEMENT_LABELS.prd.full, value: fmtTime(oi.period), group },
   ];

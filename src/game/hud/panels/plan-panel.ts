@@ -5,7 +5,7 @@ import { getApsisLabelSpec } from '../orbit/orbit-labels';
 import type { Vec3 } from '../../../math/vec3';
 import { AXIS_NORMAL, AXIS_PROGRADE, AXIS_RADIAL, FONT_XXS, SPACE_1, SPACE_2, SPACE_3, SPACE_4 } from '../../../theme';
 import { HoldButton, ValueInput } from '../../../hud-kit/widgets';
-import { fmtDist, fmtTime } from '../../../hud-kit/format';
+import { fmtDist, fmtInclinationDeg, fmtTime } from '../../../hud-kit/format';
 import { hudRail } from '../hud-dom';
 import { PanelChrome, configurePanelRegion, type PanelCollapse } from '../panel-chrome';
 import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
@@ -92,7 +92,7 @@ function planPanelHtml(
       `<div class="plan-post-orbit"><div class="editorial-divider">ORBIT AFTER BURN</div>` +
       row(`${apSpec.nameJa} ${apSpec.short}`, fmtDist(apsis.ap)) +
       row(`${peSpec.nameJa} ${peSpec.short}`, fmtDist(apsis.pe)) +
-      row('傾斜角 INC', isFinite(selEl.incDeg) ? `${selEl.incDeg.toFixed(2)}°` : '---') +
+      row('傾斜角 INC', fmtInclinationDeg(selEl.incDeg)) +
       row('周期 PRD', fmtTime(selEl.period)) + '</div>';
     if (peInAtmosphere) {
       s += `<div style="color:var(--color-warning);margin-top:${SPACE_1}">⚠ ${peSpec.nameJa}が大気圏内</div>`;

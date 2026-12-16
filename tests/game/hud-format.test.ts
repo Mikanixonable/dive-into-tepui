@@ -1,5 +1,5 @@
 import * as assert from 'node:assert/strict';
-import { fmtDist, fmtDistParts, fmtSpeed, fmtSpeedParts } from '../../src/hud-kit/format';
+import { fmtDist, fmtDistParts, fmtInclinationDeg, fmtSpeed, fmtSpeedParts } from '../../src/hud-kit/format';
 import { worstAlarmLevel } from '../../src/hud-kit/alarm-level-ui';
 import { test } from '../harness';
 
@@ -25,6 +25,16 @@ export function register(): void {
     assert.deepEqual(fmtSpeedParts(Number.NaN), { value: '---', unit: '' });
     assert.equal(fmtSpeed(7660), '7.66 km/s');
     assert.equal(fmtSpeed(Number.NaN), '---');
+  });
+
+  test('hud format: inclination degrees keep two decimals and dash non-finite values', () => {
+    assert.equal(fmtInclinationDeg(51.64), '51.64°');
+    assert.equal(fmtInclinationDeg(0), '0.00°');
+    assert.equal(fmtInclinationDeg(-0), '0.00°');
+    assert.equal(fmtInclinationDeg(179.999), '180.00°');
+    assert.equal(fmtInclinationDeg(Number.NaN), '---');
+    assert.equal(fmtInclinationDeg(Number.POSITIVE_INFINITY), '---');
+    assert.equal(fmtInclinationDeg(Number.NEGATIVE_INFINITY), '---');
   });
 
   test('hud format: worst alarm level picks warning over caution over normal', () => {

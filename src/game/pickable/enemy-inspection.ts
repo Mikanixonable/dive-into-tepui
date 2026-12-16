@@ -16,7 +16,7 @@ import type { KinematicState } from '../../physics/kinematic-state';
 import type { Vec3 } from '../../math/vec3';
 import type { GroupedMarkerItem } from '../marker/grouped-markers';
 import { len, sub } from '../../math/vec3';
-import { fmtDist, fmtSpeed } from '../../hud-kit/format';
+import { fmtDist, fmtInclinationDeg, fmtSpeed } from '../../hud-kit/format';
 import { relativeInfo } from '../orbit-info';
 import { orbitRows } from './orbit-rows';
 import { ENTITY_GLYPH } from '../marker/marker-identity';
@@ -128,7 +128,7 @@ export class EnemyInspection implements InspectedObject {
     );
     rows.push(...orbitRows(this.source, bodies, simTime));
     if (rel) rows.push({ key: 'relinc', label: '相対傾斜 [AN/DN]',
-      value: isFinite(rel.relIncDeg) ? `${rel.relIncDeg.toFixed(2)}°` : '---', group: 'ORBIT' });
+      value: fmtInclinationDeg(rel.relIncDeg), group: 'ORBIT' });
     return rows;
   }
 }
