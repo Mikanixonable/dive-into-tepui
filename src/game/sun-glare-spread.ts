@@ -1,4 +1,5 @@
-import { clamp, lerp } from '../math/scalar';
+import { acosClamped } from '../math/angle';
+import { lerp } from '../math/scalar';
 import { dot, type Vec3 } from '../math/vec3';
 import { sunlitFactor } from '../physics/shadow';
 import type { CelestialBodies } from './celestial/celestial-bodies';
@@ -12,7 +13,7 @@ export function sunGlareSpreadScale(
   if (starId === null) return 1;
 
   const sunDir = celestialBodies.sunDirFrom(pos, t);
-  const angle = (Math.acos(clamp(dot(aimDir, sunDir), -1, 1)) * 180) / Math.PI;
+  const angle = (acosClamped(dot(aimDir, sunDir)) * 180) / Math.PI;
   const litScale = angle <= 5 ? 2
     : angle <= 30 ? 1 + (30 - angle) / 25
     : angle >= 160 ? 0.5

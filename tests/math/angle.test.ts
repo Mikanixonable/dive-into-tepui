@@ -2,7 +2,7 @@
 // 畳んだ値は [0, 2π) に収まる」という数学的な性質で、コードの現状ではない。
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
-import { DEG_TO_RAD, RAD_TO_DEG, wrapAngle, wrapAnglePi } from '../../src/math/angle';
+import { DEG_TO_RAD, RAD_TO_DEG, acosClamped, asinClamped, wrapAngle, wrapAnglePi } from '../../src/math/angle';
 
 const TAU = 2 * Math.PI;
 
@@ -74,4 +74,27 @@ export function register(): void {
       assert.ok(Math.abs(wrapAnglePi(angle) - angle) < 1e-12, `angle=${angle}`);
     }
   });
+  test('angle: acosClamped は定義域外を端点へ寄せ、NaN は伝播する', () => {
+    assert.equal(acosClamped(1), 0);
+    assert.equal(acosClamped(-1), Math.PI);
+    assert.equal(acosClamped(0), Math.PI / 2);
+    assert.equal(acosClamped(2), 0);
+    assert.equal(acosClamped(-2), Math.PI);
+    assert.equal(acosClamped(Infinity), 0);
+    assert.equal(acosClamped(-Infinity), Math.PI);
+    assert.ok(Number.isNaN(acosClamped(NaN)));
+  });
+
+  test('angle: asinClamped は定義域外を端点へ寄せ、NaN と -0 は伝播する', () => {
+    assert.equal(asinClamped(1), Math.PI / 2);
+    assert.equal(asinClamped(-1), -Math.PI / 2);
+    assert.equal(asinClamped(0), 0);
+    assert.ok(Object.is(asinClamped(-0), -0));
+    assert.equal(asinClamped(2), Math.PI / 2);
+    assert.equal(asinClamped(-2), -Math.PI / 2);
+    assert.equal(asinClamped(Infinity), Math.PI / 2);
+    assert.equal(asinClamped(-Infinity), -Math.PI / 2);
+    assert.ok(Number.isNaN(asinClamped(NaN)));
+  });
+
 }

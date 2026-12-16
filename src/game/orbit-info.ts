@@ -1,5 +1,5 @@
 // 軌道エンティティの基準・軌道要素・相対情報を導出する純粋関数群。
-import { clamp } from '../math/scalar';
+import { acosClamped } from '../math/angle';
 import { strongestAttractor } from '../physics/attractor';
 import { apsisAltitudes } from '../physics/elements';
 import { kinematicState } from '../physics/kinematic-state';
@@ -48,7 +48,7 @@ export function orbitInfo(
 
 // hHatA と hHatB(いずれも単位角運動量ベクトル)がなす角を [deg] で返す。2つの軌道面の相対傾斜角。
 export function relativeInclinationDeg(hHatA: Vec3, hHatB: Vec3): number {
-  return (Math.acos(clamp(dot(hHatA, hHatB), -1, 1)) * 180) / Math.PI;
+  return (acosClamped(dot(hHatA, hHatB)) * 180) / Math.PI;
 }
 
 interface RelativeInfo {

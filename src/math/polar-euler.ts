@@ -2,6 +2,7 @@
 // (自転軸・軌道面法線・黄道面法線など)は呼び出し側が決めるので、この分解の意味は
 // 「その軸を天頂としたときに、どちらをどれだけ向いているか」になる。
 // yaw/pitch が決めるのは LOCAL_FORWARD の向き、roll がその軸まわりの傾き。
+import { asinClamped } from './angle';
 import { clamp } from './scalar';
 import { type Vec3, addScaled, cross, dot, lenSq, norm, projectOntoPlane, scale, v3 } from './vec3';
 import {
@@ -30,7 +31,7 @@ function polarBasis(polar: Vec3): { reference: Vec3; east: Vec3 } {
 export function eulerFromRotation(rotation: Quat, polar: Vec3): PolarEuler {
   const offset = qRotate(rotation, LOCAL_FORWARD);
   const basis = polarBasis(polar);
-  const pitch = Math.asin(clamp(dot(offset, polar), -1, 1));
+  const pitch = asinClamped(dot(offset, polar));
   const horizontal = projectOntoPlane(offset, polar);
   const yaw = Math.atan2(dot(horizontal, basis.east), dot(horizontal, basis.reference));
   const up = qRotate(rotation, LOCAL_UP);
