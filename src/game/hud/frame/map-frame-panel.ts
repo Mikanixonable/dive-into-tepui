@@ -14,6 +14,7 @@ import type { ListedObject } from '../../pickable/listed-object';
 import type { DisplayTimelineSource } from '../../viewer/display-timeline-selection';
 import { LagrangePointMarker } from '../../marker/lagrange-point-marker';
 import { isLagrangeId } from '../../celestial/lagrange-id';
+import { fmtLensSummary } from '../../../hud-kit/format';
 import { expandHitTarget } from '../../../hud-kit/widgets/widget-base';
 import { ObjectPicker, type ObjectPickerGroup } from '../../../hud-kit/windows/object-picker';
 import type { OverlayManager } from '../../../hud-kit/overlay-manager';
@@ -361,7 +362,7 @@ export class MapFramePanel {
     this.sumFrm.textContent = linked
       ? '視点に連動'
       : `${this.idLabel(frame.center)}・${rotationSourceLabel(this.celestialBodies, frame.rotatingWith)}`;
-    const lensSummary = cam.projection === 'orthographic' ? '平行投影' : `透視 ${cam.fovDeg.toFixed(0)}°`;
+    const lensSummary = fmtLensSummary(cam.projection, cam.fovDeg);
     this.sumMeta.textContent = `${referencePlaneLabel(cam.referencePlane)} · ${lensSummary}`;
 
     const diagramMarkup = frameDiagramSvg({

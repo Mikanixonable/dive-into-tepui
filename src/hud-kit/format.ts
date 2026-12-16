@@ -1,5 +1,6 @@
 // HUD 表示用の数値整形。
 import { julianDateToCalendarDate, type TdbJulianDate } from '../physics/time';
+import type { ProjectionMode } from '../math/projection';
 
 // 値と単位に分けた表記(例: 値 "1.23"・単位 "km")。非有限値は値が "---" で単位は空。
 export interface ValueParts {
@@ -50,6 +51,11 @@ export function fmtSpeed(ms: number): string {
 // パネル用傾斜角表記(例: "51.64°")。非有限値は "---"。
 export function fmtInclinationDeg(deg: number): string {
   return isFinite(deg) ? `${deg.toFixed(2)}°` : '---';
+}
+
+// レンズ要約表記(例: "平行投影" / "透視 60°")。平行投影では画角を使わない。
+export function fmtLensSummary(projection: ProjectionMode, fovDeg: number): string {
+  return projection === 'orthographic' ? '平行投影' : `透視 ${fovDeg.toFixed(0)}°`;
 }
 
 // ランの元期(simTime=0 が指す絶対時刻)を、fmtDateTime へ渡せる unix 秒相当へ変換する。

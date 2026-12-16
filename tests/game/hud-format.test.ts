@@ -1,5 +1,7 @@
 import * as assert from 'node:assert/strict';
-import { fmtDist, fmtDistParts, fmtInclinationDeg, fmtSpeed, fmtSpeedParts } from '../../src/hud-kit/format';
+import {
+  fmtDist, fmtDistParts, fmtInclinationDeg, fmtLensSummary, fmtSpeed, fmtSpeedParts,
+} from '../../src/hud-kit/format';
 import { worstAlarmLevel } from '../../src/hud-kit/alarm-level-ui';
 import { test } from '../harness';
 
@@ -35,6 +37,19 @@ export function register(): void {
     assert.equal(fmtInclinationDeg(Number.NaN), '---');
     assert.equal(fmtInclinationDeg(Number.POSITIVE_INFINITY), '---');
     assert.equal(fmtInclinationDeg(Number.NEGATIVE_INFINITY), '---');
+  });
+
+  test('hud format: lens summary ignores fov when orthographic and rounds fov when perspective', () => {
+    assert.equal(fmtLensSummary('orthographic', 60), '平行投影');
+    assert.equal(fmtLensSummary('orthographic', Number.NaN), '平行投影');
+    assert.equal(fmtLensSummary('orthographic', Number.POSITIVE_INFINITY), '平行投影');
+    assert.equal(fmtLensSummary('perspective', 60), '透視 60°');
+    assert.equal(fmtLensSummary('perspective', 59.49), '透視 59°');
+    assert.equal(fmtLensSummary('perspective', 59.5), '透視 60°');
+    assert.equal(fmtLensSummary('perspective', -0), '透視 0°');
+    assert.equal(fmtLensSummary('perspective', Number.NaN), '透視 NaN°');
+    assert.equal(fmtLensSummary('perspective', Number.POSITIVE_INFINITY), '透視 Infinity°');
+    assert.equal(fmtLensSummary('perspective', Number.NEGATIVE_INFINITY), '透視 -Infinity°');
   });
 
   test('hud format: worst alarm level picks warning over caution over normal', () => {

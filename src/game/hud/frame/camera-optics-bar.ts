@@ -2,12 +2,14 @@
 import type { ProjectionMode } from '../../../math/projection';
 import type { CameraRotationMode } from '../../viewer/camera-orientation';
 import { FOCUS_CAMERA_FOV_MAX, FOCUS_CAMERA_FOV_MIN } from '../../viewer/focus-camera-selection';
+import { fmtLensSummary } from '../../../hud-kit/format';
 import { Button, Slider, ValueInput } from '../../../hud-kit/widgets';
 import { expandHitTarget } from '../../../hud-kit/widgets/widget-base';
 import { CameraRotationModeControl, type CameraRotationModeCommands } from './camera-rotation-mode-control';
 import { projectionGlyphSvg } from './frame-glyphs';
 
 const FOCUS_CAMERA_FOV_STEP = 1; // 画角入力の刻み [deg]
+const ORTHO_FOV_NOTE = '平行投影では画角は使用しません';
 
 export interface CameraOpticsCommands extends CameraRotationModeCommands {
   setProjectionMode(mode: ProjectionMode): void;
@@ -110,7 +112,7 @@ export class CameraOpticsBar {
     this.fovResetButton.element.title = '画角をデフォルトに戻す';
     this.fovNote = document.createElement('small');
     this.fovNote.className = 'camera-fov-note hidden';
-    this.fovNote.textContent = '平行投影では画角は使用しません';
+    this.fovNote.textContent = ORTHO_FOV_NOTE;
     fovRow.append(
       fovTitle, this.fovSlider.element, this.fovInput.element, unit,
       this.fovResetButton.element, this.fovNote,
@@ -131,7 +133,7 @@ export class CameraOpticsBar {
       this.lastProjGlyphOrtho = this.lastOrtho;
       this.projIcon.innerHTML = projectionGlyphSvg(this.lastOrtho);
     }
-    this.projLabel.textContent = this.lastOrtho ? '平行投影' : `透視 ${fovDeg.toFixed(0)}°`;
+    this.projLabel.textContent = fmtLensSummary(projection, fovDeg);
 
     this.rotModeChip.textContent = this.lastQuat ? 'QUAT' : 'EUL';
     this.rotModeChip.classList.toggle('on', this.lastQuat);
@@ -142,8 +144,8 @@ export class CameraOpticsBar {
     this.fovSlider.element.disabled = this.lastOrtho;
     this.fovInput.element.disabled = this.lastOrtho;
     this.fovResetButton.setEnabled(!this.lastOrtho);
-    this.fovSlider.element.title = this.lastOrtho ? '平行投影では画角は使用しません' : '画角';
-    this.fovInput.element.title = this.lastOrtho ? '平行投影では画角は使用しません' : '画角';
+    this.fovSlider.element.title = this.lastOrtho ? ORTHO_FOV_NOTE : '画角';
+    this.fovInput.element.title = this.lastOrtho ? ORTHO_FOV_NOTE : '画角';
     this.fovNote.classList.toggle('hidden', !this.lastOrtho);
     this.fovSlider.setValue(fovDeg);
     if (document.activeElement !== this.fovInput.element) {
