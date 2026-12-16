@@ -1,7 +1,7 @@
 // マップ上の物体マーカーに使う SVG 文字列を生成する。
 
 
-import { clamp } from '../../math/scalar';
+import { clamp, lerp } from '../../math/scalar';
 
 const COLOR_MARKER_HP_EMPTY = 'rgba(120, 125, 130, .2)';
 
@@ -44,7 +44,7 @@ export function triangleHpMarkerSvg(hp: number, maxHp: number): string {
     const [x1, y1] = points[i]!;
     const [x2, y2] = points[(i + 1) % 3]!;
     const color = (i * k + j) < lit ? 'currentColor' : COLOR_MARKER_HP_EMPTY;
-    lines.push(`<line x1="${x1 + (x2 - x1) * a}" y1="${y1 + (y2 - y1) * a}" x2="${x1 + (x2 - x1) * b}" y2="${y1 + (y2 - y1) * b}" stroke="${color}" stroke-width="1.5" stroke-linecap="butt"/>`);
+    lines.push(`<line x1="${lerp(x1, x2, a)}" y1="${lerp(y1, y2, a)}" x2="${lerp(x1, x2, b)}" y2="${lerp(y1, y2, b)}" stroke="${color}" stroke-width="1.5" stroke-linecap="butt"/>`);
   };
   for (let i = 0; i < 3; i++) {
     const k = segments / 3;

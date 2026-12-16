@@ -1,6 +1,6 @@
 // 機関砲の砲身・給弾部・排莢部・後座部を、射撃と表示時刻に沿って動かす。
 import * as THREE from 'three/webgpu';
-import { clamp } from '../../../math/scalar';
+import { clamp, lerp } from '../../../math/scalar';
 import { MAG_ROUNDS } from '../../../game/player/ammo-spec';
 import type { ModularShipView } from './modular-ship-view';
 import { semanticAnchorName } from './ship-module-models';
@@ -296,7 +296,7 @@ function recoilDisplacement(
 ): number {
   const held = travel * RECOIL_SUSTAINED_SET_BACK * setBack;
   const kick = shot === null ? 0 : kickProfile(shot, displayTime);
-  return clamp(held + (travel - held) * kick, 0, travel);
+  return clamp(lerp(held, travel, kick), 0, travel);
 }
 
 // 1発の後座の形。発射から後座端(1)まで素早く下がり、復座で 0 を越えて小さく押し戻されてから 0 へ収まる。
@@ -313,7 +313,7 @@ function kickProfile(input: WeaponRecoilInput, displayTime: number): number {
 
 // value を target へ時定数 timeConstant [s] の一次遅れで dt [s] だけ近づけた値。
 function approach(value: number, target: number, dt: number, timeConstant: number): number {
-  return target + (value - target) * Math.exp(-dt / timeConstant);
+  return lerp(target, value, Math.exp(-dt / timeConstant));
 }
 
 // 速さを目標 target [rad/s] へ一次遅れで dt [s] だけ近づけ、その間の前進を位相へ積む。

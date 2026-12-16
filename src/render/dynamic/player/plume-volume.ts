@@ -7,6 +7,7 @@ import {
   mix, normalize, pow, select, sqrt, uniform, vec3, vec4,
 } from 'three/tsl';
 import { mulberry32 } from '../../../math/random';
+import { lerp } from '../../../math/scalar';
 import { viewRayAt } from '../../pipeline/view-ray';
 import { rayMarch, type MediumSample } from '../../ray-march';
 import { plumeNoiseSeed } from './plume-noise';
@@ -123,7 +124,7 @@ export class PlumeVolume {
       return;
     }
     const shape = plumeShape(ambientDensity);
-    const plumeLength = shape.length * (LENGTH_RATIO_FLOOR + (1 - LENGTH_RATIO_FLOOR) * ratio);
+    const plumeLength = shape.length * lerp(LENGTH_RATIO_FLOOR, 1, ratio);
     const apex = anchor.getWorldPosition(this.tmpApex);
     const quaternion = anchor.getWorldQuaternion(this.tmpQuat);
     const axis = this.tmpAxis.set(0, 0, 1).applyQuaternion(quaternion);

@@ -6,7 +6,7 @@
 // ---- 分光の物理定数 ----------------------------------------------------------
 
 // 太陽の有効温度 [K]。直射日光の分光分布の近似として黒体を採る。
-import { clamp01 } from '../math/scalar';
+import { clamp01, lerp } from '../math/scalar';
 
 export const SOLAR_TEMPERATURE = 5772;
 
@@ -40,7 +40,7 @@ function ozoneCrossSection(lambdaUm: number): number {
     const [x1, y1] = OZONE_XSECTION_NM[i]!;
     if (nm <= x1) {
       const [x0, y0] = OZONE_XSECTION_NM[i - 1]!;
-      return y0 + (y1 - y0) * ((nm - x0) / (x1 - x0));
+      return lerp(y0, y1, (nm - x0) / (x1 - x0));
     }
   }
   return 0;
@@ -99,7 +99,7 @@ function cieAt(lambdaUm: number, column: 1 | 2 | 3): number {
     const row = CIE_1931_NM[i]!;
     if (nm <= row[0]) {
       const prev = CIE_1931_NM[i - 1]!;
-      return prev[column] + (row[column] - prev[column]) * ((nm - prev[0]) / (row[0] - prev[0]));
+      return lerp(prev[column], row[column], (nm - prev[0]) / (row[0] - prev[0]));
     }
   }
   return 0;

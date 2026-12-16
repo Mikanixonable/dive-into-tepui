@@ -8,7 +8,7 @@
 // であって、別モデルへの差し替えではない。
 import * as THREE from 'three/webgpu';
 import { clamp, sqrt, vec2 } from 'three/tsl';
-import { clamp01 } from '../../math/scalar';
+import { clamp01, lerp } from '../../math/scalar';
 import { cutoffAltitude, type AtmosphereBody, type AtmosphereOptics } from '../atmosphere';
 import {
   aerosolColumnShape, ozoneColumnDepth, rayleighColumnDepth, solarBandTransmittance,
@@ -128,7 +128,7 @@ export function bakeSunTransmittance(
     const radius = surfaceRadius + altitude;
     for (let i = 0; i < SUN_TRANSMITTANCE_MU_COUNT; i++) {
       const u = (i + 0.5) / SUN_TRANSMITTANCE_MU_COUNT;
-      const mu = SUN_TRANSMITTANCE_MU_MIN + u * (1 - SUN_TRANSMITTANCE_MU_MIN);
+      const mu = lerp(SUN_TRANSMITTANCE_MU_MIN, 1, u);
       const rayleighDepth = depthToSpaceValue(radius, mu, surfaceRadius, optics.rayleighScaleHeight);
       const mieDepth = depthToSpaceValue(radius, mu, surfaceRadius, optics.mieScaleHeight);
       const ozoneDepth = ozone === undefined ? 0 : layerDepthValue(

@@ -12,7 +12,7 @@ import {
 } from './earth-reference-orbits';
 import { type OrbitalElements, positionOnOrbit, trueAnomalyFromMean } from './elements';
 import { type Vec3, add, cross, len, norm, scale, sub } from '../math/vec3';
-import { clamp01 } from '../math/scalar';
+import { clamp01, lerp } from '../math/scalar';
 import type { CelestialBody } from './celestial-body';
 
 // ガイド線の曲線の渡し方。閉じた式で書けるものは関数、焼き込みの離散サンプルしか無いものは
@@ -180,11 +180,7 @@ export function catalogLoop(
 function mix(values: Float32Array, a: number, b: number, offset: number, f: number): number {
   const va = values[a + offset] ?? 0;
   const vb = values[b + offset] ?? 0;
-  return va + f * (vb - va);
-}
-
-function lerp(a: number, b: number, f: number): number {
-  return a + f * (b - a);
+  return lerp(va, vb, f);
 }
 
 // リサジュー軌道の軌跡。面内・面外の振幅と位相を独立に取り、cycles 周ぶんの開いた曲線を返す。

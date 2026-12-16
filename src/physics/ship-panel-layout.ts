@@ -16,7 +16,7 @@ import {
 } from './player-shape';
 import { qFromAxisAngle, qMul, qRotate, type Quat } from '../math/quat';
 import { add, v3, type Vec3 } from '../math/vec3';
-import { clamp01 } from '../math/scalar';
+import { clamp01, lerp } from '../math/scalar';
 
 export type DeployablePanelKind = 'solar_panel' | 'radiator';
 
@@ -62,7 +62,7 @@ const CHAINS: Readonly<Record<DeployablePanelKind, ChainShape>> = {
     foldAxis: v3(1, 0, 0),
     normalAxis: v3(0, 1, 0),
     panelRoll: RADIATOR_PANEL_ROLL,
-    halfFold: deployed => STOW_HALF_FOLD + (RADIATOR_DEPLOY_TILT - STOW_HALF_FOLD) * deployed,
+    halfFold: deployed => lerp(STOW_HALF_FOLD, RADIATOR_DEPLOY_TILT, deployed),
   },
 };
 

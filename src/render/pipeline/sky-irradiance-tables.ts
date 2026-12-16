@@ -5,6 +5,7 @@
 // 直射光と天空光は同じ経路モデルの値を共有する。
 import * as THREE from 'three/webgpu';
 import { clamp, sqrt, vec2 } from 'three/tsl';
+import { lerp } from '../../math/scalar';
 import { cutoffAltitude, type AtmosphereBody, type AtmosphereOptics } from '../atmosphere';
 import {
   TENT_MEAN_DENSITY, depthToSpaceValue, layerDepthValue,
@@ -76,7 +77,7 @@ export function bakeSkyIrradiance(
     const radius = surfaceRadius + altitude;
     for (let i = 0; i < SKY_IRRADIANCE_MU_COUNT; i++) {
       const u = (i + 0.5) / SKY_IRRADIANCE_MU_COUNT;
-      const muSun = SKY_IRRADIANCE_MU_MIN + u * (1 - SKY_IRRADIANCE_MU_MIN);
+      const muSun = lerp(SKY_IRRADIANCE_MU_MIN, 1, u);
       // 局所座標は東・北・天頂。太陽は方位 0 の面に置く。
       const sunDir = [Math.sqrt(Math.max(1 - muSun * muSun, 0)), 0, muSun] as const;
       const irradiance = [0, 0, 0] as [number, number, number];

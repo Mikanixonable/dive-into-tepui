@@ -5,7 +5,7 @@ import { qInvert, qRotate, qSlerp, type Quat } from '../../math/quat';
 import { kinematicState, type KinematicState } from '../../physics/kinematic-state';
 import { linearSphereContact } from '../../physics/sphere-contact';
 import type { SphereHit } from '../../math/triangle-mesh';
-import { clamp01 } from '../../math/scalar';
+import { clamp01, lerp } from '../../math/scalar';
 
 /** 判定用の球1個。中心・半径とも敵ローカル座標。 */
 export interface CollisionSphere {
@@ -139,7 +139,7 @@ export class SphereChainCollisionGeometry {
         // 始点の重なりは上で除いてあるので、跨ぎは必ず外から内への1本。
         if (contact === null || contact.startsInside || contact.crossing === null) continue;
         const { toi, normal } = contact.crossing;
-        const globalToi = u0 + (u1 - u0) * toi;
+        const globalToi = lerp(u0, u1, toi);
         if (nearest !== null && globalToi >= nearest.toi) continue;
         const center = interpolate(previousSelfState.r, selfState.r, globalToi);
         const hitAttitude = qSlerp(previousAttitude, attitude, globalToi);

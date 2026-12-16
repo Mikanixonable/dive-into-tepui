@@ -1,6 +1,7 @@
 // 軌道物体パネルの路線図と軌道図に置くデータを組み立てる。
 import { strongestAttractor } from '../../../physics/attractor';
 import { eciToEcl } from '../../../physics/ecliptic';
+import { lerp } from '../../../math/scalar';
 import { len, sub } from '../../../math/vec3';
 import { fmtMarkerDist } from '../../../hud-kit/format';
 import type { Vec3 } from '../../../math/vec3';
@@ -197,7 +198,7 @@ function assignRadii(placed: readonly Placed[]): void {
   const hi = Math.max(...logs);
   placed.forEach((p, i) => {
     const t = hi > lo ? (logs[i]! - lo) / (hi - lo) : 0.5;
-    p.radius = RING_INNER + (RING_OUTER - RING_INNER) * t;
+    p.radius = lerp(RING_INNER, RING_OUTER, t);
   });
 }
 

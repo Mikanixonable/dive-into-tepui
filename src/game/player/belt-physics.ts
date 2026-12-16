@@ -1,7 +1,7 @@
 // マガジンベルトの鎖のたわみ・ねじれを機体座標系で解き、接触判定の代理を置く。
 import { pointVelocityAt, type Attitude } from '../../physics/attitude';
 import { LOCAL_RIGHT, qFromUnitVectors, qInvert, qMul, qRotate, type Quat } from '../../math/quat';
-import { clamp } from '../../math/scalar';
+import { clamp, lerp } from '../../math/scalar';
 import { kinematicState } from '../../physics/kinematic-state';
 import { type Vec3, add, addScaled, cross, len, norm, scale, sub, v3, type SerializedVec3 } from '../../math/vec3';
 import { MAG_BELT_ANCHOR_X, MAG_BELT_PITCH } from '../../physics/player-shape';
@@ -292,7 +292,7 @@ export class BeltPhysics {
       return prevTwist;
     }
     const target = clamp(prevTwist, -maxRoll, maxRoll);
-    const twist = this._twists[i]! + (target - this._twists[i]!) * rollLerp;
+    const twist = lerp(this._twists[i]!, target, rollLerp);
     this._twists[i] = clamp(twist, -maxRoll, maxRoll);
     return this._twists[i]!;
   }

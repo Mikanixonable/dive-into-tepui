@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { flashResources, smokeResources } from '../billboard';
 import { InstancedPool } from '../instanced-pool';
-import { clamp01 } from '../../math/scalar';
+import { clamp01, lerp } from '../../math/scalar';
 import type { CameraFrame } from '../camera/camera-frame';
 import type { KinematicState } from '../../physics/kinematic-state';
 
@@ -68,7 +68,7 @@ export class FlashEffectsView {
     for (const fx of effects) {
       // 寿命の進み 0..1 が、板の広がりと明るさの減衰の両方を決める。
       const t = fx.age / fx.duration;
-      const size = fx.size0 + (fx.size1 - fx.size0) * Math.sqrt(t);
+      const size = lerp(fx.size0, fx.size1, Math.sqrt(t));
       this.transform.position.copy(camera.floatingOrigin.RtoThreeV3(fx.state.r));
       this.transform.quaternion.copy(cameraQuat);
       if (fx.blend === 'smoke') {

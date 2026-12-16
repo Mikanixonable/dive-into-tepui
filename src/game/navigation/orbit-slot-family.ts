@@ -10,7 +10,7 @@ import type { OrbitingCelestialBody } from '../../physics/celestial-body';
 import { collinearFrame, haloState, lissajousState } from '../../physics/halo';
 import { rotatingFrame as guideRotatingFrame } from '../../physics/orbit-guide';
 import { cross, dot, len, sub, type Vec3 } from '../../math/vec3';
-import { clamp01 } from '../../math/scalar';
+import { clamp01, lerp } from '../../math/scalar';
 import type { ReferenceOrbitFamily } from '../../physics/reference-orbit';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import { catalogSystemScale } from '../celestial/orbit-guide/orbit-guide-catalog';
@@ -125,12 +125,8 @@ function catalogMember(
       const t1 = (i1 === 0 ? 1 : (pts[o1 + 3] ?? 1));
       const span = Math.max(1e-9, (i1 === 0 ? 1 + (pts[o1 + 3] ?? 0) : t1) - t0);
       const f = clamp01((p - t0) / span);
-      const lerp = (k: number) => {
-        const a = pts[o0 + k] ?? 0;
-        const b = pts[o1 + k] ?? 0;
-        return a + (b - a) * f;
-      };
-      return [lerp(0), lerp(1), lerp(2), lerp(4), lerp(5), lerp(6)];
+      const channel = (k: number): number => lerp(pts[o0 + k] ?? 0, pts[o1 + k] ?? 0, f);
+      return [channel(0), channel(1), channel(2), channel(4), channel(5), channel(6)];
     },
   };
 }

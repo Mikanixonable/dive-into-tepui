@@ -1,6 +1,7 @@
 // 主推進器プルームの形状モデル。外気密度 [kg/m³] から、排気が満たす切頭円錐の広がり・
 // 届く長さ・軸方向の減衰・径方向プロファイルの鋭さを決める。真空中の自由膨張(半角 40°
 // 級の広い扇)から、海面密度で細く絞られた流れまで、外気密度の対数で連続に遷移する。
+import { lerp } from '../../../math/scalar';
 
 // 排気領域の形状パラメータ。軸距離 s(出口断面から [m])に対し半径は
 // NOZZLE_EXIT_RADIUS + tanHalfAngle·s、径方向プロファイルは exp(−(r/半径)^radialExponent)。
@@ -47,11 +48,10 @@ export function plumeShape(ambientDensity: number): PlumeShape {
       / Math.log1p(SHAPE_SATURATED_DENSITY / SHAPE_TRANSITION_DENSITY),
     1,
   );
-  const mix = (vacuum: number, dense: number): number => vacuum + (dense - vacuum) * weight;
   return {
-    tanHalfAngle: mix(VACUUM_TAN_HALF_ANGLE, DENSE_TAN_HALF_ANGLE),
-    length: mix(VACUUM_LENGTH, DENSE_LENGTH),
-    decayLength: mix(VACUUM_DECAY_LENGTH, DENSE_DECAY_LENGTH),
-    radialExponent: mix(VACUUM_RADIAL_EXPONENT, DENSE_RADIAL_EXPONENT),
+    tanHalfAngle: lerp(VACUUM_TAN_HALF_ANGLE, DENSE_TAN_HALF_ANGLE, weight),
+    length: lerp(VACUUM_LENGTH, DENSE_LENGTH, weight),
+    decayLength: lerp(VACUUM_DECAY_LENGTH, DENSE_DECAY_LENGTH, weight),
+    radialExponent: lerp(VACUUM_RADIAL_EXPONENT, DENSE_RADIAL_EXPONENT, weight),
   };
 }

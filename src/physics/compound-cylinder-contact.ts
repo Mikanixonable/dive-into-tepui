@@ -6,7 +6,7 @@ import {
 } from './capped-cylinder-contact';
 import { add, addScaled, dot, finiteVec, len, lenSq, sub, v3, type Vec3 } from '../math/vec3';
 import { finiteQuat, qNormalize, qRotate, qSlerp, type Quat } from '../math/quat';
-import { clamp, clamp01 } from '../math/scalar';
+import { clamp, clamp01, lerp } from '../math/scalar';
 
 export interface CompoundCylinderPrimitive extends CappedCylinder {
   readonly moduleId: string;
@@ -283,9 +283,9 @@ function subdivisions(metrics: readonly MotionMetrics[]): number | null {
 function poseAt(start: RigidPose, end: RigidPose, t: number): RigidPose {
   return {
     position: v3(
-      start.position.x + (end.position.x - start.position.x) * t,
-      start.position.y + (end.position.y - start.position.y) * t,
-      start.position.z + (end.position.z - start.position.z) * t,
+      lerp(start.position.x, end.position.x, t),
+      lerp(start.position.y, end.position.y, t),
+      lerp(start.position.z, end.position.z, t),
     ),
     rotation: qSlerp(start.rotation, end.rotation, t),
   };
@@ -320,9 +320,9 @@ function firstSweepHit(
 
 function sphereAt(start: Vec3, end: Vec3, t: number): Vec3 {
   return v3(
-    start.x + (end.x - start.x) * t,
-    start.y + (end.y - start.y) * t,
-    start.z + (end.z - start.z) * t,
+    lerp(start.x, end.x, t),
+    lerp(start.y, end.y, t),
+    lerp(start.z, end.z, t),
   );
 }
 

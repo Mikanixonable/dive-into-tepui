@@ -2,6 +2,7 @@
 import type { Input } from '../../input-devices/input';
 import { KEY_MAPPING as K } from '../../input-devices/key-mapping';
 import { rayThroughScreen, type Viewpoint } from '../../math/projection';
+import { lerp } from '../../math/scalar';
 import type { Quat } from '../../math/quat';
 import type { Vec3 } from '../../math/vec3';
 import { v3 } from '../../math/vec3';
@@ -230,7 +231,7 @@ export class CameraSystem {
   private fovAt(nowMs: number): number {
     const elapsedSec = Math.max(0, nowMs - this.transitionStartMs) / 1000;
     const remain = Math.exp(-ZOOM_LERP_RATE * elapsedSec);
-    return this.transitionTargetFov + (this.transitionStartFov - this.transitionTargetFov) * remain;
+    return lerp(this.transitionTargetFov, this.transitionStartFov, remain);
   }
 
   // 視点リセットボタンの押下を、表に出ているビューのリセットの命令として積む。

@@ -1,5 +1,6 @@
 // 接触の参加者としての個体の、区間 [prevState, state] の読み方。表面接触と物体どうしの接触は
 // 共有するものをほとんど持たないが、この2つだけは同じ規則で読まなければならない。
+import { lerp } from '../../math/scalar';
 import { finiteVec } from '../../math/vec3';
 import type {
   EntityContactParticipant, KinematicParticipant, SurfaceContactParticipant,
@@ -26,5 +27,5 @@ export function isFiniteSurfaceParticipant(e: SurfaceContactParticipant): boolea
 // TOI(prevState→state 区間内の割合)を接触時刻へ変換する。重なりフォールバックでは
 // toi=1(区間終端)なので、その場合は state.t にそのまま一致する。
 export function contactTime(e: KinematicParticipant, toi: number): number {
-  return e.prevState.t + (e.state.t - e.prevState.t) * toi;
+  return lerp(e.prevState.t, e.state.t, toi);
 }

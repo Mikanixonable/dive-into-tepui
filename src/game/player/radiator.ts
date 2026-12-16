@@ -2,7 +2,7 @@
 import { pointVelocityLocal, type Attitude } from '../../physics/attitude';
 import { qRotate } from '../../math/quat';
 import { add, dot, v3, type Vec3 } from '../../math/vec3';
-import { clamp01 } from '../../math/scalar';
+import { clamp01, lerp } from '../../math/scalar';
 import { deployablePanelPoses } from '../../physics/ship-panel-layout';
 import { RADIATOR_FOLD_COUNT, RADIATOR_PANEL_WIDTH, RADIATOR_SEGMENT_LENGTH } from '../../physics/player-shape';
 import { kinematicState } from '../../physics/kinematic-state';
@@ -87,7 +87,7 @@ export class RadiatorSystem {
   public foldThetas(sideOrId: RadiatorSide | string): { even: number; odd: number } {
     const key = this.panels.key(sideOrId);
     const deploy = key === null ? 0 : this.panels.get(key)?.value ?? 0;
-    const tilt = Math.PI / 2 + (15 * Math.PI / 180 - Math.PI / 2) * deploy;
+    const tilt = lerp(Math.PI / 2, 15 * Math.PI / 180, deploy);
     return { even: tilt, odd: -tilt };
   }
 

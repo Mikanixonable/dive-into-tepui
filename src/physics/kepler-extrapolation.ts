@@ -8,6 +8,7 @@ import {
   velocityOnOrbit,
 } from './elements';
 import { type KinematicState, kinematicState } from './kinematic-state';
+import { lerp } from '../math/scalar';
 import type { CelestialBody } from './celestial-body';
 
 // この外挿が前提とする離心率の上限。eccentricAnomalyFromMean のニュートン法が収束するとみなす
@@ -70,7 +71,7 @@ export function extrapolatedRelativeStates(
   const states: KinematicState<'primaryRel'>[] = [];
   for (let i = 0; i < count; i++) {
     const isLast = i === count - 1;
-    const Ei = isLast ? Eend : E0 + (Eend - E0) * ((i + 1) / count);
+    const Ei = isLast ? Eend : lerp(E0, Eend, (i + 1) / count);
     const Mi = Ei - e * Math.sin(Ei);
     const ti = isLast ? untilT : tip.t + (Mi - M0) / n;
     const nui = trueAnomalyFromEccentric(Ei, e);

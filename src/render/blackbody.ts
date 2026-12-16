@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { STEFAN_BOLTZMANN } from '../physics/thermal';
 import { SOLAR_CONSTANT } from '../physics/astronomical-unit';
-import { clamp01 } from '../math/scalar';
+import { clamp01, lerp } from '../math/scalar';
 import type { FloatNode, Vec3Node } from './tsl-types';
 
 // 表が張る温度の範囲 [K] と段数。下端は可視域の放射が表示値 1e-6 に届かない温度、上端は
@@ -76,7 +76,7 @@ function buildTable(): Float32Array {
   const white = spectrumToLinearRgb(SUN_TEMPERATURE);
   const table = new Float32Array(STEPS * 3);
   for (let i = 0; i < STEPS; i++) {
-    const temperature = MIN_TEMPERATURE + (MAX_TEMPERATURE - MIN_TEMPERATURE) * (i / (STEPS - 1));
+    const temperature = lerp(MIN_TEMPERATURE, MAX_TEMPERATURE, i / (STEPS - 1));
     const rgb = spectrumToLinearRgb(temperature);
     for (let c = 0; c < 3; c++) {
       // 色域の外へ出た成分は負になる。負の自照は画素を暗い側へ抜けさせるので、ここで切る。

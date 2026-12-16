@@ -2,7 +2,7 @@
 // という丸め込みの定義と、有限でない入力に対する各関数の契約で、コードの現状ではない。
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
-import { clamp, clamp01, clampFinite } from '../../src/math/scalar';
+import { clamp, clamp01, clampFinite, lerp } from '../../src/math/scalar';
 
 export function register(): void {
   test('scalar: clamp は区間内をそのまま、区間外を端点へ丸め込む', () => {
@@ -29,5 +29,15 @@ export function register(): void {
     assert.equal(clamp01(-0.5), 0);
     assert.equal(clamp01(1.5), 1);
     assert.ok(Number.isNaN(clamp01(NaN)));
+  });
+
+  test('scalar: lerp は両端と中点を返し、範囲外は外挿する', () => {
+    assert.equal(lerp(2, 6, 0), 2);
+    assert.equal(lerp(2, 6, 1), 6);
+    assert.equal(lerp(2, 6, 0.25), 3);
+    assert.equal(lerp(2, 6, 2), 10);
+    assert.equal(lerp(2, 6, -0.5), 0);
+    assert.ok(Number.isNaN(lerp(2, 6, NaN)));
+    assert.ok(Number.isNaN(lerp(NaN, 6, 0.5)));
   });
 }

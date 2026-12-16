@@ -1,7 +1,7 @@
 // マーカーの見分けを決める字形と識別色。読み手が最初に判断するのは「その記号は物を指すのか、
 // 向きを指すのか、軌道上の特異点を指すのか」なので、塗りつぶし=実体・矢=方向・中空=軌道上の点、と
 // 字形の族をその区別に対応させる。
-import { clamp01 } from '../../math/scalar';
+import { clamp01, lerp } from '../../math/scalar';
 import type { CelestialClass } from '../celestial/entity/celestial-class';
 
 // 陣営・対象ごとの識別色。軌道3軸の色は Δv 編集の 3D ギズモと同じ軸を指すので、theme.ts の
@@ -64,7 +64,7 @@ export function enemyMarkerColor(hpRatio: number): string {
   const damage = 1 - clamp01(hpRatio);
   const from = parseHexColor(COLOR_MARKER_ENEMY);
   const to = parseHexColor(COLOR_MARKER_ENEMY_DAMAGED);
-  const channel = (i: number): string => Math.round(from[i]! + (to[i]! - from[i]!) * damage).toString(16).padStart(2, '0');
+  const channel = (i: number): string => Math.round(lerp(from[i]!, to[i]!, damage)).toString(16).padStart(2, '0');
   return `#${channel(0)}${channel(1)}${channel(2)}`;
 }
 

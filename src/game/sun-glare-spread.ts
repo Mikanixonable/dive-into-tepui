@@ -1,4 +1,4 @@
-import { clamp } from '../math/scalar';
+import { clamp, lerp } from '../math/scalar';
 import { dot, type Vec3 } from '../math/vec3';
 import { sunlitFactor } from '../physics/shadow';
 import type { CelestialBodies } from './celestial/celestial-bodies';
@@ -24,5 +24,5 @@ export function sunGlareSpreadScale(
   const sunlit = sunlitFactor(
     pos, celestialBodies.motionOf(starId), celestialBodies.celestialMotions, t,
   );
-  return 1 + (litScale - 1) * sunlit;
+  return lerp(1, litScale, sunlit);
 }

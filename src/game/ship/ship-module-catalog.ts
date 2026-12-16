@@ -1,4 +1,5 @@
 // 建造・preset・保存復元が共有する船体モジュール定義を検索可能な一覧として提供する。
+import { lerp } from '../../math/scalar';
 import { v3, type Vec3 } from '../../math/vec3';
 import {
   bodyPrimitive, defineShipModule, type AxialFaces, type FuelKind, type LocalCappedCylinder,
@@ -117,7 +118,7 @@ function cockpitRadiusAt(z: number): number {
     const next = COCKPIT_HULL_PROFILE[index]!;
     if (z <= next.z) {
       const fraction = (z - previous.z) / (next.z - previous.z);
-      return previous.radius + (next.radius - previous.radius) * fraction;
+      return lerp(previous.radius, next.radius, fraction);
     }
   }
   return COCKPIT_HULL_PROFILE.at(-1)!.radius;

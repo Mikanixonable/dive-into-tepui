@@ -8,6 +8,7 @@ import { keplerPeriod } from '../../physics/elements';
 import { ApsisTrack } from '../../physics/trajectory-features';
 import { ShadowCasters } from '../../physics/shadow';
 import { isStar } from '../../physics/celestial-body-def';
+import { lerp } from '../../math/scalar';
 import { dot, finiteVec, len, sub } from '../../math/vec3';
 import { ArcCelestialBodies, type ArcCelestialBodyWindow } from './arc-celestial-bodies';
 import { atmosphericMaxStep, SUBSTEP_MAX_DT, ARC_MIN_STEP_DT } from './time-step';
@@ -220,7 +221,7 @@ export class PredictedArc {
     if (hit === null) return;
     this._impact = {
       body: hit.body,
-      state: hermiteInterpolate(prev, next, prev.t + (next.t - prev.t) * hit.geometry.toi),
+      state: hermiteInterpolate(prev, next, lerp(prev.t, next.t, hit.geometry.toi)),
     };
     this._truncated = true;
   }

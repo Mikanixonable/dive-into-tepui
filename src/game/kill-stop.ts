@@ -1,6 +1,7 @@
 // 撃墜・自機喪失の瞬間にゲーム世界の時計を短く遅らせる止め。表示側が進行の記録した出来事を
 // 読んで倍率を立て、進行へは worldTimeScale として掛け算で渡す。物理の規則は変わらず時計が
 // 遅れるだけの演出(SPEC COMBAT.md「撃墜の止め」)。
+import { lerp } from '../math/scalar';
 import type { RunEvent } from './run-events';
 
 // 敵機の撃破(弾・剛体接触)。
@@ -45,7 +46,7 @@ export class KillStop {
     if (this.remaining <= 0) return 1;
     const edge = this.duration * RECOVER_FRACTION;
     if (this.remaining > edge) return this.floor;
-    return this.floor + (1 - this.floor) * (1 - this.remaining / edge);
+    return lerp(this.floor, 1, 1 - this.remaining / edge);
   }
 
   private begin(duration: number, scale: number): void {

@@ -5,6 +5,7 @@ import {
   exp2, floatBitsToUint, floor, float, fract, int, ivec2, min, screenSize, screenUV, select,
   textureLoad, uint, uniform, vec2, vec4,
 } from 'three/tsl';
+import { lerp } from '../../../math/scalar';
 import { GPU_PASS } from '../../gpu-timings';
 import { compileInto } from '../compile-into';
 import { multiOutputMaterial, type ScreenSpaceStage } from './screen-space-stage';
@@ -290,5 +291,5 @@ export function lengthCapOf(historyCap: number, change: number): number {
   }
   assertChange(change);
   // d = 0 で s、d = ∞ で 1 が丸めなしで出る形に変形した式。
-  return historyCap / (1 + (historyCap - 1) * -Math.expm1(-change));
+  return historyCap / lerp(1, historyCap, -Math.expm1(-change));
 }

@@ -2,6 +2,7 @@
 // 指数移動平均で平滑化する。
 import type { CelestialBody } from '../../physics/celestial-body';
 import { ellipsoidAltitude } from '../../physics/atmosphere';
+import { lerp } from '../../math/scalar';
 import { type Vec3, sub } from '../../math/vec3';
 import type { RunEventSink } from '../run-events';
 
@@ -78,7 +79,7 @@ export class AltitudeAlarm {
     // 高度と変化率を平滑化する。最初の1歩は測った高度から始める
     const prevEma = this.altEma ?? alt;
     const k = Math.min(1, dt / ALT_EMA_TIME_CONST);
-    const altEma = prevEma + (alt - prevEma) * k;
+    const altEma = lerp(prevEma, alt, k);
     this.altEma = altEma;
     if (dt > 1e-6) {
       const rate = (altEma - prevEma) / dt;

@@ -5,6 +5,7 @@
 // 蝶形・トンボ形・共鳴・DRO は族 id ごとに独立した KindDef のまま扱う。それ以外(リヤプノフ・
 // 垂直・軸方向・ハロー・短周期・長周期・DPO・LPO)は、点/南北/東西/区間の軸を持つ小題として
 // まとめた CombinedKindDef になる。
+import { lerp } from '../../../math/scalar';
 import type { CatalogSystemId } from '../../../physics/orbit-catalog';
 import { GUIDE_GROUPS, type GuideGroupId } from '../../celestial/orbit-guide/orbit-guide-groups';
 import {
@@ -25,7 +26,7 @@ const GUIDE_GROUP_HUE: Readonly<Record<GuideGroupId, number>> = {
 function lerpColor(color: number, towards: number, t: number): number {
   const r0 = (color >> 16) & 0xff, g0 = (color >> 8) & 0xff, b0 = color & 0xff;
   const r1 = (towards >> 16) & 0xff, g1 = (towards >> 8) & 0xff, b1 = towards & 0xff;
-  return (Math.round(r0 + (r1 - r0) * t) << 16) | (Math.round(g0 + (g1 - g0) * t) << 8) | Math.round(b0 + (b1 - b0) * t);
+  return (Math.round(lerp(r0, r1, t)) << 16) | (Math.round(lerp(g0, g1, t)) << 8) | Math.round(lerp(b0, b1, t));
 }
 
 // 群の色相を、群内での種類の並び順(index/count)に応じた明度違いへ展開する。

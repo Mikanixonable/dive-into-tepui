@@ -3,6 +3,7 @@
 // だけで値が動く(J2 短周期振動が1周回で数十km)。
 import { hermiteInterpolate, type KinematicState } from './kinematic-state';
 import { goldenSectionMin } from '../math/optimize';
+import { lerp } from '../math/scalar';
 import { dot, len, sub, type Vec3 } from '../math/vec3';
 import type { CelestialBody } from './celestial-body';
 
@@ -20,7 +21,7 @@ function distFromCenter(centerStateAt: CenterStateAt, s: KinematicState): number
 
 // a-b 区間を hermiteInterpolate で埋めた [0,1] パラメータ位置 u の状態。
 function atParam(a: KinematicState, b: KinematicState, u: number): KinematicState {
-  return hermiteInterpolate(a, b, a.t + (b.t - a.t) * u);
+  return hermiteInterpolate(a, b, lerp(a.t, b.t, u));
 }
 
 // [a, b] 区間内の中心天体距離の極大/極小を黄金分割探索で追い込む。

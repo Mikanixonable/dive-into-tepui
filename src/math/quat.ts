@@ -1,6 +1,6 @@
 // クォータニオンの代数と、ベクトル/基底からの組み立て。回転そのものを表す道具で、
 // 何を回すか(剛体・カメラ・座標系)は知らない。
-import { clamp } from './scalar';
+import { clamp, lerp } from './scalar';
 import { type Vec3, cross, dot, lenSq, norm, v3 } from './vec3';
 
 // 回転の基準となる局所基底。qFromForwardUp / qFromBasis が組む回転は、この3本を渡された
@@ -71,10 +71,10 @@ export function qSlerp(a: Quat, b: Quat, t: number): Quat {
   // 角度が小さいと sin(theta) による除算が不安定なので、正規化した lerp に退避する。
   if (cosine > 0.9995) {
     return qNormalize({
-      x: start.x + (end.x - start.x) * t,
-      y: start.y + (end.y - start.y) * t,
-      z: start.z + (end.z - start.z) * t,
-      w: start.w + (end.w - start.w) * t,
+      x: lerp(start.x, end.x, t),
+      y: lerp(start.y, end.y, t),
+      z: lerp(start.z, end.z, t),
+      w: lerp(start.w, end.w, t),
     });
   }
 
