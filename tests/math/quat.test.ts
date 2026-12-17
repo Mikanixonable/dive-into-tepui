@@ -25,6 +25,8 @@ export function register(): void {
     assert.equal(finiteNonzeroQuat({ x: -0, y: -0, z: -0, w: -0 }), false);
     assert.equal(finiteNonzeroQuat({ x: Number.NaN, y: 0, z: 0, w: 1 }), false);
     assert.equal(finiteNonzeroQuat({ x: 0, y: 0, z: 0, w: Number.POSITIVE_INFINITY }), false);
+    // 成分が有限なら、長さが溢れて Infinity になっても通す(qNormalize は最大成分で割る)。
+    assert.equal(finiteNonzeroQuat({ x: 1e308, y: 1e308, z: 1e308, w: 1e308 }), true);
   });
 
   test('quat: qFromBasis は fwd を +Z、up を +Y へ写す', () => {

@@ -9,7 +9,8 @@ import { createBasePreset, createDefaultCombatPreset } from '../../src/game/ship
 import { shipRenderAssembly } from '../../src/game/ship/ship-render-adapter';
 import { deserializeShipAssembly, serializeShipAssembly } from '../../src/game/ship/ship-assembly-serialization';
 import {
-  axialMountTransform, inverseTransform, sameTransform, sideMountTransform, sideSlotRotation,
+  axialMountTransform, inverseTransform, normalizedTransform, sameTransform, sideMountTransform,
+  sideSlotRotation,
 } from '../../src/game/ship/ship-assembly-transform';
 import { test } from '../harness';
 import { MAG_ROUNDS, START_SPARE_MAGS } from '../../src/game/player/ammo-spec';
@@ -21,6 +22,22 @@ function module(definitionId: string, id: string, state = {}) {
 
 // 組み立て木の追加・切断・移管・変換・検査の不変条件を確かめる。
 export function register(): void {
+  test('ship assembly: normalizedTransform は有限性とゼロ回転で失敗を分け、境界と溢れを通す', () => {
+    const at = (rotation: { x: number; y: number; z: number; w: number }) =>
+      normalizedTransform({ position: v3(1, 2, 3), rotation });
+    assert.deepEqual(at({ x: 0, y: 0, z: 0, w: -2 }).rotation, { x: 0, y: 0, z: 0, w: -1 });
+    assert.deepEqual(at({ x: 0, y: 0, z: 0, w: 2e-12 }).rotation, { x: 0, y: 0, z: 0, w: 1 });
+    // 成分が有限なら長さが溢れても正規化できる。
+    assert.deepEqual(
+      at({ x: 1e308, y: 1e308, z: 1e308, w: 1e308 }).rotation,
+      { x: 0.5, y: 0.5, z: 0.5, w: 0.5 },
+    );
+    assert.throws(() => at({ x: 0, y: 0, z: 0, w: 1e-12 }), /rotation must be nonzero/);
+    assert.throws(() => at({ x: -0, y: -0, z: -0, w: -0 }), /rotation must be nonzero/);
+    assert.throws(() => at({ x: Number.NaN, y: 0, z: 0, w: 1 }), /must be finite/);
+    assert.throws(() => at({ x: 0, y: 0, z: 0, w: Number.POSITIVE_INFINITY }), /must be finite/);
+  });
+
   test('ship assembly: 既定戦闘船は規定の HP と性能、質量を持つ', () => {
     const assembly = createDefaultCombatPreset();
     const totals = assembly.totals();

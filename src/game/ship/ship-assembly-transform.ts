@@ -1,5 +1,5 @@
 import {
-  finiteQuat, LOCAL_FORWARD, Q_IDENTITY, qFromAxisAngle, qInvert, qMul, qNormalize, qRotate,
+  finiteNonzeroQuat, finiteQuat, LOCAL_FORWARD, Q_IDENTITY, qFromAxisAngle, qInvert, qMul, qNormalize, qRotate,
   type Quat,
 } from '../../math/quat';
 import { add, finiteVec, v3, type Vec3 } from '../../math/vec3';
@@ -124,8 +124,7 @@ export function normalizedTransform(transform: ModuleTransform): ModuleTransform
   if (!finiteVec(transform.position) || !finiteQuat(transform.rotation)) {
     throw new Error('module transform must be finite');
   }
-  const length = Math.hypot(transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w);
-  if (!(length > 1e-12)) throw new Error('module transform rotation must be nonzero');
+  if (!finiteNonzeroQuat(transform.rotation)) throw new Error('module transform rotation must be nonzero');
   return {
     position: v3(transform.position.x, transform.position.y, transform.position.z),
     rotation: qNormalize(transform.rotation),
