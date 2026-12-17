@@ -2,7 +2,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
 import {
-  add, cross, distSq, dot, finiteVec, len, norm, rotateAxis, scale, sub, v3,
+  add, cross, distSq, dot, finiteVec, frozenVec, len, norm, rotateAxis, scale, sub, v3,
 } from '../../src/math/vec3';
 
 export function register(): void {
@@ -19,6 +19,17 @@ export function register(): void {
     assert.equal(finiteVec(v3(Number.NaN, 0, 0)), false);
     assert.equal(finiteVec(v3(0, Number.POSITIVE_INFINITY, 0)), false);
     assert.equal(finiteVec(v3(0, 0, Number.NEGATIVE_INFINITY)), false);
+  });
+
+  test('vec3: frozenVec は成分を写した凍結済みの新しいオブジェクトを返す', () => {
+    const source = v3(1, -0, Number.NaN);
+    const copy = frozenVec(source);
+    assert.notEqual(copy, source);
+    assert.equal(copy.x, 1);
+    assert.ok(Object.is(copy.y, -0));
+    assert.ok(Number.isNaN(copy.z));
+    assert.equal(Object.isFrozen(copy), true);
+    assert.equal(Object.isFrozen(source), false);
   });
 
   test('vec3: dot/cross of orthonormal basis', () => {

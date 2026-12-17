@@ -1,4 +1,4 @@
-import { finiteVec, len, type Vec3, v3 } from '../../math/vec3';
+import { finiteVec, frozenVec, len, type Vec3, v3 } from '../../math/vec3';
 import type { CompoundCylinderShape } from '../../physics/compound-cylinder-contact';
 import type { CompoundSphereShape } from '../../physics/compound-sphere-contact';
 
@@ -18,10 +18,6 @@ export interface DynamicCollisionPropertiesSnapshot extends DynamicCollisionProp
 }
 
 const COLLISION_EPSILON = 1e-12;
-
-function frozenVec(value: Vec3): Vec3 {
-  return Object.freeze(v3(value.x, value.y, value.z));
-}
 
 // 型の外から null / undefined が紛れ込んでも有限でないものとして落とす。
 function presentFiniteVec(value: Vec3): boolean {

@@ -1,5 +1,5 @@
 // 船体モジュールの不変な寸法・質量・能力・衝突プリミティブを定義する。
-import { finiteVec, v3, type Vec3 } from '../../math/vec3';
+import { finiteVec, frozenVec, v3, type Vec3 } from '../../math/vec3';
 
 // 建造可能な部品の種別。表示・物理・保存はこのタグを共有するが、振る舞いは instance の状態を読む。
 export type ShipModuleKind =
@@ -67,11 +67,6 @@ export interface ShipModuleDefinition {
   readonly abilities: ShipModuleAbilities;
 }
 
-// value を新しいオブジェクトへ写して凍結する。
-function frozenVector(value: Vec3): Vec3 {
-  return Object.freeze(v3(value.x, value.y, value.z));
-}
-
 // 正の有限数でなければ失敗にする。
 function finitePositive(value: number, label: string): number {
   if (!Number.isFinite(value) || value <= 0) throw new Error(`ship module ${label} must be positive`);
@@ -81,8 +76,8 @@ function finitePositive(value: number, label: string): number {
 // 定義と入れ子の配列・値をすべて凍結して返す。プリミティブの軸は単位化する。
 function freezeDefinition(definition: ShipModuleDefinition): ShipModuleDefinition {
   const primitives = definition.solidPrimitives.map((primitive) => Object.freeze({
-    center: frozenVector(primitive.center),
-    axis: frozenVector({
+    center: frozenVec(primitive.center),
+    axis: frozenVec({
       x: primitive.axis.x / Math.hypot(primitive.axis.x, primitive.axis.y, primitive.axis.z),
       y: primitive.axis.y / Math.hypot(primitive.axis.x, primitive.axis.y, primitive.axis.z),
       z: primitive.axis.z / Math.hypot(primitive.axis.x, primitive.axis.y, primitive.axis.z),
@@ -95,10 +90,10 @@ function freezeDefinition(definition: ShipModuleDefinition): ShipModuleDefinitio
     ...definition,
     axialFaces: Object.freeze({ ...definition.axialFaces }),
     solidPrimitives: Object.freeze(primitives),
-    muzzles: Object.freeze(definition.muzzles.map(frozenVector)),
-    feedPort: frozenVector(definition.feedPort),
-    ejectionPort: frozenVector(definition.ejectionPort),
-    linkExitPort: frozenVector(definition.linkExitPort),
+    muzzles: Object.freeze(definition.muzzles.map(frozenVec)),
+    feedPort: frozenVec(definition.feedPort),
+    ejectionPort: frozenVec(definition.ejectionPort),
+    linkExitPort: frozenVec(definition.linkExitPort),
     abilities: Object.freeze({ ...definition.abilities }),
   });
 }

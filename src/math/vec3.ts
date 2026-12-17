@@ -21,6 +21,11 @@ export function v3(x = 0, y = 0, z = 0): Vec3 {
   return { x, y, z } as Vec3;
 }
 
+// a を新しいオブジェクトへ写して凍結する。入力側の後からの変更を受けない。
+export function frozenVec(a: Vec3): Vec3 {
+  return Object.freeze(v3(a.x, a.y, a.z));
+}
+
 // a + b
 export function add(a: Vec3, b: Vec3): Vec3 {
   return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } as Vec3;

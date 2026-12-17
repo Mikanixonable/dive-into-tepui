@@ -4,7 +4,7 @@ import {
   cappedCylinderCylinderContact, cappedCylinderRaycast, cappedCylinderSphereContact,
   type CappedCylinder,
 } from './capped-cylinder-contact';
-import { add, addScaled, dot, finiteVec, len, lenSq, sub, v3, type Vec3 } from '../math/vec3';
+import { add, addScaled, dot, finiteVec, frozenVec, len, lenSq, sub, v3, type Vec3 } from '../math/vec3';
 import { finiteQuat, qNormalize, qRotate, qSlerp, type Quat } from '../math/quat';
 import { clamp, clamp01, lerp } from '../math/scalar';
 
@@ -85,10 +85,8 @@ function sortedPrimitives(shape: CompoundCylinderShape): readonly CompoundCylind
   }
   const prepared = Object.freeze(result.map((primitive) => Object.freeze({
     moduleId: primitive.moduleId,
-    center: Object.freeze(v3(primitive.center.x, primitive.center.y, primitive.center.z)),
-    axis: Object.freeze(v3(
-      primitive.axis.x, primitive.axis.y, primitive.axis.z,
-    )),
+    center: frozenVec(primitive.center),
+    axis: frozenVec(primitive.axis),
     halfLength: primitive.halfLength,
     radius: primitive.radius,
   })));
