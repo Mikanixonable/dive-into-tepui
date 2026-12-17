@@ -12,7 +12,7 @@ import type { PropertyRow } from '../../hud-kit/windows/property-window-content'
 import type { ModularShip } from '../ship/modular-ship';
 import { strongestAttractor } from '../../physics/attractor';
 import { apsisAltitudes } from '../../physics/elements';
-import { fmtDist, fmtEnergy, fmtTime } from '../../hud-kit/format';
+import { fmtDist, fmtEnergy, fmtPercent, fmtTime } from '../../hud-kit/format';
 import { fmtAmmoStatus } from '../hud/ammo-view-model';
 import { MenuCommon } from '../menu-actions';
 import { LUNAR_MINING_RATE_KG_PER_HOUR, MOON_DEPOT_BASE_ID } from '../lunar-mining';
@@ -140,7 +140,7 @@ export class ShipInspection implements InspectedObject {
       { key: 'follow', label: '計画実行', value: planExecutionLabel(this.ship.planExecution), collapsible: true },
       {
         key: 'hp', label: 'HULL',
-        value: `${Math.round((this.ship.hp / Math.max(1, this.ship.maxHp)) * 100)}% · ${Math.floor(this.ship.hp)} / ${this.ship.maxHp}`,
+        value: `${fmtPercent(this.ship.hp / Math.max(1, this.ship.maxHp))} · ${Math.floor(this.ship.hp)} / ${this.ship.maxHp}`,
         presentation: 'hero',
       },
       {

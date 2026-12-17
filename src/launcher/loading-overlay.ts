@@ -1,6 +1,7 @@
 // WebGPU 初期化や天体暦の構築など、しばらく無反応になり得る処理の間に表示するローディング画面。
 // showLoading/hideLoading の対で開閉し、表示中かどうかはこのモジュール自身が持つ。
 import { FONT_FAMILY, FONT_2XL, FONT_M, Z_LOADING_OVERLAY } from '../theme';
+import { fmtPercent } from '../hud-kit/format';
 import { clamp01 } from '../math/scalar';
 
 const GAUGE_SIZE = 72;
@@ -45,7 +46,7 @@ export function setLoadingProgress(ratio: number, note?: string): void {
   if (!gauge || !percentText) return;
   const clamped = clamp01(ratio);
   gauge.style.background = gaugeBackground(clamped);
-  percentText.textContent = `${Math.round(clamped * 100)}%`;
+  percentText.textContent = fmtPercent(clamped);
   if (noteText && note !== undefined) noteText.textContent = note;
 }
 

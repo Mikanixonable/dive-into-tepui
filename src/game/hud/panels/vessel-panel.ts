@@ -9,6 +9,7 @@ import { applyAlarmLevel, worstAlarmLevel, type AlarmLevel } from '../../../hud-
 import { createKeyCap } from '../../../hud-kit/dom-elements';
 import { setReadout } from '../../../hud-kit/dom-elements';
 import { setStatePip } from '../../../hud-kit/dom-elements';
+import { fmtPercent } from '../../../hud-kit/format';
 import { clamp } from '../../../math/scalar';
 import {
   DYNAMIC_PRESSURE_CAUTION_RATIO, DYNAMIC_PRESSURE_WARNING_RATIO, FUEL_CAUTION_RATIO, FUEL_WARNING_RATIO,
@@ -313,9 +314,9 @@ export class VesselPanel {
     const candidates = [
       {
         level: 'normal' as AlarmLevel,
-        text: `主燃料 ${maxMainFuel > 0 ? Math.round((clampedMainFuel / maxMainFuel) * 100) : 0}%`,
+        text: `主燃料 ${maxMainFuel > 0 ? fmtPercent(clampedMainFuel / maxMainFuel) : '0%'}`,
       },
-      { level: rcsFuelLevel, text: `RCS燃料 ${maxRcsFuel > 0 ? Math.round((clampedRcsFuel / maxRcsFuel) * 100) : 0}%` },
+      { level: rcsFuelLevel, text: `RCS燃料 ${maxRcsFuel > 0 ? fmtPercent(clampedRcsFuel / maxRcsFuel) : '0%'}` },
       { level: qdynLevel, text: qdynText },
     ];
     const worstLevel = worstAlarmLevel(rcsFuelLevel, qdynLevel);

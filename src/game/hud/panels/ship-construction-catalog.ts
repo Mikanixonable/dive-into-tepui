@@ -4,6 +4,7 @@ import { Button, buildSpan, TabBar, ValueInput } from '../../../hud-kit/widgets'
 import { CLICK_MOVE_THRESHOLD } from '../../../input-devices/input';
 import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
 import { SHIP_MODULE_CATALOG } from '../../ship/ship-module-catalog';
+import { fmtPercent } from '../../../hud-kit/format';
 import { formatConstructionMetric, formatConstructionNumber } from './ship-construction-format';
 import { moduleThumbnailUrl } from './ship-module-thumbnails';
 import type { ShipModuleCategory, ShipModuleDefinition } from '../../ship/ship-module-definition';
@@ -341,7 +342,7 @@ function moduleCardAbility(definition: ShipModuleDefinition): string {
   if (abilities.powerGeneration !== undefined) values.push(`発電 ${formatConstructionMetric(abilities.powerGeneration, 'W')}`);
   if (abilities.radiationArea !== undefined) values.push(`放熱 ${formatConstructionMetric(abilities.radiationArea, 'm²')}`);
   if (abilities.weaponDamage !== undefined) values.push(`威力 ${formatConstructionNumber(abilities.weaponDamage)}`);
-  if (abilities.armorReduction !== undefined) values.push(`装甲 ${Math.round(abilities.armorReduction * 100)}%`);
+  if (abilities.armorReduction !== undefined) values.push(`装甲 ${fmtPercent(abilities.armorReduction)}`);
   return values.slice(0, 2).join(' · ') || '構造モジュール';
 }
 

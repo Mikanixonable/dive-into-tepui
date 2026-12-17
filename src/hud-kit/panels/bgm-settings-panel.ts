@@ -1,5 +1,6 @@
 import { auditionDurationSec, type BgmAudition } from '../../audio/bgm/bgm';
 import { BGM_TRACKS } from '../../audio/bgm/tracks/tracks';
+import { fmtPercent } from '../format';
 import { Button, Slider } from '../widgets';
 
 // シークバー横の経過時間表示を「分:秒」の書式にする。
@@ -148,7 +149,7 @@ export class BgmSettingsPanel {
 
   // 音量の百分率表示を書き換える。
   private showVolume(volume: number): void {
-    this.volumeValue.textContent = `${Math.round(volume * 100)}%`;
+    this.volumeValue.textContent = fmtPercent(volume);
   }
 
   // 試聴を止め、選曲・シークの表示を未選択へ戻す。

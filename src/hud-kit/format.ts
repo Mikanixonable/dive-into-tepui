@@ -53,6 +53,11 @@ export function fmtInclinationDeg(deg: number): string {
   return isFinite(deg) ? `${deg.toFixed(2)}°` : '---';
 }
 
+// 比率の百分率表記(例: "42%")。丸めは Math.round のまま(負値もそのまま出す)。
+export function fmtPercent(ratio: number): string {
+  return `${Math.round(ratio * 100)}%`;
+}
+
 // レンズ要約表記(例: "平行投影" / "透視 60°")。平行投影では画角を使わない。
 export function fmtLensSummary(projection: ProjectionMode, fovDeg: number): string {
   return projection === 'orthographic' ? '平行投影' : `透視 ${fovDeg.toFixed(0)}°`;

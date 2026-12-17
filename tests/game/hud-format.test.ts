@@ -1,6 +1,6 @@
 import * as assert from 'node:assert/strict';
 import {
-  fmtDist, fmtDistParts, fmtInclinationDeg, fmtLensSummary, fmtSpeed, fmtSpeedParts,
+  fmtDist, fmtDistParts, fmtInclinationDeg, fmtLensSummary, fmtPercent, fmtSpeed, fmtSpeedParts,
 } from '../../src/hud-kit/format';
 import { worstAlarmLevel } from '../../src/hud-kit/alarm-level-ui';
 import { test } from '../harness';
@@ -50,6 +50,20 @@ export function register(): void {
     assert.equal(fmtLensSummary('perspective', Number.NaN), '透視 NaN°');
     assert.equal(fmtLensSummary('perspective', Number.POSITIVE_INFINITY), '透視 Infinity°');
     assert.equal(fmtLensSummary('perspective', Number.NEGATIVE_INFINITY), '透視 -Infinity°');
+  });
+
+  test('hud format: percent rounds the ratio with Math.round and keeps non-finite values', () => {
+    assert.equal(fmtPercent(0), '0%');
+    assert.equal(fmtPercent(-0), '0%');
+    assert.equal(fmtPercent(0.42), '42%');
+    assert.equal(fmtPercent(1), '100%');
+    assert.equal(fmtPercent(0.424), '42%');
+    assert.equal(fmtPercent(0.425), '43%');
+    assert.equal(fmtPercent(-0.425), '-42%');
+    assert.equal(fmtPercent(-1), '-100%');
+    assert.equal(fmtPercent(Number.NaN), 'NaN%');
+    assert.equal(fmtPercent(Number.POSITIVE_INFINITY), 'Infinity%');
+    assert.equal(fmtPercent(Number.NEGATIVE_INFINITY), '-Infinity%');
   });
 
   test('hud format: worst alarm level picks warning over caution over normal', () => {

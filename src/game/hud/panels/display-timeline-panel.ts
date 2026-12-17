@@ -7,7 +7,7 @@ import {
 import { bindActivation } from '../../../hud-kit/widgets/widget-base';
 import type { PanelCollapse } from '../panel-chrome';
 import type { OverlayHandle, OverlayManager } from '../../../hud-kit/overlay-manager';
-import { fmtDateTime, fmtDuration } from '../../../hud-kit/format';
+import { fmtDateTime, fmtDuration, fmtPercent } from '../../../hud-kit/format';
 import { observeResizes } from '../../../hud-kit/resize-observer';
 import type { DisplayTick } from '../../../hud-kit/tick-scale';
 import {
@@ -287,7 +287,7 @@ export class DisplayTimelinePanel {
     this.renderAbsoluteLabel(state.epochUnixSec + state.displayTime);
     const elapsed = (state.sliderT * 2 - 1) * state.duration;
     if (!this.jumpToggle.editing) this.renderElapsedLabel(elapsed);
-    this.predictionLabel.textContent = `${Math.round((state.predictionRatio * 2 - 1) * 100)}%`;
+    this.predictionLabel.textContent = fmtPercent(state.predictionRatio * 2 - 1);
     this.ticks.classList.toggle('hidden', !state.showTicks);
     this.renderTicks(state.ticks);
   }
