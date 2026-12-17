@@ -48,6 +48,12 @@ export function fmtSpeed(ms: number): string {
   return unit === '' ? value : `${value} ${unit}`;
 }
 
+// m/s 固定の速度表記(例: "12.3 m/s" / "7660.0 m/s")。km/s へ換算せず、
+// 非有限値もそのまま出す — fmtSpeed とは契約が違う。
+export function fmtSpeedMps(ms: number): string {
+  return `${ms.toFixed(1)} m/s`;
+}
+
 // パネル用傾斜角表記(例: "51.64°")。非有限値は "---"。
 export function fmtInclinationDeg(deg: number): string {
   return isFinite(deg) ? `${deg.toFixed(2)}°` : '---';

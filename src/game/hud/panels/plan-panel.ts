@@ -5,7 +5,7 @@ import { getApsisLabelSpec } from '../orbit/orbit-labels';
 import type { Vec3 } from '../../../math/vec3';
 import { AXIS_NORMAL, AXIS_PROGRADE, AXIS_RADIAL, FONT_XXS, SPACE_1, SPACE_2, SPACE_3, SPACE_4 } from '../../../theme';
 import { HoldButton, ValueInput } from '../../../hud-kit/widgets';
-import { fmtDist, fmtInclinationDeg, fmtTime } from '../../../hud-kit/format';
+import { fmtDist, fmtInclinationDeg, fmtSpeedMps, fmtTime } from '../../../hud-kit/format';
 import { hudRail } from '../hud-rail';
 import { PanelChrome, configurePanelRegion, type PanelCollapse } from '../panel-chrome';
 import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
@@ -80,7 +80,7 @@ function planPanelHtml(
     .map((n, i) => {
       const sign = n.tRel >= 0 ? 'T-' : 'T+';
       const mark = i === selectedIdx ? '▸ ' : '';
-      return row(`${mark}◈ NODE${i + 1} ${sign}${fmtTime(Math.abs(n.tRel))}`, `${n.dvMag.toFixed(1)} m/s`);
+      return row(`${mark}◈ NODE${i + 1} ${sign}${fmtTime(Math.abs(n.tRel))}`, fmtSpeedMps(n.dvMag));
     })
     .join('');
   // 噴射後の軌道要素、近点が大気圏内なら警告
@@ -216,11 +216,11 @@ export class PlanPanel {
     this.state.classList.toggle('hidden', selected === null);
     if (selected !== null) {
       this.stateLabel.textContent = `MANEUVER / ${String((selectedIdx ?? 0) + 1).padStart(2, '0')}`;
-      this.stateDv.textContent = `${selected.dvMag.toFixed(1)} m/s`;
+      this.stateDv.textContent = fmtSpeedMps(selected.dvMag);
       this.stateTime.textContent = `${selected.tRel >= 0 ? 'T-' : 'T+'}${fmtTime(Math.abs(selected.tRel))}`;
-      this.statePro.textContent = localDv === null ? '—' : `${localDv.x.toFixed(1)} m/s`;
-      this.stateNrm.textContent = localDv === null ? '—' : `${localDv.y.toFixed(1)} m/s`;
-      this.stateRad.textContent = localDv === null ? '—' : `${localDv.z.toFixed(1)} m/s`;
+      this.statePro.textContent = localDv === null ? '—' : fmtSpeedMps(localDv.x);
+      this.stateNrm.textContent = localDv === null ? '—' : fmtSpeedMps(localDv.y);
+      this.stateRad.textContent = localDv === null ? '—' : fmtSpeedMps(localDv.z);
     }
     this.editForm.classList.toggle('hidden', selected === null || localDv === null);
     if (selected === null || localDv === null) return;

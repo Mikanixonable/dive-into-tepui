@@ -1,6 +1,6 @@
 import * as assert from 'node:assert/strict';
 import {
-  fmtDist, fmtDistParts, fmtInclinationDeg, fmtLensSummary, fmtPercent, fmtSpeed, fmtSpeedParts,
+  fmtDist, fmtDistParts, fmtInclinationDeg, fmtLensSummary, fmtPercent, fmtSpeed, fmtSpeedMps, fmtSpeedParts,
 } from '../../src/hud-kit/format';
 import { worstAlarmLevel } from '../../src/hud-kit/alarm-level-ui';
 import { test } from '../harness';
@@ -27,6 +27,20 @@ export function register(): void {
     assert.deepEqual(fmtSpeedParts(Number.NaN), { value: '---', unit: '' });
     assert.equal(fmtSpeed(7660), '7.66 km/s');
     assert.equal(fmtSpeed(Number.NaN), '---');
+  });
+
+  test('hud format: m/s speed keeps one decimal without km/s conversion or non-finite guard', () => {
+    assert.equal(fmtSpeedMps(12.34), '12.3 m/s');
+    assert.equal(fmtSpeedMps(0), '0.0 m/s');
+    assert.equal(fmtSpeedMps(-0), '0.0 m/s');
+    assert.equal(fmtSpeedMps(-0.04), '-0.0 m/s');
+    assert.equal(fmtSpeedMps(0.25), '0.3 m/s');
+    assert.equal(fmtSpeedMps(-0.25), '-0.3 m/s');
+    assert.equal(fmtSpeedMps(999.95), '1000.0 m/s');
+    assert.equal(fmtSpeedMps(7660), '7660.0 m/s');
+    assert.equal(fmtSpeedMps(Number.NaN), 'NaN m/s');
+    assert.equal(fmtSpeedMps(Number.POSITIVE_INFINITY), 'Infinity m/s');
+    assert.equal(fmtSpeedMps(Number.NEGATIVE_INFINITY), '-Infinity m/s');
   });
 
   test('hud format: inclination degrees keep two decimals and dash non-finite values', () => {

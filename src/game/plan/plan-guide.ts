@@ -1,7 +1,7 @@
 // 直近ノードの実行ガイド: NODE/BURN マーカーと、噴射方向が視界外のときの方位ガイド。
 import type { KinematicState } from '../../physics/kinematic-state';
 import { addScaled, len, norm, sub } from '../../math/vec3';
-import { fmtDist, fmtSpeed, fmtTime } from '../../hud-kit/format';
+import { fmtDist, fmtSpeed, fmtSpeedMps, fmtTime } from '../../hud-kit/format';
 import type { CameraFrame } from '../../render/camera/camera-frame';
 import type { MarkerDeclaration } from '../../marker-kit/marker-declaration';
 import type { MarkerSink } from '../../marker-kit/marker-sink';
@@ -70,7 +70,7 @@ export class PlanGuide {
     out.push({
       id: 'burn', cls: 'mk-burn', sym: ORBIT_POINT_GLYPH.burnPoint,
       ...directionPlacement(shipPos, burnDir, project),
-      label: `BURN ${mag.toFixed(1)} m/s → ${fmtSpeed(len(node.v))}`,
+      label: `BURN ${fmtSpeedMps(mag)} → ${fmtSpeed(len(node.v))}`,
       priority: MARKER_PRIORITY.MANEUVER_NODE,
     });
     // 噴射方向が視界外(背面を含む)なら、画面端に方位ガイドを出す。
