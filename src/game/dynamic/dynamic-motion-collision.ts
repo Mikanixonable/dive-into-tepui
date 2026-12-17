@@ -1,4 +1,4 @@
-import { finiteNonzeroVec, finiteVec, frozenVec, len, type Vec3, v3 } from '../../math/vec3';
+import { finiteNonzeroVec, finiteVec, frozenVec, len, type Vec3, unitVec } from '../../math/vec3';
 import type { CompoundCylinderShape } from '../../physics/compound-cylinder-contact';
 import type { CompoundSphereShape } from '../../physics/compound-sphere-contact';
 
@@ -55,7 +55,6 @@ function freezeCompoundShape(shape: CompoundCylinderShape | null): CompoundCylin
       || primitive.moduleId.length === 0) throw new Error('dynamic primitive moduleId must be non-empty');
     validateVec(primitive.center, 'primitive center');
     validateVec(primitive.axis, 'primitive axis');
-    const axisLength = Math.hypot(primitive.axis.x, primitive.axis.y, primitive.axis.z);
     if (!finiteNonzeroVec(primitive.axis)) {
       throw new Error('dynamic primitive axis must be nonzero');
     }
@@ -66,9 +65,7 @@ function freezeCompoundShape(shape: CompoundCylinderShape | null): CompoundCylin
     return Object.freeze({
       moduleId: primitive.moduleId,
       center: frozenVec(primitive.center),
-      axis: frozenVec(v3(
-        primitive.axis.x / axisLength, primitive.axis.y / axisLength, primitive.axis.z / axisLength,
-      )),
+      axis: frozenVec(unitVec(primitive.axis)),
       halfLength: primitive.halfLength,
       radius: primitive.radius,
     });

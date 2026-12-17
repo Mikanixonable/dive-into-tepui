@@ -1,7 +1,7 @@
 // capped-cylinder の集合を1つの剛体として見た質量特性。入力座標系はアセンブリ座標系
 // (ワールドまたはローカル)に統一されていることを前提とする。各プリミティブの慣性テンソルを
 // 指定座標軸へ射影した対角成分のみを返す。
-import { finiteNonzeroVec, finiteVec, type Vec3, v3 } from '../math/vec3';
+import { finiteNonzeroVec, finiteVec, type Vec3, unitVec, v3 } from '../math/vec3';
 
 /** 質量特性を持つ均質 capped cylinder 1個。center/axis は同じ座標系で表す。 */
 export interface ShipMassElement {
@@ -62,10 +62,7 @@ export function shipMassProperties(elements: readonly ShipMassElement[]): ShipMa
   let boundingRadiusSq = 0;
   for (const element of ordered) {
     const mass = element.dryMass + element.resourceMass;
-    const axisLength = Math.hypot(element.axis.x, element.axis.y, element.axis.z);
-    const ax = element.axis.x / axisLength;
-    const ay = element.axis.y / axisLength;
-    const az = element.axis.z / axisLength;
+    const { x: ax, y: ay, z: az } = unitVec(element.axis);
     const axialInertia = 0.5 * mass * element.radius * element.radius;
     const transverseInertia = mass * (element.radius * element.radius / 4
       + element.halfLength * element.halfLength / 3);

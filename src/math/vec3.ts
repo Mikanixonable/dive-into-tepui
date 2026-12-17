@@ -92,6 +92,13 @@ export function distSq(a: Vec3, b: Vec3): number {
   return dx * dx + dy * dy + dz * dz;
 }
 
+// finiteNonzeroVec を満たす前提の単位化。hypot で割るので、成分が大きくても長さの
+// 2乗が溢れない。ゼロ・非有限は前提外で、norm と違って守らない。
+export function unitVec(a: Vec3): Vec3 {
+  const length = Math.hypot(a.x, a.y, a.z);
+  return v3(a.x / length, a.y / length, a.z / length);
+}
+
 // ゼロベクトル安全な正規化
 export function norm(a: Vec3): Vec3 {
   const l = len(a);

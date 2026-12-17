@@ -2,7 +2,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
 import {
-  add, cross, distSq, dot, finiteNonzeroVec, finiteVec, frozenVec, len, norm, rotateAxis, scale, sub, v3,
+  add, cross, distSq, dot, finiteNonzeroVec, finiteVec, frozenVec, len, norm, rotateAxis, scale, sub, unitVec, v3,
 } from '../../src/math/vec3';
 
 export function register(): void {
@@ -44,6 +44,18 @@ export function register(): void {
     assert.ok(Number.isNaN(copy.z));
     assert.equal(Object.isFrozen(copy), true);
     assert.equal(Object.isFrozen(source), false);
+  });
+
+  test('vec3: unitVec は hypot で割って単位化する', () => {
+    assert.deepEqual(unitVec(v3(3, 4, 0)), { x: 0.6, y: 0.8, z: 0 });
+    assert.deepEqual(unitVec(v3(0, 0, -2)), { x: 0, y: 0, z: -1 });
+    // finiteNonzeroVec の境界のすぐ上でも単位化できる。
+    assert.deepEqual(unitVec(v3(2e-12, 0, 0)), { x: 1, y: 0, z: 0 });
+    // 長さの2乗が溢れる大きさでも hypot なら単位化できる。
+    assert.deepEqual(unitVec(v3(1e200, 0, 0)), { x: 1, y: 0, z: 0 });
+    assert.equal(unitVec(v3(3e200, 4e200, 0)).y, 0.8);
+    // -0 の符号は保たれる。
+    assert.ok(Object.is(unitVec(v3(-0, 1, 0)).x, -0));
   });
 
   test('vec3: dot/cross of orthonormal basis', () => {
