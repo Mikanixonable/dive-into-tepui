@@ -56,6 +56,12 @@ export function finiteVec(a: Vec3): boolean {
   return Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(a.z);
 }
 
+// 有限で、かつ長さがゼロでないベクトルか。正規化して方向として使えるかの判定。
+export function finiteNonzeroVec(a: Vec3): boolean {
+  const length = Math.hypot(a.x, a.y, a.z);
+  return Number.isFinite(length) && length > 1e-12;
+}
+
 // 内積
 export function dot(a: Vec3, b: Vec3): number {
   return a.x * b.x + a.y * b.y + a.z * b.z;

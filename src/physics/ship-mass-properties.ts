@@ -1,7 +1,7 @@
 // capped-cylinder の集合を1つの剛体として見た質量特性。入力座標系はアセンブリ座標系
 // (ワールドまたはローカル)に統一されていることを前提とする。各プリミティブの慣性テンソルを
 // 指定座標軸へ射影した対角成分のみを返す。
-import { finiteVec, type Vec3, v3 } from '../math/vec3';
+import { finiteNonzeroVec, finiteVec, type Vec3, v3 } from '../math/vec3';
 
 /** 質量特性を持つ均質 capped cylinder 1個。center/axis は同じ座標系で表す。 */
 export interface ShipMassElement {
@@ -23,8 +23,6 @@ export interface ShipMassProperties {
   /** 全 capped cylinder を含む、重心中心の bounding sphere 半径 [m]。 */
   readonly boundingRadius: number;
 }
-
-const MIN_AXIS_LENGTH = 1e-12;
 
 /**
  * capped-cylinder の列から質量、重心、対角慣性、bounding radius を求める。
@@ -104,8 +102,7 @@ function validateElement(element: ShipMassElement, ids: Set<string>): void {
   ids.add(element.moduleId);
   if (!finiteVec(element.center)) throw new Error(`ship mass center must be finite: ${element.moduleId}`);
   if (!finiteVec(element.axis)) throw new Error(`ship mass axis must be finite: ${element.moduleId}`);
-  const axisLength = Math.hypot(element.axis.x, element.axis.y, element.axis.z);
-  if (!Number.isFinite(axisLength) || !(axisLength > MIN_AXIS_LENGTH)) {
+  if (!finiteNonzeroVec(element.axis)) {
     throw new Error(`ship mass axis must be nonzero: ${element.moduleId}`);
   }
   if (!Number.isFinite(element.halfLength) || !(element.halfLength > 0)) {

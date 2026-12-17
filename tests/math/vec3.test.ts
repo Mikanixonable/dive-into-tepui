@@ -2,7 +2,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
 import {
-  add, cross, distSq, dot, finiteVec, frozenVec, len, norm, rotateAxis, scale, sub, v3,
+  add, cross, distSq, dot, finiteNonzeroVec, finiteVec, frozenVec, len, norm, rotateAxis, scale, sub, v3,
 } from '../../src/math/vec3';
 
 export function register(): void {
@@ -19,6 +19,20 @@ export function register(): void {
     assert.equal(finiteVec(v3(Number.NaN, 0, 0)), false);
     assert.equal(finiteVec(v3(0, Number.POSITIVE_INFINITY, 0)), false);
     assert.equal(finiteVec(v3(0, 0, Number.NEGATIVE_INFINITY)), false);
+  });
+
+  test('vec3: finiteNonzeroVec は有限で長さが 1e-12 を超えるベクトルだけを通す', () => {
+    assert.equal(finiteNonzeroVec(v3(1, 0, 0)), true);
+    assert.equal(finiteNonzeroVec(v3(0, 0, 1e-6)), true);
+    assert.equal(finiteNonzeroVec(v3(2e-12, 0, 0)), true);
+    assert.equal(finiteNonzeroVec(v3(1e-12, 0, 0)), false);
+    assert.equal(finiteNonzeroVec(v3(0, 0, 0)), false);
+    assert.equal(finiteNonzeroVec(v3(-0, -0, -0)), false);
+    assert.equal(finiteNonzeroVec(v3(Number.NaN, 0, 0)), false);
+    assert.equal(finiteNonzeroVec(v3(0, Number.POSITIVE_INFINITY, 0)), false);
+    assert.equal(finiteNonzeroVec(v3(0, 0, Number.NEGATIVE_INFINITY)), false);
+    // 成分は有限でも長さが溢れる場合は落とす。
+    assert.equal(finiteNonzeroVec(v3(1.5e308, 1.5e308, 1.5e308)), false);
   });
 
   test('vec3: frozenVec は成分を写した凍結済みの新しいオブジェクトを返す', () => {

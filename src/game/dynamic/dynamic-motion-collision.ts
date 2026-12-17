@@ -1,4 +1,4 @@
-import { finiteVec, frozenVec, len, type Vec3, v3 } from '../../math/vec3';
+import { finiteNonzeroVec, finiteVec, frozenVec, len, type Vec3, v3 } from '../../math/vec3';
 import type { CompoundCylinderShape } from '../../physics/compound-cylinder-contact';
 import type { CompoundSphereShape } from '../../physics/compound-sphere-contact';
 
@@ -16,8 +16,6 @@ export interface DynamicCollisionProperties {
 export interface DynamicCollisionPropertiesSnapshot extends DynamicCollisionProperties {
   readonly shapeRevision: number;
 }
-
-const COLLISION_EPSILON = 1e-12;
 
 // 型の外から null / undefined が紛れ込んでも有限でないものとして落とす。
 function presentFiniteVec(value: Vec3): boolean {
@@ -58,7 +56,7 @@ function freezeCompoundShape(shape: CompoundCylinderShape | null): CompoundCylin
     validateVec(primitive.center, 'primitive center');
     validateVec(primitive.axis, 'primitive axis');
     const axisLength = Math.hypot(primitive.axis.x, primitive.axis.y, primitive.axis.z);
-    if (!Number.isFinite(axisLength) || !(axisLength > COLLISION_EPSILON)) {
+    if (!finiteNonzeroVec(primitive.axis)) {
       throw new Error('dynamic primitive axis must be nonzero');
     }
     if (!Number.isFinite(primitive.halfLength) || !(primitive.halfLength > 0)

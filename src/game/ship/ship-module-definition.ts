@@ -1,5 +1,5 @@
 // 船体モジュールの不変な寸法・質量・能力・衝突プリミティブを定義する。
-import { finiteVec, frozenVec, v3, type Vec3 } from '../../math/vec3';
+import { finiteNonzeroVec, finiteVec, frozenVec, v3, type Vec3 } from '../../math/vec3';
 
 // 建造可能な部品の種別。表示・物理・保存はこのタグを共有するが、振る舞いは instance の状態を読む。
 export type ShipModuleKind =
@@ -123,8 +123,7 @@ export function defineShipModule(
     finitePositive(primitive.halfLength, 'primitive halfLength');
     finitePositive(primitive.radius, 'primitive radius');
     if (!finiteVec(primitive.center)) throw new Error('primitive center must be finite');
-    const axisLength = Math.hypot(primitive.axis.x, primitive.axis.y, primitive.axis.z);
-    if (!(axisLength > 1e-12) || !Number.isFinite(axisLength)) throw new Error('primitive axis must be nonzero');
+    if (!finiteNonzeroVec(primitive.axis)) throw new Error('primitive axis must be nonzero');
   }
   for (const muzzle of definition.muzzles) {
     if (!finiteVec(muzzle)) {
