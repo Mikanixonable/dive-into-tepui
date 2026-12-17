@@ -54,6 +54,12 @@ export function fmtSpeedMps(ms: number): string {
   return `${ms.toFixed(1)} m/s`;
 }
 
+// 質量の桁区切り表記(例: "1,000 kg")。丸めも非有限値・負値のクランプもせず、
+// 小数部と非有限値はそのまま出す — 燃焼管理・建造パネルの kg 表記とは契約が違う。
+export function fmtKg(kg: number): string {
+  return `${kg.toLocaleString()} kg`;
+}
+
 // パネル用傾斜角表記(例: "51.64°")。非有限値は "---"。
 export function fmtInclinationDeg(deg: number): string {
   return isFinite(deg) ? `${deg.toFixed(2)}°` : '---';

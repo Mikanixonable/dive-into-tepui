@@ -1,6 +1,6 @@
 import * as assert from 'node:assert/strict';
 import {
-  fmtDist, fmtDistParts, fmtInclinationDeg, fmtLensSummary, fmtPercent, fmtSpeed, fmtSpeedMps, fmtSpeedParts,
+  fmtDist, fmtDistParts, fmtInclinationDeg, fmtKg, fmtLensSummary, fmtPercent, fmtSpeed, fmtSpeedMps, fmtSpeedParts,
 } from '../../src/hud-kit/format';
 import { worstAlarmLevel } from '../../src/hud-kit/alarm-level-ui';
 import { test } from '../harness';
@@ -41,6 +41,19 @@ export function register(): void {
     assert.equal(fmtSpeedMps(Number.NaN), 'NaN m/s');
     assert.equal(fmtSpeedMps(Number.POSITIVE_INFINITY), 'Infinity m/s');
     assert.equal(fmtSpeedMps(Number.NEGATIVE_INFINITY), '-Infinity m/s');
+  });
+
+  test('hud format: kg mass groups digits without rounding or non-finite guard', () => {
+    assert.equal(fmtKg(0), '0 kg');
+    assert.equal(fmtKg(-0), '-0 kg');
+    assert.equal(fmtKg(999), '999 kg');
+    assert.equal(fmtKg(1000), `${(1000).toLocaleString()} kg`);
+    assert.equal(fmtKg(1234567.891), `${(1234567.891).toLocaleString()} kg`);
+    assert.equal(fmtKg(0.5), '0.5 kg');
+    assert.equal(fmtKg(-1234.5), `${(-1234.5).toLocaleString()} kg`);
+    assert.equal(fmtKg(Number.NaN), 'NaN kg');
+    assert.equal(fmtKg(Number.POSITIVE_INFINITY), `${Number.POSITIVE_INFINITY.toLocaleString()} kg`);
+    assert.equal(fmtKg(Number.NEGATIVE_INFINITY), `${Number.NEGATIVE_INFINITY.toLocaleString()} kg`);
   });
 
   test('hud format: inclination degrees keep two decimals and dash non-finite values', () => {

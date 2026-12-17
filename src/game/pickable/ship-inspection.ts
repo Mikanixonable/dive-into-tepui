@@ -12,7 +12,7 @@ import type { PropertyRow } from '../../hud-kit/windows/property-window-content'
 import type { ModularShip } from '../ship/modular-ship';
 import { strongestAttractor } from '../../physics/attractor';
 import { apsisAltitudes } from '../../physics/elements';
-import { fmtDist, fmtEnergy, fmtPercent, fmtTime } from '../../hud-kit/format';
+import { fmtDist, fmtEnergy, fmtKg, fmtPercent, fmtTime } from '../../hud-kit/format';
 import { fmtAmmoStatus } from '../hud/ammo-view-model';
 import { MenuCommon } from '../menu-actions';
 import { LUNAR_MINING_RATE_KG_PER_HOUR, MOON_DEPOT_BASE_ID } from '../lunar-mining';
@@ -154,12 +154,12 @@ export class ShipInspection implements InspectedObject {
       },
       {
         key: 'carriedMaterial', label: '積載素材',
-        value: `${this.ship.carriedMaterialKg.toLocaleString()} kg`,
+        value: fmtKg(this.ship.carriedMaterialKg),
         presentation: 'major',
       },
       ...(this.ship.capabilities.role === 'base' ? [{
         key: 'stockpile', label: '備蓄',
-        value: `${this.ship.stockpileAmount.toLocaleString()} kg`,
+        value: fmtKg(this.ship.stockpileAmount),
         presentation: 'major',
       } as const] : []),
       ...(this.ship.id === MOON_DEPOT_BASE_ID

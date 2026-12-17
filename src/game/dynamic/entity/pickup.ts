@@ -1,5 +1,5 @@
 // 軌道上の補給物(接近した自艦が取り込む漂流物)と、その種別ごとの具象。
-import { fmtDist } from '../../../hud-kit/format';
+import { fmtDist, fmtKg } from '../../../hud-kit/format';
 import { len, sub, v3, type SerializedVec3, type Vec3 } from '../../../math/vec3';
 import { PickupView } from '../../../render/dynamic/entity/pickup-view';
 import { MenuCommon, type MenuAction } from '../../menu-actions';
@@ -331,7 +331,7 @@ export class RcsFuelPickup extends Pickup {
 
   // 1 個の取り込みで増える燃料の量を示す行。
   protected override supplyRows(): readonly PropertyRow[] {
-    return [{ key: 'amount', label: '補給量', value: `${RCS_FUEL_PICKUP_AMOUNT.toLocaleString()} kg` }];
+    return [{ key: 'amount', label: '補給量', value: fmtKg(RCS_FUEL_PICKUP_AMOUNT) }];
   }
 }
 
@@ -383,7 +383,7 @@ export class MaterialPickup extends Pickup {
 
   // 1 個の取り込みで増える素材の量を示す行。
   protected override supplyRows(): readonly PropertyRow[] {
-    return [{ key: 'amount', label: '素材量', value: `${this.materialKg.toLocaleString()} kg` }];
+    return [{ key: 'amount', label: '素材量', value: fmtKg(this.materialKg) }];
   }
 
   // 右クリックメニュー・プロパティウィンドウに出す操作項目。素材は手動配置の対象ではないので、
