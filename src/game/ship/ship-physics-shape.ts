@@ -1,5 +1,5 @@
 // 船体 assembly から COM 基準の compound shape と質量特性を同時に導出する。
-import { finiteQuat, qNormalize, qRotate, type Quat } from '../../math/quat';
+import { finiteNonzeroQuat, qNormalize, qRotate, type Quat } from '../../math/quat';
 import { add, finiteVec, v3, type Vec3 } from '../../math/vec3';
 import type {
   CompoundCylinderPrimitive,
@@ -152,10 +152,4 @@ function resourceMass(instance: ShipModuleInstance, definition: ShipModuleDefini
   const fuelMassPerUnit = definition.abilities.fuelMassPerUnit ?? 1;
   const result = instance.fuel * fuelMassPerUnit;
   return Number.isFinite(result) && result >= 0 ? result : null;
-}
-
-// 有限で、かつ長さがゼロでない回転か。
-function finiteNonzeroQuat(value: Quat): boolean {
-  return finiteQuat(value)
-    && Math.hypot(value.x, value.y, value.z, value.w) > 1e-12;
 }

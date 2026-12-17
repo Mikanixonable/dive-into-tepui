@@ -26,6 +26,11 @@ export function finiteQuat(q: Quat): boolean {
     && Number.isFinite(q.z) && Number.isFinite(q.w);
 }
 
+// 有限で、かつ長さがゼロでない回転か。正規化して回転として使えるかの判定。
+export function finiteNonzeroQuat(q: Quat): boolean {
+  return finiteQuat(q) && Math.hypot(q.x, q.y, q.z, q.w) > 1e-12;
+}
+
 // クォータニオンの積 a ⊗ b を返す。
 export function qMul(a: Quat, b: Quat): Quat {
   return {

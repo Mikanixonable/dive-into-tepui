@@ -3,7 +3,8 @@
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
 import {
-  finiteQuat, LOCAL_FORWARD, LOCAL_UP, qFromAxisAngle, qFromBasis, qFromForwardUp, qNormalize,
+  finiteNonzeroQuat, finiteQuat, LOCAL_FORWARD, LOCAL_UP, qFromAxisAngle, qFromBasis,
+  qFromForwardUp, qNormalize,
   qRotate, qSlerp,
 } from '../../src/math/quat';
 import { cross, len, norm, sub, v3 } from '../../src/math/vec3';
@@ -13,6 +14,17 @@ export function register(): void {
     assert.equal(finiteQuat({ x: 0, y: 0, z: 0, w: 1 }), true);
     assert.equal(finiteQuat({ x: Number.NaN, y: 0, z: 0, w: 1 }), false);
     assert.equal(finiteQuat({ x: 0, y: 0, z: 0, w: Number.POSITIVE_INFINITY }), false);
+  });
+
+  test('quat: finiteNonzeroQuat は有限で長さが 1e-12 を超える回転だけを通す', () => {
+    assert.equal(finiteNonzeroQuat({ x: 0, y: 0, z: 0, w: 1 }), true);
+    assert.equal(finiteNonzeroQuat({ x: 0, y: 0, z: 0, w: 1e-6 }), true);
+    assert.equal(finiteNonzeroQuat({ x: 0, y: 0, z: 0, w: 2e-12 }), true);
+    assert.equal(finiteNonzeroQuat({ x: 0, y: 0, z: 0, w: 1e-12 }), false);
+    assert.equal(finiteNonzeroQuat({ x: 0, y: 0, z: 0, w: 0 }), false);
+    assert.equal(finiteNonzeroQuat({ x: -0, y: -0, z: -0, w: -0 }), false);
+    assert.equal(finiteNonzeroQuat({ x: Number.NaN, y: 0, z: 0, w: 1 }), false);
+    assert.equal(finiteNonzeroQuat({ x: 0, y: 0, z: 0, w: Number.POSITIVE_INFINITY }), false);
   });
 
   test('quat: qFromBasis は fwd を +Z、up を +Y へ写す', () => {

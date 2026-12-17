@@ -1,6 +1,6 @@
 // ship v4 の assembly・接舷 identity を検証し、実行時状態と相互変換する。
 import { v3 } from '../../math/vec3';
-import { qInvert, qRotate, type Quat } from '../../math/quat';
+import { finiteNonzeroQuat, qInvert, qRotate, type Quat } from '../../math/quat';
 import type { SerializedVec3 } from '../../math/vec3';
 import { SIDE_SLOTS, ShipAssembly, type SideSlot } from './ship-assembly';
 import { sideMountTransform, sideSlotFromTransform } from './ship-assembly-transform';
@@ -68,9 +68,7 @@ function validSideSlot(value: unknown): value is SideSlot {
 // 接続変換が有限で、回転がゼロでないか。
 function validTransform(connection: SerializedShipConnection): boolean {
   const { position: p, rotation: q } = connection;
-  return finite(p.x) && finite(p.y) && finite(p.z)
-    && finite(q.x) && finite(q.y) && finite(q.z) && finite(q.w)
-    && Math.hypot(q.x, q.y, q.z, q.w) > 1e-12;
+  return finite(p.x) && finite(p.y) && finite(p.z) && finiteNonzeroQuat(q);
 }
 
 // 旧 3 m cockpit と現在の module 長から、移行対象と現在の軸間隔を返す。
