@@ -1,11 +1,12 @@
 // 直近ノードの実行の規則: 実行時刻を過ぎたノードの消化と、接近・達成の記録。
 import { clamp } from '../../math/scalar';
 import {
-  deserializeKinematicState, serializeKinematicState, type KinematicState, type SerializedKinematicState,
+  deserializeKinematicState, sameKinematicState, serializeKinematicState,
+  type KinematicState, type SerializedKinematicState,
 } from '../../physics/kinematic-state';
 import { type OrbitalElements, orbitalElementsOf } from '../../physics/elements';
 import { strongestAttractor } from '../../physics/attractor';
-import { dot, sameVec } from '../../math/vec3';
+import { dot } from '../../math/vec3';
 import { NODE_APPROACH_LEAD } from './plan';
 import type { CelestialBody } from '../../physics/celestial-body';
 import type { RunEventSink } from '../run-events';
@@ -74,7 +75,7 @@ export class PlanNodeRules {
   // 実行の窓に入ったことを記録する。
   private notifyApproach(node: KinematicState): void {
     // 編集のたびにノードは別の状態へ置き換わるので、同じノードかは値の一致で見る。
-    if (this.approachNotified !== null && sameState(this.approachNotified, node)) return;
+    if (this.approachNotified !== null && sameKinematicState(this.approachNotified, node)) return;
     this.approachNotified = node;
     this.events.record({ kind: 'maneuverNodeApproaching' });
   }
@@ -108,11 +109,6 @@ export function expiredNavigationCommandArrival(
   arrivalBefore: number | null, arrivalAfter: number | null,
 ): number | null {
   return arrivalBefore !== null && arrivalAfter === null ? arrivalBefore : null;
-}
-
-// 2つの状態の時刻・位置・速度がすべて厳密に一致するか。
-function sameState(a: KinematicState, b: KinematicState): boolean {
-  return a.t === b.t && sameVec(a.r, b.r) && sameVec(a.v, b.v);
 }
 
 // 2 軌道の近さ判定(長半径・離心率・軌道面)

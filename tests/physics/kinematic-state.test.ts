@@ -1,4 +1,4 @@
-// kinematic-state.ts の回帰テスト(hermiteInterpolate / orbitAxes / fromOrbitAxes)。
+// kinematic-state.ts の回帰テスト(sameKinematicState / hermiteInterpolate / orbitAxes / fromOrbitAxes)。
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
 import {
@@ -6,6 +6,7 @@ import {
   hermiteInterpolate,
   kinematicState,
   orbitAxes,
+  sameKinematicState,
 } from '../../src/physics/kinematic-state';
 import { MU_EARTH, R_EARTH } from '../../src/game/celestial/solar-system/earth-system';
 import { stateFromOrbitalElements } from '../../src/physics/elements';
@@ -21,6 +22,19 @@ function earthGravity(r: Vec3): Vec3 {
 }
 
 export function register(): void {
+  test('kinematic-state: sameKinematicState requires exact t, r and v equality', () => {
+    const a = kinematicState<'eci'>(10, v3(1, 2, 3), v3(4, 5, 6));
+    assert.equal(sameKinematicState(a, kinematicState<'eci'>(10, v3(1, 2, 3), v3(4, 5, 6))), true);
+    assert.equal(sameKinematicState(a, kinematicState<'eci'>(11, v3(1, 2, 3), v3(4, 5, 6))), false);
+    assert.equal(sameKinematicState(a, kinematicState<'eci'>(10, v3(1, 2, 3.5), v3(4, 5, 6))), false);
+    assert.equal(sameKinematicState(a, kinematicState<'eci'>(10, v3(1, 2, 3), v3(4, 5, 6.5))), false);
+    // 厳密一致なので NaN を含む状態は自分自身とも一致しない(-0 は 0 と一致する)。
+    const nan = kinematicState<'eci'>(10, v3(NaN, 2, 3), v3(4, 5, 6));
+    assert.equal(sameKinematicState(nan, nan), false);
+    const zero = kinematicState<'eci'>(0, v3(0, 0, 0), v3(0, 0, 0));
+    assert.equal(sameKinematicState(zero, kinematicState<'eci'>(-0, v3(-0, -0, -0), v3(-0, -0, -0))), true);
+  });
+
   test('kinematic-state: hermiteInterpolate reproduces the endpoints and beats linear interpolation', () => {
     // 420km 円軌道を RK4 で 300 秒(周期の約 1/18)進め、その両端から中間時刻を補間する。
     const r0 = R_EARTH + 420e3;

@@ -1,6 +1,6 @@
 // 状態ベクトル(KinematicState)そのものの定義と、それだけで完結する幾何演算(軌道基底・
 // エルミート補間)。THREE/DOM 非依存の純粋関数群。
-import { type Vec3, add, cross, norm, sub, v3, type SerializedVec3 } from '../math/vec3';
+import { type Vec3, add, cross, norm, sameVec, sub, v3, type SerializedVec3 } from '../math/vec3';
 
 // 位置・速度を**どの供給源から、どの原点で**測っているか。軸はどれもゲーム ECI 軸
 // (icrf だけ ICRF 軸)。**供給源の違いも原点の違いも値からは見分けられない**ので、型で
@@ -43,6 +43,11 @@ export type KinematicState<F extends FrameTag = 'eci'> = {
 // 型引数を書く — 組み立てが原点を黙って選ぶことのほうが、書く量より高くつく。
 export function kinematicState<F extends FrameTag>(t: number, r: Vec3, v: Vec3): KinematicState<F> {
   return { t, r, v } as KinematicState<F>;
+}
+
+// 2つの状態の時刻・位置・速度がすべて厳密に一致するか。近似ではなく「同じ状態か」を見るための判定。
+export function sameKinematicState<F extends FrameTag>(a: KinematicState<F>, b: KinematicState<F>): boolean {
+  return a.t === b.t && sameVec(a.r, b.r) && sameVec(a.v, b.v);
 }
 
 // 直列化した ECI の運動状態。

@@ -9,15 +9,15 @@ import type { CelestialBodies } from '../celestial/celestial-bodies';
 import { strongestAttractor } from '../../physics/attractor';
 import { orbitalElementsOf, stateOnOrbitAt } from '../../physics/elements';
 import {
-  deserializeKinematicState, serializeKinematicState, type KinematicState, type SerializedKinematicState,
+  deserializeKinematicState, kinematicState, sameKinematicState, serializeKinematicState,
+  type KinematicState, type SerializedKinematicState,
 } from '../../physics/kinematic-state';
 import { LOCAL_FORWARD, qRotate } from '../../math/quat';
-import { add, len, sameVec, scale, sub, v3, type Vec3 } from '../../math/vec3';
+import { add, len, scale, sub, v3, type Vec3 } from '../../math/vec3';
 import type { Plan, PlanExecutionMode } from '../plan/plan';
 import type { ModularShipMotion } from './modular-ship-motion';
 import { burnDuration, deltaVBudget, effectiveExhaustVelocity } from '../../physics/rocket';
 import { solveLambert } from '../../physics/lambert';
-import { kinematicState } from '../../physics/kinematic-state';
 
 // 燃焼・回頭を指令する間の積分刻みの上限 [s]。倍率によらず一定なので、ワープを変えても
 // 燃焼の結果は変わらない。
@@ -112,11 +112,6 @@ function aimError(att: Attitude, desired: Vec3): number {
   return Math.acos(cos);
 }
 
-// 2つの絶対状態が同じノードを指すか(実行時刻・位置・速度がすべて一致するか)。
-function sameNode(a: KinematicState, b: KinematicState): boolean {
-  return a.t === b.t && sameVec(a.r, b.r) && sameVec(a.v, b.v);
-}
-
 export class ShipAutopilot {
   private phase: 'idle' | 'aiming' | 'burning' = 'idle';
   private scheduled: BurnSchedule | null = null;
@@ -205,7 +200,7 @@ export class ShipAutopilot {
     const first = this.host.plan.firstNode();
     if (this.phase === 'idle') {
       // 中断したノードが先頭に居るあいだは予定を立てない。先頭が変われば中断は解ける。
-      if (first !== null && this.abortedNode !== null && !sameNode(this.abortedNode, first)) {
+      if (first !== null && this.abortedNode !== null && !sameKinematicState(this.abortedNode, first)) {
         this.abortedNode = null;
       }
       if (first === null || this.abortedNode !== null) {
@@ -217,7 +212,7 @@ export class ShipAutopilot {
       return;
     }
     // 予定のノードが編集・消費で先頭から外れたら、現在の段を畳んで立て直す。
-    if (this.scheduled !== null && (first === null || !sameNode(this.scheduled.node, first))) {
+    if (this.scheduled !== null && (first === null || !sameKinematicState(this.scheduled.node, first))) {
       this.stop();
       return;
     }
@@ -238,7 +233,7 @@ export class ShipAutopilot {
     const scheduled = this.scheduled;
     if (scheduled === null) { this.phase = 'idle'; return; }
     const first = this.host.plan.firstNode();
-    if (first === null || !sameNode(scheduled.node, first)) { this.stop(); return; }
+    if (first === null || !sameKinematicState(scheduled.node, first)) { this.stop(); return; }
 
     const vgo = velocityToGo(scheduled.node, motion.state, attractors, pivot);
     const vgoMag = len(vgo);
