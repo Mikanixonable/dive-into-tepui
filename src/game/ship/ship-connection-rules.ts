@@ -1,4 +1,4 @@
-// 接舷・分離・修理の可否判定と、その物理量の純粋な規則。
+// 接舷・分離の可否判定と、その物理量の純粋な規則。
 // 命令の適用は modular-ship-connection-operations が担う。
 import { LOCAL_FORWARD, qMul, qRotate, type Quat } from '../../math/quat';
 import { clamp } from '../../math/scalar';
@@ -136,25 +136,3 @@ export function decoupledMasses(split: ShipDecouplingSplit): { readonly retained
   if (retained === null || detached === null) throw new Error('decoupling produced an empty assembly');
   return { retained: retained.mass.totalMass, detached: detached.mass.totalMass };
 }
-
-// 接舷済み船体を、指定接舷部から一括修理する。
-
-/** 健全かつ接続済みの dock から、統合船体の全 module HP を即時回復する。 */
-export function repairDockedAssembly(assembly: ShipAssembly, dockId: string): number {
-  const dock = assembly.module(dockId);
-  if (dock?.kind !== 'dock') {
-    throw new Error(`not a docking module: ${dockId}`);
-  }
-  if (dock.hp <= 0) throw new Error(`docking module is destroyed: ${dockId}`);
-  if (!assembly.isDockingPortOccupied(dockId)) throw new Error(`docking module is not connected: ${dockId}`);
-  let repaired = 0;
-  for (const module of assembly.modules) {
-    const definition = assembly.definition(module.id);
-    if (definition === null) throw new Error(`missing ship module definition: ${module.id}`);
-    const maxHp = definition.maxHp;
-    repaired += Math.max(0, maxHp - module.hp);
-    assembly.setHp(module.id, maxHp);
-  }
-  return repaired;
-}
-
