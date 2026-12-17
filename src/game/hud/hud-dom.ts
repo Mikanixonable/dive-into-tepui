@@ -69,11 +69,6 @@ interface HudViewRoot {
   readonly rightRail: HTMLElement;
 }
 
-// root の左右どちらかのレールを返す。レールが無ければ root。
-export function hudRail(root: HTMLElement, side: 'left' | 'right'): HTMLElement {
-  return root.querySelector<HTMLElement>(`.hud-rail-${side}`) ?? root;
-}
-
 // 上部バーの収納グリップの字形と読み上げ名。字形は押したときにバーが動く向き。
 const TOP_BAR_TOGGLE_LABELS: CollapseToggleLabels = {
   expandedGlyph: '▲',

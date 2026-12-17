@@ -1,5 +1,5 @@
 // 路線図・軌道図・フォーカス対象の札をまとめたマップ用パネル。
-import { hudRail } from '../hud-dom';
+import { hudRail } from '../hud-rail';
 import { Button, COLLAPSE_COLLAPSED_GLYPH, COLLAPSE_EXPANDED_GLYPH, type CollapseToggleLabels } from '../../../hud-kit/widgets';
 import { injectOnce } from '../../../hud-kit/inject-style';
 import { createKeyCap } from '../../../hud-kit/dom-elements';

@@ -6,7 +6,7 @@ import type { Vec3 } from '../../../math/vec3';
 import { AXIS_NORMAL, AXIS_PROGRADE, AXIS_RADIAL, FONT_XXS, SPACE_1, SPACE_2, SPACE_3, SPACE_4 } from '../../../theme';
 import { HoldButton, ValueInput } from '../../../hud-kit/widgets';
 import { fmtDist, fmtInclinationDeg, fmtTime } from '../../../hud-kit/format';
-import { hudRail } from '../hud-dom';
+import { hudRail } from '../hud-rail';
 import { PanelChrome, configurePanelRegion, type PanelCollapse } from '../panel-chrome';
 import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
 
