@@ -5,7 +5,7 @@
 // - family: 制限三体問題の族メンバーを、その瞬間の実天体位置で組んだ回転座標系へ載せる。
 //   理想解なので、その上に乗った実体は現実の摂動でずれていく。
 // THREE/DOM 非依存の純粋関数群。
-import { stateFromOrbitalElements, meanMotionFromSemiMajor } from './elements';
+import { stateFromOrbitalElements, meanMotionFromSemiMajor, trueAnomalyFromMean } from './elements';
 import { kinematicState, type KinematicState } from './kinematic-state';
 import type { CelestialBody } from './celestial-body';
 import type { CollinearPoint } from './lagrange';
@@ -91,7 +91,7 @@ export function referenceOrbitStateAt(
       field?.j2 ?? 0, field?.refRadius ?? body.def.radius,
     );
     const dt = t - orbit.epoch;
-    const nu = trueAnomaly(orbit.meanAnomaly0 + meanMotion * dt, orbit.e);
+    const nu = trueAnomalyFromMean(orbit.meanAnomaly0 + meanMotion * dt, orbit.e);
     const rel = stateFromOrbitalElements(
       t, orbit.a, orbit.e, orbit.i,
       orbit.raan + raanDot * dt, orbit.argPeriapsis + argpDot * dt,
@@ -145,7 +145,7 @@ export function referenceOrbitPointAt(
     const rel = stateFromOrbitalElements(
       t, orbit.a, orbit.e, orbit.i,
       orbit.raan + raanDot * dt, orbit.argPeriapsis + argpDot * dt,
-      trueAnomaly(p * 2 * Math.PI, orbit.e), body.def.mu,
+      trueAnomalyFromMean(p * 2 * Math.PI, orbit.e), body.def.mu,
     );
     return addScaled(body.stateAt(t).r, rel.r, 1);
   }
@@ -158,19 +158,6 @@ export function referenceOrbitPointAt(
     addScaled(scale(frame.xHat, s[0] * frame.unit), frame.yHat, s[1] * frame.unit),
     frame.zHat, s[2] * frame.unit,
   ), 1);
-}
-
-// 平均近点角 M [rad] → 真近点角 ν。elements.trueAnomalyFromMean と同じ式だが、
-// OrbitalElements を組まずに済ませるためローカルに持つ。
-function trueAnomaly(m: number, e: number): number {
-  const M = Math.atan2(Math.sin(m), Math.cos(m));
-  let E = e > 0.8 ? Math.PI * Math.sign(M || 1) : M;
-  for (let i = 0; i < 50; i++) {
-    const dE = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
-    E -= dE;
-    if (Math.abs(dE) < 1e-14) break;
-  }
-  return 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2));
 }
 
 // 標識の周期 [s]。elements は J2 補正済みの平均運動から、family はメンバー周期から。

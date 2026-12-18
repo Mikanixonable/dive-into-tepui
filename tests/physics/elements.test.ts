@@ -18,6 +18,7 @@ import {
   timeSincePeriapsis,
   tofBetween,
   trueAnomalyAt,
+  trueAnomalyFromMean,
   velocityOnOrbit,
 } from '../../src/physics/elements';
 import type { CelestialMotion } from '../../src/physics/celestial-motion';
@@ -249,5 +250,25 @@ export function register(): void {
         assert.ok(Math.abs(residual) < 1e-12, `Kepler residual at e=${e}, M=${m}: ${residual}`);
       }
     }
+  });
+
+  test('elements: trueAnomalyFromMean の境界(円軌道・近点・遠点・非有限値)', () => {
+    // 円軌道では真近点角は平均近点角そのもの([-π, π] へ畳んだ値)。
+    assert.ok(Math.abs(trueAnomalyFromMean(0.3, 0) - 0.3) < 1e-12);
+    assert.ok(Math.abs(trueAnomalyFromMean(Math.PI + 0.3, 0) - (-Math.PI + 0.3)) < 1e-12);
+    assert.ok(Math.abs(trueAnomalyFromMean(-Math.PI - 0.3, 0) - (Math.PI - 0.3)) < 1e-12);
+    // 近点(M=0)では ν=0、遠点(M=±π)では ν=±π。初期値切替の境界 e=0.8 ちょうどと
+    // その両側でも同じ。
+    for (const e of [0, 0.5, 0.8, 0.81, 0.99]) {
+      assert.ok(Math.abs(trueAnomalyFromMean(0, e)) < 1e-12, `ν at M=0, e=${e}`);
+      assert.ok(Math.abs(trueAnomalyFromMean(Math.PI, e) - Math.PI) < 1e-12, `ν at M=π, e=${e}`);
+      assert.ok(Math.abs(trueAnomalyFromMean(-Math.PI, e) + Math.PI) < 1e-12, `ν at M=-π, e=${e}`);
+    }
+    // -0 は符号を保つ。非有限値は NaN として伝播する。
+    assert.ok(Object.is(trueAnomalyFromMean(-0, 0.5), -0));
+    assert.ok(Number.isNaN(trueAnomalyFromMean(Number.NaN, 0.5)));
+    assert.ok(Number.isNaN(trueAnomalyFromMean(Number.POSITIVE_INFINITY, 0.5)));
+    assert.ok(Number.isNaN(trueAnomalyFromMean(Number.NEGATIVE_INFINITY, 0.5)));
+    assert.ok(Number.isNaN(trueAnomalyFromMean(0.3, Number.NaN)));
   });
 }
