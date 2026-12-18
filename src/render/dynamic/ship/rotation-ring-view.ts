@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import { qNormalize, type Quat } from '../../../math/quat';
 import type { Vec3 } from '../../../math/vec3';
 import { markOverlay } from '../../pipeline/lit-layer';
+import { unitCircleGeometry } from '../../unit-circle-geometry';
 
 // 選択の強調色(ship-module-view の強調語彙の selected と同じ色)。
 const RING_COLOR = 0xffc85c;
@@ -44,7 +45,7 @@ interface RotationRingDisplay {
 // バッファを書き換えて渡し、ラインループは端点を閉じて持たせる。
 export class RotationRingView {
   public readonly object = new THREE.Group();
-  private readonly ringGeometry = buildRingGeometry();
+  private readonly ringGeometry = unitCircleGeometry(RING_SEGMENTS);
   private readonly arrowsGeometry = buildArrowsGeometry();
   private readonly arcGeometry = buildArcGeometry();
   private readonly spokeGeometry = buildSpokeGeometry();
@@ -153,19 +154,6 @@ function ringMaterial(opacity: number): THREE.LineBasicMaterial {
   return new THREE.LineBasicMaterial({
     color: RING_COLOR, transparent: true, opacity, depthTest: false, depthWrite: false,
   });
-}
-
-// 単位円のラインループ。端点を閉じて持たせる。
-function buildRingGeometry(): THREE.BufferGeometry {
-  const positions = new Float32Array((RING_SEGMENTS + 1) * 3);
-  for (let index = 0; index <= RING_SEGMENTS; index++) {
-    const angle = (index / RING_SEGMENTS) * Math.PI * 2;
-    positions[index * 3] = Math.cos(angle);
-    positions[index * 3 + 1] = Math.sin(angle);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  return geometry;
 }
 
 // 両回りの矢印。基準角 0 と π の円周上に、それぞれ正・負の回転方向を指す羽根を持つ。

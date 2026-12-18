@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { qNormalize, type Quat } from '../../../math/quat';
 import type { Vec3 } from '../../../math/vec3';
 import { markOverlay } from '../../pipeline/lit-layer';
+import { unitCircleGeometry } from '../../unit-circle-geometry';
 
 const VALID_COLOR = 0x53f089;
 const INVALID_COLOR = 0xff5b63;
@@ -30,7 +31,8 @@ interface GuidePart {
 export class DockSnapGuideView {
   public readonly object = new THREE.Group();
   private readonly root = new THREE.Group();
-  private readonly geometry = buildCircleGeometry();
+  // 接続面の単位円は全候補で共有し、候補数に比例して geometry を増やさない。
+  private readonly geometry = unitCircleGeometry(GUIDE_SEGMENTS);
   private readonly material = guideMaterial();
   private readonly line = new THREE.Line(this.geometry, this.material);
   private readonly extras = new Map<string, GuidePart>();
@@ -133,17 +135,4 @@ function guideMaterial(): THREE.LineBasicMaterial {
   return new THREE.LineBasicMaterial({
     color: VALID_COLOR, transparent: true, opacity: GUIDE_OPACITY_IDLE, depthTest: true, depthWrite: false,
   });
-}
-
-// 接続面の単位円は全候補で共有し、候補数に比例してgeometryを増やさない。
-function buildCircleGeometry(): THREE.BufferGeometry {
-  const positions = new Float32Array((GUIDE_SEGMENTS + 1) * 3);
-  for (let index = 0; index <= GUIDE_SEGMENTS; index++) {
-    const angle = (index / GUIDE_SEGMENTS) * Math.PI * 2;
-    positions[index * 3] = Math.cos(angle);
-    positions[index * 3 + 1] = Math.sin(angle);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  return geometry;
 }

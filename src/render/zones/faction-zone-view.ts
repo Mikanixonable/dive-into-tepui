@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { markOverlay } from '../pipeline/lit-layer';
 import { Billboard } from '../billboard';
+import { unitCircleGeometry } from '../unit-circle-geometry';
 
 // 天体まわりの占有域1枚の描画宣言。位置・姿勢は描画座標系(フローティング原点適用済み)の値。
 export interface OrbitZoneVisual {
@@ -35,22 +36,10 @@ const SYMBOLIC_RING_RADIUS_RATIO = 1.25;
 
 let sharedUnitCircle: THREE.BufferGeometry | null = null;
 
-// 省略リングに使う単位円の輪郭を返す。
-function unitCircleGeometry(): THREE.BufferGeometry {
-  if (sharedUnitCircle !== null) return sharedUnitCircle;
-  // 呼び出し側の表示倍率に合わせて拡大する輪郭を共用する。WebGPU の描画は LineLoop を描かないので、
-  // 始点を終点にも置いて折れ線で閉じる。
-  const positions = new Float32Array((RING_SEGMENTS + 1) * 3);
-  for (let i = 0; i <= RING_SEGMENTS; i++) {
-    const a = (i / RING_SEGMENTS) * Math.PI * 2;
-    positions[i * 3] = Math.cos(a);
-    positions[i * 3 + 1] = Math.sin(a);
-    positions[i * 3 + 2] = 0;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  sharedUnitCircle = geo;
-  return geo;
+// 省略リングに使う単位円の輪郭を返す。表示倍率に合わせて拡大する輪郭を共用する。
+function sharedUnitCircleGeometry(): THREE.BufferGeometry {
+  sharedUnitCircle ??= unitCircleGeometry(RING_SEGMENTS);
+  return sharedUnitCircle;
 }
 
 // 帯の頂点を内外の半径 [m] へ書き直す。頂点の並びと値は RingGeometry(innerRadius, outerRadius,
@@ -134,7 +123,7 @@ export class FactionZoneView {
     annulus.renderOrder = -1;
     // 画面上で細くなる帯の占有先を記号リングで示す。
     const ring = new THREE.Line(
-      unitCircleGeometry(),
+      sharedUnitCircleGeometry(),
       new THREE.LineBasicMaterial({ color: zone.color, transparent: true, opacity: 0 }),
     );
     markOverlay(ring);
