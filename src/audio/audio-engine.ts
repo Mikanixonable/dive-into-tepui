@@ -1,6 +1,7 @@
 // WebAudio の基盤モジュール。AudioContext の生成・再開、共有合成素材（ホワイトノイズバッファ）、
 // および基本ボイス（単発トーン・ノイズバースト）を一括管理する。
 // 自動再生制限や非アクティブタブのミュート制御をカプセル化する。初回のユーザー入力まで ctx は null を維持する。
+import { randSym } from '../math/random';
 export class AudioEngine {
   private _ctx: AudioContext | null = null;
   private _noiseBuf: AudioBuffer | null = null;
@@ -44,7 +45,7 @@ export class AudioEngine {
     const ctx = this._ctx;
     const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < data.length; i++) data[i] = randSym(1);
     this._noiseBuf = buf;
     this.syncSuspension();
     for (const listener of this.pending) listener();
