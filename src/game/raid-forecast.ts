@@ -53,9 +53,6 @@ export interface RaidSpawnShip {
 // 予報の進行。idle は一団が無く次の予報を待つ状態、forecasted は一団が予報され到達を待つ状態。
 export type RaidPhase = 'idle' | 'forecasted';
 
-// 一団の決着のしかた。全滅か、到達時刻の到来(到達か未達)か。
-export type RaidResolution = 'destroyed' | 'arrived' | 'missed';
-
 // 予報の進行を1フレーム進める入力。
 export interface RaidForecastInput {
   readonly simTime: number;

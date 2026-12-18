@@ -211,11 +211,6 @@ function integrateSpectrum(sample: (lambdaUm: number) => number): [number, numbe
 
 // ---- 分光で焼く表への口 ------------------------------------------------------
 
-// λ [µm] での黒体の太陽放射(相対値)。
-export function solarRadiance(lambdaUm: number): number {
-  return planck(lambdaUm, SOLAR_TEMPERATURE);
-}
-
 // λ [µm] での海面 1013.25 hPa 全柱レイリー光学的厚み(Bodhaine et al. 1999)。
 export function rayleighColumnDepth(lambdaUm: number): number {
   return rayleighDepth(lambdaUm);
