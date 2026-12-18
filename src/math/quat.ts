@@ -41,6 +41,11 @@ export function qMul(a: Quat, b: Quat): Quat {
   };
 }
 
+// 内積。単位クォータニオンどうしでは回転角の半分の余弦になる(符号は q と -q で反転する)。
+export function qDot(a: Quat, b: Quat): number {
+  return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+}
+
 // クォータニオンを単位長へ正規化する。ノルムがほぼ0なら単位クォータニオンを返す。
 export function qNormalize(q: Quat): Quat {
   // 先に最大成分で割るので、極端に大きい入力でも二乗が overflow しない。
@@ -60,7 +65,7 @@ export function qNormalize(q: Quat): Quat {
 export function qSlerp(a: Quat, b: Quat, t: number): Quat {
   const start = qNormalize(a);
   let end = qNormalize(b);
-  let cosine = start.x * end.x + start.y * end.y + start.z * end.z + start.w * end.w;
+  let cosine = qDot(start, end);
 
   // q と -q は同じ回転なので、内積を正にして長い経路を避ける。
   if (cosine < 0) {

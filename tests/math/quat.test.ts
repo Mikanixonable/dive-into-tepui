@@ -3,7 +3,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
 import {
-  finiteNonzeroQuat, finiteQuat, LOCAL_FORWARD, LOCAL_UP, qFromAxisAngle, qFromBasis,
+  finiteNonzeroQuat, finiteQuat, LOCAL_FORWARD, LOCAL_UP, qDot, qFromAxisAngle, qFromBasis,
   qFromForwardUp, qNormalize,
   qRotate, qSlerp,
 } from '../../src/math/quat';
@@ -27,6 +27,25 @@ export function register(): void {
     assert.equal(finiteNonzeroQuat({ x: 0, y: 0, z: 0, w: Number.POSITIVE_INFINITY }), false);
     // 成分が有限なら、長さが溢れて Infinity になっても通す(qNormalize は最大成分で割る)。
     assert.equal(finiteNonzeroQuat({ x: 1e308, y: 1e308, z: 1e308, w: 1e308 }), true);
+  });
+
+  test('quat: qDot は x→y→z→w の順で成分積を足す', () => {
+    const q = { x: 1, y: 2, z: 3, w: 4 };
+    assert.equal(qDot(q, q), 30);
+    assert.equal(qDot(q, { x: -q.x, y: -q.y, z: -q.z, w: -q.w }), -30);
+    // 直交する単位クォータニオン(90° 回転どうしに相当)。
+    assert.equal(qDot({ x: 0, y: 0, z: 0, w: 1 }, { x: 1, y: 0, z: 0, w: 0 }), 0);
+    // 加算順序が結果を決める例: ((1e16 + 1) - 1e16) + 0 = 0。
+    assert.equal(qDot({ x: 1e16, y: 1, z: -1e16, w: 0 }, { x: 1, y: 1, z: 1, w: 1 }), 0);
+    assert.ok(Object.is(qDot({ x: -0, y: -0, z: -0, w: -0 }, { x: 1, y: 1, z: 1, w: 1 }), -0));
+    assert.ok(Number.isNaN(qDot({ x: Number.NaN, y: 0, z: 0, w: 0 }, q)));
+    assert.equal(
+      qDot({ x: Number.POSITIVE_INFINITY, y: 0, z: 0, w: 0 }, { x: 1, y: 0, z: 0, w: 0 }),
+      Number.POSITIVE_INFINITY,
+    );
+    assert.ok(Number.isNaN(
+      qDot({ x: Number.POSITIVE_INFINITY, y: 0, z: 0, w: 0 }, { x: 0, y: 1, z: 0, w: 0 }),
+    ));
   });
 
   test('quat: qFromBasis は fwd を +Z、up を +Y へ写す', () => {

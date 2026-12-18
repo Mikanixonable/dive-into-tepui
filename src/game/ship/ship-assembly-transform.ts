@@ -1,6 +1,6 @@
 import {
-  finiteNonzeroQuat, finiteQuat, LOCAL_FORWARD, Q_IDENTITY, qFromAxisAngle, qInvert, qMul, qNormalize, qRotate,
-  type Quat,
+  finiteNonzeroQuat, finiteQuat, LOCAL_FORWARD, Q_IDENTITY, qDot, qFromAxisAngle, qInvert, qMul,
+  qNormalize, qRotate, type Quat,
 } from '../../math/quat';
 import { add, finiteVec, v3, type Vec3 } from '../../math/vec3';
 import type { ShipModuleDefinition } from './ship-module-definition';
@@ -77,8 +77,7 @@ export function inverseTransform(transform: ModuleTransform): ModuleTransform {
 
 // 2つの回転が同じ向きを表すか。同一回転の ± のクォータニオンを両方許す。
 function sameRotation(a: Quat, b: Quat): boolean {
-  const dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
-  return Math.abs(Math.abs(dot) - 1) < 1e-9;
+  return Math.abs(Math.abs(qDot(a, b)) - 1) < 1e-9;
 }
 
 // 軸方向の取り付け変換から向きを読み戻す。許容する回転は Z 軸まわり 90° 単位と

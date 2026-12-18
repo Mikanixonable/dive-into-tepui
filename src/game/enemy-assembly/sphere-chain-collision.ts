@@ -1,7 +1,7 @@
 // 中心線を覆う球の列を、剛体の位置・姿勢へ当てて静止球・掃引球との接触を判定する。
 // 球列は敵ローカル座標で保持し、判定のたびに姿勢で写す。
 import { add, addScaled, lenSq, lenSq3, norm, scale, sub, v3, type Vec3 } from '../../math/vec3';
-import { qInvert, qRotate, qSlerp, type Quat } from '../../math/quat';
+import { qDot, qInvert, qRotate, qSlerp, type Quat } from '../../math/quat';
 import { kinematicState, type KinematicState } from '../../physics/kinematic-state';
 import { linearSphereContact } from '../../physics/sphere-contact';
 import type { SphereHit } from '../../math/triangle-mesh';
@@ -102,12 +102,7 @@ export class SphereChainCollisionGeometry {
 
     // 姿勢を最短経路で補間し、回転角が大きい区間は分割する。各区間の球中心は
     // 線分として幾何交差を求めるため、固定形状を現在姿勢のみで評価する近似を回避できる。
-    const rotationAngle = 2 * Math.acos(Math.min(1, Math.abs(
-      previousAttitude.x * attitude.x
-      + previousAttitude.y * attitude.y
-      + previousAttitude.z * attitude.z
-      + previousAttitude.w * attitude.w,
-    )));
+    const rotationAngle = 2 * Math.acos(Math.min(1, Math.abs(qDot(previousAttitude, attitude))));
     const segments = Math.max(1, Math.ceil(rotationAngle / (Math.PI / 12)));
 
     let nearest: { readonly hit: SphereHit; readonly toi: number } | null = null;

@@ -5,7 +5,7 @@ import {
   type CappedCylinder,
 } from './capped-cylinder-contact';
 import { add, addScaled, dot, finiteVec, frozenVec, len, lenSq, sub, v3, type Vec3 } from '../math/vec3';
-import { finiteQuat, qNormalize, qRotate, qSlerp, type Quat } from '../math/quat';
+import { finiteQuat, qDot, qNormalize, qRotate, qSlerp, type Quat } from '../math/quat';
 import { clamp, clamp01, lerp } from '../math/scalar';
 
 export interface CompoundCylinderPrimitive extends CappedCylinder {
@@ -239,9 +239,7 @@ function motionMetrics(start: RigidPose, end: RigidPose, shape: CompoundCylinder
   const b = preparePose(end);
   const shapeData = shapeMetrics(shape);
   if (a === null || b === null || shapeData === null) return null;
-  const cosine = clamp(
-    Math.abs(a.rotation.x * b.rotation.x + a.rotation.y * b.rotation.y
-      + a.rotation.z * b.rotation.z + a.rotation.w * b.rotation.w), -1, 1);
+  const cosine = clamp(Math.abs(qDot(a.rotation, b.rotation)), -1, 1);
   return {
     distance: len(sub(b.position, a.position)),
     angle: 2 * Math.acos(cosine),
@@ -256,9 +254,7 @@ function primitiveMotionMetrics(
   const a = preparePose(start);
   const b = preparePose(end);
   if (a === null || b === null) return null;
-  const cosine = clamp(
-    Math.abs(a.rotation.x * b.rotation.x + a.rotation.y * b.rotation.y
-      + a.rotation.z * b.rotation.z + a.rotation.w * b.rotation.w), -1, 1);
+  const cosine = clamp(Math.abs(qDot(a.rotation, b.rotation)), -1, 1);
   return {
     distance: len(sub(b.position, a.position)),
     angle: 2 * Math.acos(cosine),
