@@ -13,7 +13,7 @@ import {
   type KinematicState, type SerializedKinematicState,
 } from '../../physics/kinematic-state';
 import { LOCAL_FORWARD, qRotate } from '../../math/quat';
-import { add, len, scale, sub, v3, type Vec3 } from '../../math/vec3';
+import { add, dot, len, scale, sub, v3, type Vec3 } from '../../math/vec3';
 import type { Plan, PlanExecutionMode } from '../plan/plan';
 import type { ModularShipMotion } from './modular-ship-motion';
 import { burnDuration, deltaVBudget, effectiveExhaustVelocity } from '../../physics/rocket';
@@ -108,7 +108,7 @@ function noseDirection(att: Attitude): Vec3 {
 // 機首 forward と燃焼方向 desired の角度誤差 [rad]。
 function aimError(att: Attitude, desired: Vec3): number {
   const nose = noseDirection(att);
-  const cos = clamp((nose.x * desired.x + nose.y * desired.y + nose.z * desired.z) / (len(nose) * len(desired)), -1, 1);
+  const cos = clamp(dot(nose, desired) / (len(nose) * len(desired)), -1, 1);
   return Math.acos(cos);
 }
 

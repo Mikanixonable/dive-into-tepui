@@ -67,6 +67,18 @@ export function register(): void {
     assert.deepEqual(cross(x, y), z);
   });
 
+  test('vec3: dot は x→y→z の順で成分積を足す', () => {
+    const a = v3(1, 2, 3);
+    assert.equal(dot(a, a), 14);
+    assert.equal(dot(a, v3(-1, -2, -3)), -14);
+    // 加算順序が結果を決める例: ((1e16 + 1) - 1e16) = 0。
+    assert.equal(dot(v3(1e16, 1, -1e16), v3(1, 1, 1)), 0);
+    assert.ok(Object.is(dot(v3(-0, -0, -0), v3(1, 1, 1)), -0));
+    assert.ok(Number.isNaN(dot(v3(Number.NaN, 0, 0), a)));
+    assert.equal(dot(v3(Number.POSITIVE_INFINITY, 0, 0), v3(1, 0, 0)), Number.POSITIVE_INFINITY);
+    assert.ok(Number.isNaN(dot(v3(Number.POSITIVE_INFINITY, 0, 0), v3(0, 1, 0))));
+  });
+
   test('vec3: distSq は 2 点間の距離の 2 乗', () => {
     assert.equal(distSq(v3(1, 2, 3), v3(4, 6, 3)), 25);
     assert.equal(distSq(v3(-1, 0, 2), v3(-1, 0, 2)), 0);
