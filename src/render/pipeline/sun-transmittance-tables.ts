@@ -6,7 +6,7 @@
 // Ångström α=1.3、オゾンは Chappuis 帯 300 DU — を、その天体の RGB 係数が定める柱量へ
 // **帯域実効で一致する倍率**で乗せる。表は「その天体自身の光学の分光的な焼き直し」
 // であって、別モデルへの差し替えではない。
-import * as THREE from 'three/webgpu';
+import type * as THREE from 'three/webgpu';
 import { clamp, sqrt, vec2 } from 'three/tsl';
 import { clamp01, lerp } from '../../math/scalar';
 import { cutoffAltitude, type AtmosphereBody, type AtmosphereOptics } from '../atmosphere';
@@ -14,6 +14,7 @@ import {
   aerosolColumnShape, ozoneColumnDepth, rayleighColumnDepth, solarBandTransmittance,
   solarSpectrumSrgb,
 } from '../solar-spectrum';
+import { BakedTableTextures } from './baked-table-textures';
 import {
   TENT_MEAN_DENSITY, depthToSpaceValue, layerDepthValue,
 } from './sun-path-depth';
@@ -157,12 +158,12 @@ export class SunTransmittanceTables {
     data: Float32Array;
     table: SunTransmittanceTable;
   }>();
-  private readonly tables = new Set<THREE.DataTexture>();
+  private readonly textures = new BakedTableTextures();
   // 空きスロットが読む 1×1 の白(素通し)。
   private readonly emptyTexture: THREE.DataTexture;
 
   public constructor() {
-    this.emptyTexture = this.toTexture(new Float32Array([1, 1, 1, 1]), 1, 1);
+    this.emptyTexture = this.textures.create(new Float32Array([1, 1, 1, 1]), 1, 1);
   }
 
   // 天体の光学から焼いた表。同じ光学では初回だけ焼く。
@@ -171,7 +172,7 @@ export class SunTransmittanceTables {
     if (cached !== undefined && cached.surfaceRadius === body.surfaceRadius) return cached.table;
     const { data, altitudeMax } = bakeSunTransmittance(body.optics, body.surfaceRadius);
     const table: SunTransmittanceTable = {
-      texture: this.toTexture(
+      texture: this.textures.create(
         data, SUN_TRANSMITTANCE_MU_COUNT, SUN_TRANSMITTANCE_ALTITUDE_COUNT,
       ),
       altitudeMax,
@@ -192,24 +193,8 @@ export class SunTransmittanceTables {
     return { texture: this.emptyTexture, altitudeMax: 1 };
   }
 
-  private toTexture(data: Float32Array, width: number, height: number): THREE.DataTexture {
-    // 半精度テクスチャの中身は 16bit の列で渡す — Float32Array のまま置くと
-    // 32bit の値が半精度 2 個として読み直されて値が壊れる。
-    const texels = new Uint16Array(data.length);
-    for (let i = 0; i < data.length; i++) texels[i] = THREE.DataUtils.toHalfFloat(data[i]!);
-    const texture = new THREE.DataTexture(
-      texels, width, height, THREE.RGBAFormat, THREE.HalfFloatType,
-      THREE.UVMapping, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping,
-      THREE.LinearFilter, THREE.LinearFilter, 1,
-    );
-    texture.needsUpdate = true;
-    this.tables.add(texture);
-    return texture;
-  }
-
   // 焼いた表をすべて解放する。
   public dispose(): void {
-    for (const texture of this.tables) texture.dispose();
-    this.tables.clear();
+    this.textures.dispose();
   }
 }
