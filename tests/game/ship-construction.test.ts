@@ -2,6 +2,7 @@ import * as assert from 'node:assert/strict';
 import { ShipAssembly } from '../../src/game/ship/ship-assembly';
 import { createBasePreset } from '../../src/game/ship/ship-presets';
 import { SHIP_MODULE_CATALOG } from '../../src/game/ship/ship-module-catalog';
+import { SHIP_MODULE_CATEGORY_BY_KIND } from '../../src/game/ship/ship-module-definition';
 import { createShipModuleInstance } from '../../src/game/ship/ship-module-instance';
 import {
   constructionTargetId, enumerateConstructionTargets,
@@ -113,6 +114,12 @@ export function register(): void {
     assert.equal(SHIP_MODULE_CATALOG.require('cockpit-standard').name, 'コックピット');
     assert.equal(SHIP_MODULE_CATALOG.require('tank-6-main').category, 'fuel');
     assert.equal(SHIP_MODULE_CATALOG.require('weapon-gatling').category, 'combat');
+  });
+
+  test('ship construction: catalog definitions carry the category of their kind', () => {
+    for (const definition of SHIP_MODULE_CATALOG.all()) {
+      assert.equal(definition.category, SHIP_MODULE_CATEGORY_BY_KIND[definition.kind], definition.id);
+    }
   });
 
   test('ship construction: 保存された docking identity は全 edge と一対一である', () => {

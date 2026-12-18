@@ -8,6 +8,13 @@ export type ShipModuleKind =
 export type FuelKind = 'main' | 'rcs';
 export type ShipModuleCategory = 'command' | 'fuel' | 'propulsion' | 'combat' | 'utility';
 
+// kind ごとの建造カテゴリ。category を明示しない定義の既定分類でもある。
+export const SHIP_MODULE_CATEGORY_BY_KIND: Readonly<Record<ShipModuleKind, ShipModuleCategory>> = {
+  cockpit: 'command', dock: 'command', docking_port: 'utility',
+  tank: 'fuel', booster: 'propulsion', thruster: 'propulsion', rcs: 'propulsion',
+  weapon: 'combat', armor: 'combat', radiator: 'utility', solar_panel: 'utility', decoupler: 'utility',
+};
+
 // 軸方向の端面の使い道。
 // 'none' は接続しない端、'structural' はこの端で他へ付くことも他がこの端へ付くこともできる端、
 // 'receive' は他がこの端へ付くことだけできる端(建造ドックの結合面)。

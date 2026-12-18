@@ -7,7 +7,9 @@ import { SHIP_MODULE_CATALOG } from '../../ship/ship-module-catalog';
 import { fmtPercent } from '../../../hud-kit/format';
 import { formatConstructionMetric, formatConstructionNumber } from './ship-construction-format';
 import { moduleThumbnailUrl } from './ship-module-thumbnails';
-import type { ShipModuleCategory, ShipModuleDefinition } from '../../ship/ship-module-definition';
+import {
+  SHIP_MODULE_CATEGORY_BY_KIND, type ShipModuleCategory, type ShipModuleDefinition,
+} from '../../ship/ship-module-definition';
 import type { ConstructionCardDragEvent, ShipBlueprintCardView } from '../../ship/ship-construction-types';
 
 // タッチがカードを持ち上げるまでの押し続け時間 [ms]。
@@ -25,12 +27,6 @@ const CATEGORY_ITEMS: readonly (readonly [CatalogTab, string, string?, string?])
   ['utility', '設備', K.constructionCategory5.label, '⬡'],
   ['blueprints', '設計図', K.constructionCategory6.label, '⧉'],
 ];
-
-const CATEGORY_BY_KIND: Readonly<Record<ShipModuleDefinition['kind'], ShipModuleCategory>> = {
-  cockpit: 'command', dock: 'command', docking_port: 'utility', tank: 'fuel', booster: 'propulsion',
-  thruster: 'propulsion', rcs: 'propulsion', weapon: 'combat', armor: 'combat', radiator: 'utility',
-  solar_panel: 'utility', decoupler: 'utility',
-};
 
 // カードの通知先。tap は押しただけ(動かさず離す)で手に取る操作。
 interface ShipConstructionCatalogCallbacks {
@@ -326,7 +322,7 @@ function withThumbnail(thumb: HTMLElement | null, ...children: HTMLElement[]): H
 
 // カテゴリ指定が省略された部品にも分類を与える。
 function moduleCategory(definition: ShipModuleDefinition): ShipModuleCategory {
-  return definition.category ?? CATEGORY_BY_KIND[definition.kind];
+  return definition.category ?? SHIP_MODULE_CATEGORY_BY_KIND[definition.kind];
 }
 
 // カードでは主要能力を1行に圧縮し、詳細は title へ残す。

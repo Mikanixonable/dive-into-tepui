@@ -2,8 +2,8 @@
 import { lerp } from '../../math/scalar';
 import { v3, type Vec3 } from '../../math/vec3';
 import {
-  bodyPrimitive, defineShipModule, type AxialFaces, type FuelKind, type LocalCappedCylinder,
-  type ShipModuleCategory, type ShipModuleDefinition, type ShipModuleKind,
+  SHIP_MODULE_CATEGORY_BY_KIND, bodyPrimitive, defineShipModule, type AxialFaces, type FuelKind,
+  type LocalCappedCylinder, type ShipModuleDefinition, type ShipModuleKind,
 } from './ship-module-definition';
 
 const MODULE_NAMES: Readonly<Record<string, string>> = {
@@ -17,12 +17,6 @@ const MODULE_NAMES: Readonly<Record<string, string>> = {
   'radiator-standard': 'ラジエーター', 'solar-panel-standard': '太陽電池',
   'booster-standard': 'ブースター', 'docking-port-standard': 'ドッキングポート',
   'dock-standard': '建造ドック', 'decoupler-standard': 'デカプラー',
-};
-
-const CATEGORY_BY_KIND: Readonly<Record<ShipModuleKind, ShipModuleCategory>> = {
-  cockpit: 'command', dock: 'command', docking_port: 'utility',
-  tank: 'fuel', booster: 'propulsion', thruster: 'propulsion', rcs: 'propulsion',
-  weapon: 'combat', armor: 'combat', radiator: 'utility', solar_panel: 'utility', decoupler: 'utility',
 };
 
 // kind ごとの軸方向端面の既定の使い道。モデルの実形状(砲口・ノズル・結合面の向き)に対応する。
@@ -54,8 +48,8 @@ function moduleDefinition(
   diameter = 6,
 ): ShipModuleDefinition {
   return defineShipModule({
-    id, kind, name: MODULE_NAMES[id] ?? id, category: CATEGORY_BY_KIND[kind], length, diameter, dryMass, maxHp, modelId,
-    axialFaces: AXIAL_FACES_BY_KIND[kind],
+    id, kind, name: MODULE_NAMES[id] ?? id, length, diameter, dryMass, maxHp, modelId,
+    category: SHIP_MODULE_CATEGORY_BY_KIND[kind], axialFaces: AXIAL_FACES_BY_KIND[kind],
     solidPrimitives: solids ?? [bodyPrimitive(length, radius)], muzzles, feedPort,
     ejectionPort: ports.ejection, linkExitPort: ports.linkExit, abilities,
   });
