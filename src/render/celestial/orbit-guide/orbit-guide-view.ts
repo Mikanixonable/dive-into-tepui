@@ -1,7 +1,8 @@
 // 軌道ガイド線の描画資源。1フレームぶんの宣言の列を、線1本ごとの曲線と進行方向マーカーへ
 // 反映する。描かれている点列を、宣言が添えた識別情報とともに返す。
 import * as THREE from 'three/webgpu';
-import { GuideCurve, type GuideCurveDisplay } from './guide-curve';
+import type { GuideCurveDisplay } from './guide-curve';
+import { GuideCurveSet } from './guide-curve-set';
 import { DirectionMarkers } from './direction-markers';
 import { LINE_RENDER_ORDER } from '../../lines/line-style';
 import type { CurveColorSampler } from '../../curve';
@@ -62,12 +63,13 @@ export function familyGradientColorAt(
 export class OrbitGuideView {
   private readonly markers: DirectionMarkers;
   // 線ごとの曲線。鍵は宣言の key。
-  private readonly curves = new Map<string, GuideCurve>();
+  private readonly curves: GuideCurveSet;
   // 直近に同期した宣言の列。
   private displays: readonly GuideLineDisplay[] = [];
 
   // 線を足す先のシーンを受け、全ての線が共有するマーカーのプールを1本組む。
-  public constructor(private readonly scene: THREE.Scene) {
+  public constructor(scene: THREE.Scene) {
+    this.curves = new GuideCurveSet(scene);
     this.markers = new DirectionMarkers(scene, MARKER_POOL_CAPACITY, LINE_RENDER_ORDER.reference);
   }
 
@@ -77,7 +79,7 @@ export class OrbitGuideView {
   public sync(displays: readonly GuideLineDisplay[], camera: CameraFrame, nowMs: number): void {
     // 宣言の配列参照が入れ替わったフレームのみ、線ごとの曲線オブジェクトを同期し直す。
     if (displays !== this.displays) {
-      this.retainOnly(displays);
+      this.curves.retainOnly(displays);
       this.displays = displays;
     }
     // マーカーは前のフレームの行列を保つので、線が無いフレームでも空のフレームを流して消す。
@@ -85,7 +87,7 @@ export class OrbitGuideView {
     this.markers.cacheCamera(camera);
     for (const display of displays) {
       // マーカーは描かれている曲線から位置と接線を引くので、曲線を同期してから積む。
-      const curve = this.curveFor(display);
+      const curve = this.curves.curveFor(display.key, display.style, display.maxVertices);
       curve.sync(display, camera);
       this.markers.addLoop(
         curve, display.revolutions, display.direction, display.animate, nowMs, display.markerColor,
@@ -101,7 +103,7 @@ export class OrbitGuideView {
     const visible: VisibleGuideLine[] = [];
     for (const display of this.displays) {
       // 折れ線として引けない2点未満の線は除く。
-      const points = this.curves.get(display.key)?.samplePoints(sampleCount) ?? [];
+      const points = this.curves.samplePoints(display.key, sampleCount);
       if (points.length < 2) continue;
       visible.push({
         key: display.key, familyId: display.familyId, system: display.system,
@@ -113,33 +115,8 @@ export class OrbitGuideView {
 
   // 全ての曲線とマーカーをシーンから外して破棄する。
   public dispose(): void {
-    for (const curve of this.curves.values()) {
-      curve.line.removeFromParent();
-      curve.dispose();
-    }
-    this.curves.clear();
+    this.curves.dispose();
     this.displays = [];
     this.markers.dispose();
-  }
-
-  // 宣言に対応する曲線。初めて出てきた鍵の線はここで組んでシーンへ加える。
-  private curveFor(display: GuideLineDisplay): GuideCurve {
-    const existing = this.curves.get(display.key);
-    if (existing !== undefined) return existing;
-    const curve = new GuideCurve(display.style, display.maxVertices);
-    this.scene.add(curve.line);
-    this.curves.set(display.key, curve);
-    return curve;
-  }
-
-  // 宣言の列に現れない鍵の曲線を、シーンから外して破棄する。
-  private retainOnly(displays: readonly GuideLineDisplay[]): void {
-    const keys = new Set(displays.map((display) => display.key));
-    for (const [key, curve] of this.curves) {
-      if (keys.has(key)) continue;
-      curve.line.removeFromParent();
-      curve.dispose();
-      this.curves.delete(key);
-    }
   }
 }
