@@ -1,6 +1,7 @@
 // THREE.Camera から、ある点における画面 1 px 相当の実距離 [m] を求める。
 import * as THREE from 'three/webgpu';
 import { metersPerPixelFromTanHalfFov, MIN_DEPTH } from '../../math/projection';
+import { len3 } from '../../math/vec3';
 
 // PerspectiveCamera でも OrthographicCamera でもないカメラに使う垂直画角 [deg]。
 const FALLBACK_FOV_DEG = 50;
@@ -49,6 +50,6 @@ export class CameraScale {
     const depth = dx * this.forward.x + dy * this.forward.y + dz * this.forward.z;
     if (depth >= this.near) return this.atDepth(depth);
     // 奥行きで測ると背後の点の尺度が下限まで潰れ、画面上の判定を常に外す。
-    return this.atDepth(Math.max(this.near, Math.sqrt(dx * dx + dy * dy + dz * dz)));
+    return this.atDepth(Math.max(this.near, len3(dx, dy, dz)));
   }
 }

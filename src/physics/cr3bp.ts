@@ -2,6 +2,8 @@
 // (1−μ,0,0) に配置する。長さの単位は両天体間距離、時間の単位は平均運動の逆数（n=1）。
 // 運動方程式と数値積分を提供し、質量比 μ のみで完結する力学モデルを構成する。
 
+import { len3 } from '../math/vec3';
+
 // 回転系の状態 [x, y, z, ẋ, ẏ, ż](いずれも無次元)。
 type Cr3bpState = readonly [number, number, number, number, number, number];
 
@@ -20,8 +22,8 @@ function attraction(mu: number, x: number, y: number, z: number) {
   // 主天体を (-mu,0,0)、副天体を (1-mu,0,0) に固定して計算する。
   const dx1 = x + mu;
   const dx2 = x - 1 + mu;
-  const r1 = Math.sqrt(dx1 * dx1 + y * y + z * z);
-  const r2 = Math.sqrt(dx2 * dx2 + y * y + z * z);
+  const r1 = len3(dx1, y, z);
+  const r2 = len3(dx2, y, z);
   return {
     dx1, dx2, r1, r2,
     a: (1 - mu) / r1 ** 3,

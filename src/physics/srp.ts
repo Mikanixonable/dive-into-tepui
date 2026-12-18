@@ -1,6 +1,6 @@
 // 太陽輻射圧によるキャノンボールモデルの加速度。物体を反射率一定の球とみなし、姿勢によらず
 // 太陽 - 物体を結ぶ直線方向にのみ力が働くとする。THREE/DOM 非依存の純関数。
-import { type Vec3, v3 } from '../math/vec3';
+import { lenSq3, type Vec3, v3 } from '../math/vec3';
 import type { StarCelestialBody } from './celestial-body-def';
 
 const SPEED_OF_LIGHT = 299792458; // 真空中の光速 [m/s](SI 定義値)
@@ -15,7 +15,7 @@ export function srpAccel(
   const dx = r.x - s.x;
   const dy = r.y - s.y;
   const dz = r.z - s.z;
-  const d2 = dx * dx + dy * dy + dz * dz;
+  const d2 = lenSq3(dx, dy, dz);
   if (d2 < 1) return v3();
 
   // 完全吸収面が受ける圧力は放射照度 I/d² を光速で割ったもので、向きは太陽から物体へ向かう単位ベクトル。

@@ -2,7 +2,8 @@
 import * as assert from 'node:assert/strict';
 import { test } from '../harness';
 import {
-  add, cross, distSq, dot, finiteNonzeroVec, finiteVec, frozenVec, len, norm, rotateAxis, scale, sub, unitVec, v3,
+  add, cross, distSq, dot, finiteNonzeroVec, finiteVec, frozenVec, len, len3, lenSq, lenSq3, norm, rotateAxis,
+  scale, sub, unitVec, v3,
 } from '../../src/math/vec3';
 
 export function register(): void {
@@ -77,6 +78,29 @@ export function register(): void {
     assert.deepEqual(n, { x: 0, y: 0, z: 0 }, 'ゼロベクトルの正規化は安全にゼロを返す');
     const n2 = norm(v3(5, 0, 0));
     assert.equal(n2.x, 1);
+  });
+
+  test('vec3: lenSq3/len3 は成分形で lenSq/len と一致する', () => {
+    assert.equal(lenSq3(3, 4, 0), 25);
+    assert.equal(len3(3, 4, 0), 5);
+    assert.equal(lenSq3(0, 0, 0), 0);
+    assert.equal(len3(0, 0, 0), 0);
+    // 符号は2乗で消える。-0 でも +0 になる。
+    assert.ok(Object.is(lenSq3(-0, -0, -0), 0));
+    assert.ok(Object.is(len3(-0, 0, -0), 0));
+    assert.equal(lenSq3(-1, 2, -2), lenSq(v3(-1, 2, -2)));
+    assert.equal(len3(-1, 2, -2), len(v3(-1, 2, -2)));
+    // hypot ではないので、2乗が溢れる大きさでは Infinity になる(len と同じ)。
+    assert.equal(lenSq3(1e200, 0, 0), Number.POSITIVE_INFINITY);
+    assert.equal(len3(1e200, 0, 0), Number.POSITIVE_INFINITY);
+    // 2乗がアンダーフローする大きさでは 0 になる。
+    assert.equal(lenSq3(1e-200, 0, 0), 0);
+    assert.equal(len3(1e-200, 0, 0), 0);
+    // NaN / Infinity はそのまま伝播する。
+    assert.ok(Number.isNaN(lenSq3(Number.NaN, 0, 0)));
+    assert.ok(Number.isNaN(len3(0, Number.NaN, 0)));
+    assert.equal(lenSq3(Number.POSITIVE_INFINITY, 0, 0), Number.POSITIVE_INFINITY);
+    assert.equal(len3(0, 0, Number.NEGATIVE_INFINITY), Number.POSITIVE_INFINITY);
   });
 
   test('vec3: rotateAxis 90deg about Y maps +X to -Z (right-handed)', () => {

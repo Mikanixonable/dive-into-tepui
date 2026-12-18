@@ -7,7 +7,7 @@
 // SPEC/ORBIT.md「未確定の案」の「掃引の近似を区間ごとに粗くする分岐」を入れるための余地で、
 // どこまで粗くしてよいかは tests/perf/exp10・exp11 が測る。
 import type { KinematicState } from './kinematic-state';
-import { type Vec3, add, len, scale, v3 } from '../math/vec3';
+import { type Vec3, add, len, len3, lenSq3, scale, v3 } from '../math/vec3';
 
 // 区間内で表面を跨いだ瞬間。
 interface SurfaceCrossing {
@@ -49,7 +49,7 @@ export function sweptSagitta(
   const dx = (bStart.v.x - aStart.v.x) - (bEnd.v.x - aEnd.v.x);
   const dy = (bStart.v.y - aStart.v.y) - (bEnd.v.y - aEnd.v.y);
   const dz = (bStart.v.z - aStart.v.z) - (bEnd.v.z - aEnd.v.z);
-  return Math.sqrt(dx * dx + dy * dy + dz * dz) * dt / 8;
+  return len3(dx, dy, dz) * dt / 8;
 }
 
 // 線分で解く実体。2球の中心がそれぞれ start→end を線形移動するとみなし、速度は読まない。
@@ -67,8 +67,8 @@ export function linearSphereContact(
   const dx = (bEnd.r.x - bStart.r.x) - (aEnd.r.x - aStart.r.x);
   const dy = (bEnd.r.y - bStart.r.y) - (aEnd.r.y - aStart.r.y);
   const dz = (bEnd.r.z - bStart.r.z) - (aEnd.r.z - aStart.r.z);
-  const startDistSq = px * px + py * py + pz * pz;
-  const aa = dx * dx + dy * dy + dz * dz;
+  const startDistSq = lenSq3(px, py, pz);
+  const aa = lenSq3(dx, dy, dz);
   // 非有限な入力をここで除外する。判定は `!(x >= 0)` の否定形で書く — NaN はどの比較でも
   // false になるので、この形のときだけ自動的に null を返す(`x < 0` では通り抜ける)。
   if (!(radiusSum > 0) || !(startDistSq >= 0) || !(aa >= 0)) return null;
@@ -126,7 +126,7 @@ export function curveSphereContact(
     || !Number.isFinite(t1x) || !Number.isFinite(t1y) || !Number.isFinite(t1z)) return null;
 
   const radiusSq = radiusSum * radiusSum;
-  const startsInside = sx * sx + sy * sy + sz * sz <= radiusSq;
+  const startsInside = lenSq3(sx, sy, sz) <= radiusSq;
   // 区間が無ければ曲線が定まらないが、始点の内外は答えられる。
   if (!(dt > 0)) return { startsInside, crossing: null };
 

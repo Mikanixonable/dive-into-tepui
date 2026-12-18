@@ -1,6 +1,7 @@
 // 円制限三体問題（CR3BP）におけるゼロ速度曲線の計算。回転系・重心原点（主天体: (−μ,0,0)、副天体: (1−μ,0,0)）における
 // 擬ポテンシャル Ω(x,y,z) およびヤコビ定数 C = 2Ω − v² を評価する。
 // 到達可能領域（2Ω − C ≥ 0）の境界である等高線 f(u,v) = 2Ω − C = 0 をマーチングスクエア法で抽出する。
+import { len3 } from '../math/vec3';
 import { type LagrangeLabel, collinearGamma } from './lagrange';
 
 export type SectionPlane = 'xy' | 'xz';
@@ -13,8 +14,8 @@ const MIN_DISTANCE = 1e-6;
 export function pseudoPotential(mu: number, x: number, y: number, z: number): number {
   const dx1 = x + mu;
   const dx2 = x - 1 + mu;
-  const r1 = Math.max(Math.sqrt(dx1 * dx1 + y * y + z * z), MIN_DISTANCE);
-  const r2 = Math.max(Math.sqrt(dx2 * dx2 + y * y + z * z), MIN_DISTANCE);
+  const r1 = Math.max(len3(dx1, y, z), MIN_DISTANCE);
+  const r2 = Math.max(len3(dx2, y, z), MIN_DISTANCE);
   return (x * x + y * y) / 2 + (1 - mu) / r1 + mu / r2;
 }
 

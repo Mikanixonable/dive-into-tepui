@@ -1,6 +1,6 @@
 // 中心線を覆う球の列を、剛体の位置・姿勢へ当てて静止球・掃引球との接触を判定する。
 // 球列は敵ローカル座標で保持し、判定のたびに姿勢で写す。
-import { add, addScaled, lenSq, norm, scale, sub, v3, type Vec3 } from '../../math/vec3';
+import { add, addScaled, lenSq, lenSq3, norm, scale, sub, v3, type Vec3 } from '../../math/vec3';
 import { qInvert, qRotate, qSlerp, type Quat } from '../../math/quat';
 import { kinematicState, type KinematicState } from '../../physics/kinematic-state';
 import { linearSphereContact } from '../../physics/sphere-contact';
@@ -173,10 +173,10 @@ function segmentSphereDistanceSq(start: Vec3, end: Vec3, sphere: CollisionSphere
   const py = sphere.cy - start.y;
   const pz = sphere.cz - start.z;
   // 球の中心に最も近い線分上の点を、媒介変数 t ∈ [0, 1] で取る
-  const lengthSq = dx * dx + dy * dy + dz * dz;
+  const lengthSq = lenSq3(dx, dy, dz);
   const t = lengthSq > 0 ? clamp01((px * dx + py * dy + pz * dz) / lengthSq) : 0;
   const qx = px - dx * t;
   const qy = py - dy * t;
   const qz = pz - dz * t;
-  return qx * qx + qy * qy + qz * qz;
+  return lenSq3(qx, qy, qz);
 }

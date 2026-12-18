@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { clamp, sqrt, vec2 } from 'three/tsl';
 import { lerp } from '../../math/scalar';
+import { len3 } from '../../math/vec3';
 import { cutoffAltitude, type AtmosphereBody, type AtmosphereOptics } from '../atmosphere';
 import {
   TENT_MEAN_DENSITY, depthToSpaceValue, layerDepthValue,
@@ -105,7 +106,7 @@ export function bakeSkyIrradiance(
             const px = dirX * s;
             const py = dirY * s;
             const pz = radius + cosTheta * s;
-            const sampleRadius = Math.sqrt(px * px + py * py + pz * pz);
+            const sampleRadius = len3(px, py, pz);
             const sampleAltitude = Math.max(sampleRadius - surfaceRadius, 0);
             const upX = px / sampleRadius;
             const upY = py / sampleRadius;

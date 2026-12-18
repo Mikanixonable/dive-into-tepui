@@ -1,5 +1,5 @@
 // ECI 位置から最寄りの登録惑星までの距離と、マップ用の距離フェードを求める。
-import type { Vec3 } from '../../math/vec3';
+import { len3, type Vec3 } from '../../math/vec3';
 import { clamp01 } from '../../math/scalar';
 import type { CelestialBody } from '../../physics/celestial-body';
 
@@ -17,7 +17,7 @@ export function nearestPlanetDistance(
     const dx = position.x - pos.x;
     const dy = position.y - pos.y;
     const dz = position.z - pos.z;
-    const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const distance = len3(dx, dy, dz);
     if (nearest === null || distance < nearest) nearest = distance;
   }
   return nearest;

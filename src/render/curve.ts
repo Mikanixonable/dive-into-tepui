@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import { MaxHeap } from '../math/max-heap';
 import { acosClamped } from '../math/angle';
 import { clamp01 } from '../math/scalar';
+import { lenSq3 } from '../math/vec3';
 import { CameraScale } from './camera/camera-scale';
 import type { LineStyle } from './lines/line-style';
 import { markOverlay } from './pipeline/lit-layer';
@@ -66,7 +67,7 @@ function projectToSegment(
   out: THREE.Vector3,
 ): THREE.Vector3 {
   const dx = bx - ax, dy = by - ay, dz = bz - az;
-  const lenSq = dx * dx + dy * dy + dz * dz;
+  const lenSq = lenSq3(dx, dy, dz);
   const t = lenSq > 0
     ? clamp01(((px - ax) * dx + (py - ay) * dy + (pz - az) * dz) / lenSq)
     : 0;

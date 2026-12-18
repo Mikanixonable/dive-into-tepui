@@ -5,7 +5,7 @@
 import type { KinematicState } from './kinematic-state';
 import { keplerPeriod, orbitalElementsOf } from './elements';
 import type { FrameAnchorSource } from './frame';
-import { type Vec3, distSq, len, lenSq, sub, v3 } from '../math/vec3';
+import { type Vec3, distSq, len, lenSq, lenSq3, sub, v3 } from '../math/vec3';
 import type { CelestialBody } from './celestial-body';
 
 // 天体 attractor が位置 r の運動方程式へ寄与する加速度 μ[(r_b − r)/|r_b − r|³ − r_b/|r_b|³]。
@@ -24,14 +24,14 @@ export function attractorAccel(
   const dx = b.x - r.x;
   const dy = b.y - r.y;
   const dz = b.z - r.z;
-  const d2 = dx * dx + dy * dy + dz * dz;
+  const d2 = lenSq3(dx, dy, dz);
   if (d2 >= 1) {
     const k = mu / (d2 * Math.sqrt(d2));
     ax += dx * k; ay += dy * k; az += dz * k;
   }
 
   // ECI 原点(地球)自身が attractor から受ける引力 μ·r_b/|r_b|³ を差し引く。
-  const o2 = b.x * b.x + b.y * b.y + b.z * b.z;
+  const o2 = lenSq(b);
   if (o2 >= 1) {
     const k = mu / (o2 * Math.sqrt(o2));
     ax -= b.x * k; ay -= b.y * k; az -= b.z * k;

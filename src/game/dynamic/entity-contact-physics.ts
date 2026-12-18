@@ -1,7 +1,7 @@
 // 物体どうしの剛体接触の列挙・解決。交戦圏ごとに、その内側で collides を立てた参加者どうしの
 // 接触を 1 substep ぶん TOI(接触時刻)昇順で解き、反発が起きた当事者へ collideWithEntity を呼ぶ。
 import { type KinematicState, kinematicState } from '../../physics/kinematic-state';
-import { type Vec3, add, distSq, scale, sameVec } from '../../math/vec3';
+import { type Vec3, add, distSq, len3, lenSq3, scale, sameVec } from '../../math/vec3';
 import { HierarchicalSpatialGrid } from '../../math/hierarchical-spatial-grid';
 import { clamp01 } from '../../math/scalar';
 import type { DynamicReactionServices, EntityContactParticipant } from './dynamic-simulation-participant';
@@ -58,7 +58,7 @@ function replaceIfMoved(
 function contactReach(entity: EntityContactParticipant, working: KinematicState, reference: Vec3): number {
   const w = working.r, p = entity.prevState.r;
   const dx = w.x - p.x - reference.x, dy = w.y - p.y - reference.y, dz = w.z - p.z - reference.z;
-  return entity.radius + Math.sqrt(dx * dx + dy * dy + dz * dz);
+  return entity.radius + len3(dx, dy, dz);
 }
 
 // 薬莢が交戦圏のアンカー(艦)の近傍にいるか。薬莢以外の個体は常に true。
@@ -84,7 +84,7 @@ function canBoundingSpheresOverlap(
   const dx = bWork.r.x - aWork.r.x;
   const dy = bWork.r.y - aWork.r.y;
   const dz = bWork.r.z - aWork.r.z;
-  const currDistSq = dx * dx + dy * dy + dz * dz;
+  const currDistSq = lenSq3(dx, dy, dz);
   if (currDistSq <= maxDistSq) return true;
 
   const sweptValid = a.prevState.t < aWork.t && b.prevState.t < bWork.t
@@ -98,14 +98,14 @@ function canBoundingSpheresOverlap(
   const vx = dx - prevDx;
   const vy = dy - prevDy;
   const vz = dz - prevDz;
-  const vSq = vx * vx + vy * vy + vz * vz;
+  const vSq = lenSq3(vx, vy, vz);
   if (vSq <= 1e-12) return false;
 
   const t = clamp01(-(prevDx * vx + prevDy * vy + prevDz * vz) / vSq);
   const closestX = prevDx + vx * t;
   const closestY = prevDy + vy * t;
   const closestZ = prevDz + vz * t;
-  return closestX * closestX + closestY * closestY + closestZ * closestZ <= maxDistSq;
+  return lenSq3(closestX, closestY, closestZ) <= maxDistSq;
 }
 
 export class EntityContactPhysics {

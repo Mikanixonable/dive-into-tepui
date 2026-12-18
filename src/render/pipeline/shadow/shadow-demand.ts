@@ -6,6 +6,7 @@
 // 影を落とすものも受け手も外接球で近似する — 偽陽性は「余分に細かい枠を作る」側へ倒れるので安全。
 import { metersPerPixelAtDepth } from '../../../math/projection';
 import { clamp } from '../../../math/scalar';
+import { lenSq3 } from '../../../math/vec3';
 
 /**
  * 受け手が要求する texel の実寸 [m]。小さいほど厳しい。texelsPerPixel は画面 1 px あたり何 texel
@@ -35,7 +36,7 @@ export function castsOnto(
   const reach = casterRadius + receiverRadius;
   const along = dx * lx + dy * ly + dz * lz;
   if (along < -reach || along > columnSpan * 2 * casterRadius) return false;
-  const perpSq = dx * dx + dy * dy + dz * dz - along * along;
+  const perpSq = lenSq3(dx, dy, dz) - along * along;
   return perpSq <= reach * reach;
 }
 

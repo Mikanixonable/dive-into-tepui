@@ -6,7 +6,7 @@
 //
 // 多数の位置で同じ区間の日照率を引くときは ShadowCasters を使う。影を落としえない天体を保守的な
 // 幾何で先に除くだけで、値は全天体を走査した sunlitFactor と一致する。
-import { distSq, type Vec3 } from '../math/vec3';
+import { distSq, len3, lenSq3, type Vec3 } from '../math/vec3';
 import { acosClamped } from '../math/angle';
 import { clamp01 } from '../math/scalar';
 import type { CelestialBody } from './celestial-body';
@@ -56,7 +56,7 @@ function sphereShadowedFraction(
   const dx = bodyX - r.x, dy = bodyY - r.y, dz = bodyZ - r.z;
   const along = dx * sunDirX + dy * sunDirY + dz * sunDirZ;
   if (along <= 0 || along >= sunDist) return 1; // 艦より太陽から遠い側/背後にある天体は影を落とさない
-  const distSq = dx * dx + dy * dy + dz * dz;
+  const distSq = lenSq3(dx, dy, dz);
   const dist = Math.sqrt(distSq);
   if (dist <= bodyRadius) return 0; // 天体の内側なら太陽は見えない
   // 太陽線からの垂直距離が両円盤の視半径の和を超えていれば、重なりようがない。sin は
@@ -83,7 +83,7 @@ export function sphereSunlitFactor(
   if (starRadius <= 0) return 1;
   // 恒星の向き・距離・視半径を 1 度だけ求め、遮り手ごとの減光率を掛け合わせる。
   const tx = starCenter.x - r.x, ty = starCenter.y - r.y, tz = starCenter.z - r.z;
-  const sunDist = Math.sqrt(tx * tx + ty * ty + tz * tz);
+  const sunDist = len3(tx, ty, tz);
   if (sunDist < 1) return 1;
   const inv = 1 / sunDist;
   const sinSunAng = Math.min(1, starRadius / sunDist);
@@ -112,11 +112,11 @@ export function maxShadowedFraction(
   if (body.kind === 'star' || body.def.radius <= 0) return 0;
   const s = star.positionAt(pivot);
   const tx = s.x - r.x, ty = s.y - r.y, tz = s.z - r.z;
-  const sunDist = Math.sqrt(tx * tx + ty * ty + tz * tz);
+  const sunDist = len3(tx, ty, tz);
   if (sunDist < 1) return 0; // 位置が恒星に一致(退化)
   const b = body.positionAt(pivot);
   const dx = b.x - r.x, dy = b.y - r.y, dz = b.z - r.z;
-  const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const dist = len3(dx, dy, dz);
   if (dist <= body.def.radius) return 1;
   const occAngRadius = Math.asin(body.def.radius / dist);
   const sunAngRadius = Math.asin(Math.min(1, star.def.radius / sunDist));
@@ -132,7 +132,7 @@ export function sunlitFactor(
 ): number {
   const s = star.positionAt(pivot, t);
   const tx = s.x - r.x, ty = s.y - r.y, tz = s.z - r.z;
-  const sunDist = Math.sqrt(tx * tx + ty * ty + tz * tz);
+  const sunDist = len3(tx, ty, tz);
   if (sunDist < 1) return 1; // 位置が恒星に一致(退化)
   const inv = 1 / sunDist;
   const sinSunAng = Math.min(1, star.def.radius / sunDist);
@@ -195,7 +195,7 @@ interface SunView {
 
 function sunViewOf(center: Vec3, reach: number, sun: Located, sunRadius: number): SunView {
   const sx = sun.x - center.x, sy = sun.y - center.y, sz = sun.z - center.z;
-  const sunDist = Math.sqrt(sx * sx + sy * sy + sz * sz);
+  const sunDist = len3(sx, sy, sz);
   const sunDistLow = sunDist - reach - sun.drift;
   return {
     cx: center.x, cy: center.y, cz: center.z, reach,
@@ -216,7 +216,7 @@ function mayShadowNear(view: SunView, caster: ShadowCaster): boolean {
   const { reach, ux, uy, uz, sunDistLow, lineShift } = view;
   if (!(sunDistLow > 0)) return true;
   const bx = caster.x - view.cx, by = caster.y - view.cy, bz = caster.z - view.cz;
-  const dist = Math.sqrt(bx * bx + by * by + bz * bz);
+  const dist = len3(bx, by, bz);
   // 太陽線上で天体の足が区間 [r, s] から caster.drift ぶんはみ出す分も、線の移動に含める。
   const eps = lineShift + caster.drift + caster.drift * lineShift / sunDistLow;
   const rounding = SHADOW_CULL_ROUNDING * (dist + eps);
@@ -227,7 +227,7 @@ function mayShadowNear(view: SunView, caster: ShadowCaster): boolean {
   // 太陽線から、太陽円盤と天体円盤の視半径の和より遠くにしかいられない。垂直距離は外積で
   // 打ち消しなく求める。
   const px = by * uz - bz * uy, py = bz * ux - bx * uz, pz = bx * uy - by * ux;
-  const perpLow = Math.sqrt(px * px + py * py + pz * pz) - eps - rounding;
+  const perpLow = len3(px, py, pz) - eps - rounding;
   if (perpLow <= 0) return true;
   const reachHigh = view.sinSunAngHigh * (dist + reach + caster.drift) + caster.body.def.radius;
   // 2乗どうしの比較なので、丸めの余裕も距離の2乗に比例させる。
@@ -285,7 +285,7 @@ export class ShadowCasters {
   // 速さだけを左右する。
   public near(state: KinematicState, dt: number): ShadowCasters {
     const { x, y, z } = state.v;
-    const reach = 2 * Math.sqrt(x * x + y * y + z * z) * Math.abs(dt) + NEAR_REACH_FLOOR;
+    const reach = 2 * len3(x, y, z) * Math.abs(dt) + NEAR_REACH_FLOOR;
     const source = reach <= REGION_RADIUS ? this.regionAround(state.r, reach) : this;
     return source.narrowed(state.r, reach, this);
   }

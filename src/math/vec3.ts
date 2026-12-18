@@ -76,20 +76,30 @@ export function cross(a: Vec3, b: Vec3): Vec3 {
   } as Vec3;
 }
 
+// 成分 (x, y, z) の長さの2乗。Vec3 を組まずに済む形で、lenSq と同じ2乗和。
+export function lenSq3(x: number, y: number, z: number): number {
+  return x * x + y * y + z * z;
+}
+
+// 成分 (x, y, z) の長さ。len と同じく2乗和の sqrt で、Math.hypot ではない
+// (成分が大きいときの溢れ方も len と同じ)。
+export function len3(x: number, y: number, z: number): number {
+  return Math.sqrt(lenSq3(x, y, z));
+}
+
 // 長さの2乗
 export function lenSq(a: Vec3): number {
-  return a.x * a.x + a.y * a.y + a.z * a.z;
+  return lenSq3(a.x, a.y, a.z);
 }
 
 // 長さ
 export function len(a: Vec3): number {
-  return Math.sqrt(lenSq(a));
+  return len3(a.x, a.y, a.z);
 }
 
 // 2点間の距離の2乗
 export function distSq(a: Vec3, b: Vec3): number {
-  const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
-  return dx * dx + dy * dy + dz * dz;
+  return lenSq3(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
 // finiteNonzeroVec を満たす前提の単位化。hypot で割るので、成分が大きくても長さの

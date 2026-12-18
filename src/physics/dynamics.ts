@@ -7,7 +7,7 @@ import { dragAccel } from './atmosphere';
 import type { ShadowCasters } from './shadow';
 import { srpAccel } from './srp';
 import { isStar } from './celestial-body-def';
-import { type Vec3, add, cross, dot, sub, v3 } from '../math/vec3';
+import { type Vec3, add, cross, dot, lenSq, sub, v3 } from '../math/vec3';
 import type { CelestialBody, Degree2Gravity } from './celestial-body';
 
 export interface DynamicsEnvironmentSample {
@@ -32,7 +32,7 @@ type AccelFn = (t: number, rx: number, ry: number, rz: number, vx: number, vy: n
 // J2(極方向の扁平)は軌道面に非対称なトルクを与えて昇交点を歳差させ、C22(赤道断面の
 // 楕円性)は主軸座標系の長軸まわりに2回対称な経度依存を加える。
 export function degree2Accel(rRel: Vec3, mu: number, g: Degree2Gravity): Vec3 {
-  const r2 = rRel.x * rRel.x + rRel.y * rRel.y + rRel.z * rRel.z;
+  const r2 = lenSq(rRel);
   if (r2 < 1) return v3();
   const rl = Math.sqrt(r2);
   const inv5 = 1 / (r2 * r2 * rl);
