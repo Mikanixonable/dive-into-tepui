@@ -2,6 +2,7 @@
 // 軌道要素は「どの天体を中心に取ったか」まで含めて初めて意味が定まるため、OrbitalElements 自身が
 // 中心天体とその瞬間の状態を保持する。THREE/DOM 非依存の純粋関数群。
 import { DEG_TO_RAD, acosClamped } from '../math/angle';
+import { positiveModulo } from '../math/scalar';
 import { frameOfCelestialBody, toFrameState } from './frame';
 import { type KinematicState, kinematicState } from './kinematic-state';
 import { type Vec3, addScaled, cross, dot, len, norm, rotateAxis, scale, sub, v3 } from '../math/vec3';
@@ -173,7 +174,7 @@ export function timeSincePeriapsis(el: OrbitalElements, nu: number): number {
 export function tofBetween(el: OrbitalElements, nu0: number, nu1: number): number {
   const t = timeSincePeriapsis(el, nu1) - timeSincePeriapsis(el, nu0);
   if (el.e >= 1) return t;
-  return ((t % el.period) + el.period) % el.period;
+  return positiveModulo(t, el.period);
 }
 
 // 軌道上の真近点角 nu における、中心天体を原点とした相対位置(ECI 座標系)。絶対 ECI 座標を得るには

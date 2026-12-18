@@ -1,7 +1,7 @@
 // 軌道ガイド(表示パネルの軌道ガイドタブ)の設定値。参照として描く軌道の種類ごとに、表示の
 // 可否・本数・族の範囲・色・進行方向マーカー・安定度の見せ方と、直列化された形からの読み直しを持つ。
 import type { CatalogSystemId } from '../../physics/orbit-catalog';
-import { clampFinite } from '../../math/scalar';
+import { clampFinite, positiveModulo } from '../../math/scalar';
 import type { DirectionMarkerMode } from '../../render/celestial/orbit-guide/direction-markers';
 
 // 1種類あたりに描ける線の本数の上限。
@@ -263,7 +263,7 @@ export function normalizeOrbitGuideSettings(settings: OrbitGuideSettings): Orbit
   const clampCriticalInclination = (s: CriticalInclinationSettings): CriticalInclinationSettings => ({
     ...s,
     perigeeAltitude: Math.max(0, s.perigeeAltitude),
-    raan: ((s.raan % 360) + 360) % 360,
+    raan: positiveModulo(s.raan, 360),
     opacity: clampFinite(s.opacity, 0, 1),
   });
   return {

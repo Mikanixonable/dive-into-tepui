@@ -17,7 +17,7 @@ import {
 } from 'three/tsl';
 import type { RingArcDef, RingOpticsDef } from '../../physics/celestial-body-def';
 import { viewRayAt } from '../pipeline/view-ray';
-import { clamp, clamp01 } from '../../math/scalar';
+import { clamp, clamp01, positiveModulo } from '../../math/scalar';
 import { DEG_TO_RAD } from '../../math/angle';
 import type { SunLight } from '../pipeline/sun-light';
 import type { BodyShadow } from '../pipeline/shadow/body-shadow';
@@ -159,17 +159,12 @@ function bakeRingOptics(geometry: THREE.BufferGeometry, optics: RingOpticsDef): 
   geometry.setAttribute(RING_OPTICS_ATTRIBUTE, new THREE.BufferAttribute(values, 3));
 }
 
-// 角度 [deg] を 0 以上 360 未満へ折り返す。
-function wrapDeg(deg: number): number {
-  return ((deg % 360) + 360) % 360;
-}
-
 // 帯を、アークの重なりが変わらない扇形へ切った並び。アークが無ければ全周 1 つ。
 function sectorParts(arcs: readonly RingArcDef[] | null): readonly RingSector[] {
   if (arcs === null || arcs.length === 0) return [{ start: 0, length: Math.PI * 2, scale: 1 }];
   // 全アークの端点で全周を切る。
   const bounds = [0, 360];
-  for (const arc of arcs) bounds.push(wrapDeg(arc.fromDeg), wrapDeg(arc.toDeg));
+  for (const arc of arcs) bounds.push(positiveModulo(arc.fromDeg, 360), positiveModulo(arc.toDeg, 360));
   const sorted = [...new Set(bounds)].sort((a, b) => a - b);
   // 扇形ごとに、その中点を覆うアーク(0° を跨ぐものも含む)のスケールを掛け合わせる。
   const parts: RingSector[] = [];
@@ -179,8 +174,8 @@ function sectorParts(arcs: readonly RingArcDef[] | null): readonly RingSector[] 
     const mid = (from + to) * 0.5;
     let scale = 1;
     for (const arc of arcs) {
-      const a = wrapDeg(arc.fromDeg);
-      const b = wrapDeg(arc.toDeg);
+      const a = positiveModulo(arc.fromDeg, 360);
+      const b = positiveModulo(arc.toDeg, 360);
       if (a <= b ? mid >= a && mid < b : mid >= a || mid < b) scale *= arc.opticalDepthScale;
     }
     parts.push({ start: from * DEG_TO_RAD, length: (to - from) * DEG_TO_RAD, scale });

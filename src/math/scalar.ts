@@ -1,4 +1,4 @@
-// スカラー値の丸め込みと補間。
+// スカラー値の丸め込み・剰余と補間。
 
 // value を [lo, hi] へ丸め込む。NaN はそのまま伝播する。
 export function clamp(value: number, lo: number, hi: number): number {
@@ -13,6 +13,11 @@ export function clampFinite(value: number, lo: number, hi: number): number {
 // value を [0, 1] へ丸め込む。NaN はそのまま伝播する。
 export function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
+}
+
+// value を divisor で割った剰余を [0, divisor) へ畳む(divisor は正)。NaN はそのまま伝播する。
+export function positiveModulo(value: number, divisor: number): number {
+  return ((value % divisor) + divisor) % divisor;
 }
 
 // a から b へ t の割合で線形補間する。t は丸め込まない(範囲外は外挿)。NaN はそのまま伝播する。

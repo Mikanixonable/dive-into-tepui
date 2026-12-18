@@ -10,6 +10,7 @@ import { kinematicState, type KinematicState } from './kinematic-state';
 import type { CelestialBody } from './celestial-body';
 import type { CollinearPoint } from './lagrange';
 import { addScaled, cross, scale, type Vec3 } from '../math/vec3';
+import { positiveModulo } from '../math/scalar';
 
 // 族の1メンバーの指定。カタログの焼き込み族は族 id と族内位置 s∈[0,1]、
 // Richardson 解析解で組む族はラグランジュ点と振幅 [m]。リサジューの psi は面外位相 [rad]。
@@ -104,7 +105,7 @@ export function referenceOrbitStateAt(
   const member = env.familyMemberAt(orbit, t);
   const frame = env.rotatingFrameAt(orbit.primaryId, orbit.secondaryId, t);
   if (!member || !frame || !(member.period > 0)) return null;
-  const frac = (((orbit.phase0 + t / member.period) % 1) + 1) % 1;
+  const frac = positiveModulo(orbit.phase0 + t / member.period, 1);
   const s = member.sample(frac);
   const { origin, xHat, yHat, zHat, unit, omega } = frame;
   // 回転座標の位置・速度を ECI へ。速度は基底の回転(ω×r)ぶんを加える。
@@ -132,7 +133,7 @@ export function referenceOrbitStateAt(
 export function referenceOrbitPointAt(
   orbit: ReferenceOrbit, t: number, phase: number, env: ReferenceOrbitEnv,
 ): Vec3 | null {
-  const p = ((phase % 1) + 1) % 1;
+  const p = positiveModulo(phase, 1);
   if (orbit.kind === 'elements') {
     const body = env.bodyById(orbit.bodyId);
     if (!body || !(orbit.a > 0) || !(orbit.e >= 0) || orbit.e >= 1) return null;

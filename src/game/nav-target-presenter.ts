@@ -8,6 +8,7 @@ import { type FrameAnchorSource, frameOfCelestialBody, toFrameState, unbakeToDis
 import { type LagrangeLabel, lagrangeStateOf, secondaryFrameOf } from '../physics/lagrange';
 import { LOCAL_FORWARD, qRotate } from '../math/quat';
 import { goldenSectionMin } from '../math/optimize';
+import { positiveModulo } from '../math/scalar';
 import { aliveCombatTarget } from './dynamic/entity/combat-target';
 import { RelativeNodeMarker } from './marker/node-marker';
 import { lagrangePointOf } from './celestial/lagrange-id';
@@ -259,7 +260,7 @@ export class NavTargetPresenter {
       celestialBodies, slot.orbit.primaryId, slot.orbit.secondaryId, t,
     );
     if (member === null || frame === null || !(member.period > 0)) return null;
-    const phase = (((slot.orbit.phase0 + t / member.period) % 1) + 1) % 1;
+    const phase = positiveModulo(slot.orbit.phase0 + t / member.period, 1);
     const s = member.sample(phase);
     // 回転座標の位置・速度を ECI 基底へ写し、その外積を面の法線とする。
     const r = addScaled(addScaled(scale(frame.xHat, s[0]), frame.yHat, s[1]), frame.zHat, s[2]);

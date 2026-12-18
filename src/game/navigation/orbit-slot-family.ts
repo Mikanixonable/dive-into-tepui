@@ -10,7 +10,7 @@ import type { OrbitingCelestialBody } from '../../physics/celestial-body';
 import { collinearFrame, haloState, lissajousState } from '../../physics/halo';
 import { rotatingFrame as guideRotatingFrame } from '../../physics/orbit-guide';
 import { cross, dot, len, sub, type Vec3 } from '../../math/vec3';
-import { clamp01, lerp } from '../../math/scalar';
+import { clamp01, lerp, positiveModulo } from '../../math/scalar';
 import type { ReferenceOrbitFamily } from '../../physics/reference-orbit';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import { catalogSystemScale } from '../celestial/orbit-guide/orbit-guide-catalog';
@@ -113,7 +113,7 @@ function catalogMember(
   return {
     period: best.period * scaleTunit,
     sample: (phase) => {
-      const p = ((phase % 1) + 1) % 1;
+      const p = positiveModulo(phase, 1);
       // tFrac は 0..1 単調。末尾は先頭へ回り込む。
       let hi = 1;
       while (hi < count && (pts[base + hi * CATALOG_STRIDE + 3] ?? 1) < p) hi++;

@@ -9,6 +9,7 @@ import {
   constructionTargetGuide, type ConstructionTargetGuide,
 } from './ship-construction-candidates';
 import { errorMessageOr } from '../../math/error-message';
+import { positiveModulo } from '../../math/scalar';
 import { shipConstructionPanelModel } from './ship-construction-panel-model';
 import { constructionEstimate } from './ship-material-pricing';
 import { ShipConstructionPointer } from './ship-construction-pointer';
@@ -524,7 +525,7 @@ export class ShipConstruction implements OverlayHandle {
   public rotateSteps(steps: number): void {
     const session = this.current;
     if (session === null) return;
-    const step = ((Math.trunc(steps) % 4) + 4) % 4;
+    const step = positiveModulo(Math.trunc(steps), 4);
     if (step === 0) return;
     // 手持ちがあればその向きを回す。
     if (this.heldValue !== null) {

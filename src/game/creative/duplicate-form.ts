@@ -8,11 +8,11 @@ import { frameOfCelestialBody, toFrameState } from '../../physics/frame';
 import { type OrbitalElements, apsisAltitudes, trueAnomalyAt, orbitalElementsOf } from '../../physics/elements';
 import { type Vec3, cross, dot, len, norm, v3 } from '../../math/vec3';
 import { RAD_TO_DEG } from '../../math/angle';
+import { positiveModulo } from '../../math/scalar';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import type { ElementsForm } from './object-placer-panel';
 
 const Y_POLE: Vec3 = v3(0, 1, 0);
-const wrap360 = (deg: number): number => ((deg % 360) + 360) % 360;
 
 // 軌道面の法線・近点方向(hHat/pHat)から昇交点赤経Ω・近点引数ωを求める
 // (elements.ts の orbitPlaneBasis の逆方向)。傾斜角が0または180°ちょうどの赤道面軌道は
@@ -20,8 +20,8 @@ const wrap360 = (deg: number): number => ((deg % 360) + 360) % 360;
 function raanArgpFromBasis(el: OrbitalElements): { raanDeg: number; argpDeg: number } {
   const nodeRaw = cross(Y_POLE, el.hHat);
   const node = len(nodeRaw) > 1e-8 ? norm(nodeRaw) : v3(1, 0, 0);
-  const raanDeg = wrap360(Math.atan2(-node.z, node.x) * RAD_TO_DEG);
-  const argpDeg = wrap360(Math.atan2(dot(el.pHat, cross(el.hHat, node)), dot(el.pHat, node)) * RAD_TO_DEG);
+  const raanDeg = positiveModulo(Math.atan2(-node.z, node.x) * RAD_TO_DEG, 360);
+  const argpDeg = positiveModulo(Math.atan2(dot(el.pHat, cross(el.hHat, node)), dot(el.pHat, node)) * RAD_TO_DEG, 360);
   return { raanDeg, argpDeg };
 }
 
@@ -43,7 +43,7 @@ export function elementsFormFromState(
   // trueAnomalyAt は中心天体相対の位置を要求する(elements.ts 参照) — 絶対 ECI のまま渡すと
   // 中心が地球でない限り誤った真近点角になる。
   const relative = toFrameState(frameOfCelestialBody(center, pivot), state);
-  const nuDeg = wrap360(trueAnomalyAt(el, relative.r) * RAD_TO_DEG);
+  const nuDeg = positiveModulo(trueAnomalyAt(el, relative.r) * RAD_TO_DEG, 360);
 
   return {
     placementMode: 'elements',
