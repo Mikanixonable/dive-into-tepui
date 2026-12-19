@@ -24,3 +24,8 @@ export interface LineStyle {
   readonly renderOrder: number;
   readonly dash?: LineDash;
 }
+
+// 天体の参照線の見た目。線ごとに変わるのは色と不透明度だけで、重なり順は参照線の位置に固定する。
+export function referenceLineStyle(color: string | number, opacity: number): LineStyle {
+  return { color, opacity, renderOrder: LINE_RENDER_ORDER.reference };
+}

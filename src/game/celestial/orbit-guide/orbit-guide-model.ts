@@ -1,15 +1,14 @@
 // マップビューのガイドとして描く、CR3BP 周期軌道族(ハロー・リヤプノフ・DRO 等)・リサジュー
 // 軌道・地球専用の参照軌道の宣言を、軌道ガイド設定と表示時刻から組む。
-import { OrbitingMotion } from '../../../physics/celestial-motion';
-import { type CollinearPoint, type SecondaryFrame, secondaryFrameOf } from '../../../physics/lagrange';
+import type { CollinearPoint } from '../../../physics/lagrange';
 import type { CelestialBodies } from '../celestial-bodies';
 import type { Vec3 } from '../../../math/vec3';
 import {
-  catalogLoop, dawnDuskGuideLoop, type GuideLoop, guideSecondary, lissajousLoop,
+  catalogLoop, dawnDuskGuideLoop, type GuideLoop, lissajousLoop,
   molniyaGuideLoop, sunSyncRepeatGroundTrackLoop, tundraGuideLoop,
 } from '../../../physics/orbit-guide';
 import type { CatalogSystemId } from '../../../physics/orbit-catalog';
-import { LINE_RENDER_ORDER, type LineStyle } from '../../../render/lines/line-style';
+import { referenceLineStyle, type LineStyle } from '../../../render/lines/line-style';
 import type { RenderStyle } from '../../../render/render-style';
 import type { ViewMode } from '../../view/view-mode';
 import { SCHEMATIC_LINE } from '../../../render/schematic-style';
@@ -20,6 +19,7 @@ import type { GuideKindSettings, OrbitGuideSettings } from '../../viewer/orbit-g
 import { GUIDE_SYSTEMS, type GuideGroupId } from './orbit-guide-groups';
 import { combinedCandidateIds, parseGuideKindId } from './orbit-guide-kind-ids';
 import { OrbitGuideCatalog } from './orbit-guide-catalog';
+import { guideSecondaryFrameOf } from './orbit-guide-frame';
 import type { CelestialBody } from '../../../physics/celestial-body';
 import type { DirectionMarkerMode } from '../../../render/celestial/orbit-guide/direction-markers';
 
@@ -91,11 +91,6 @@ interface LineVisual {
   readonly markerColor: number;
   // 線の中で色が変わる線だけが持つ。単色の線は style.color だけで塗る。
   readonly colorAt?: GuideLineDisplay['colorAt'];
-}
-
-// ガイド線の見た目。線ごとに変わるのは色と不透明度だけで、重なり順は全て参照線の位置。
-function lineStyle(color: number, opacity: number): LineStyle {
-  return { color, opacity, renderOrder: LINE_RENDER_ORDER.reference };
 }
 
 // 線1本ぶんの、表示時刻に依らない識別情報。
@@ -289,7 +284,7 @@ export class OrbitGuideModel {
     // リサジュー軌道は、系の共線点まわりに振幅・位相・周回数から組む。
     if (entry.source === 'lissajous') {
       const l = settings.lissajous;
-      const system = this.guideFrameOf(entry.system, t);
+      const system = guideSecondaryFrameOf(this.celestialBodies, entry.system, t);
       if (system === null) return null;
       return lissajousLoop(
         system, entry.point,
@@ -303,23 +298,9 @@ export class OrbitGuideModel {
     const system = this.catalog.systemFor(entry.system);
     if (!system) return null;
     const s = sValueFor(kind, entry.index);
-    const secondary = this.guideFrameOf(entry.system, t);
+    const secondary = guideSecondaryFrameOf(this.celestialBodies, entry.system, t);
     if (secondary === null) return null;
     return catalogLoop(secondary, system, entry.familyId, s);
-  }
-
-  // 系の副天体まわりの CR3BP 量を組むための、その時刻の ECI 値一式。副天体が居ない・
-  // 公転していない・主天体が引けないなら null(その系のガイドは描かない)。
-  private guideFrameOf(system: CatalogSystemId, t: number): SecondaryFrame | null {
-    const motion = this.guideSecondaryOf(system);
-    return motion === null ? null
-      : secondaryFrameOf(this.celestialBodies.celestialMotions, t, motion, t);
-  }
-
-  // 系の副天体の運動。星系に居ない・公転していないなら null(その系のガイドは描かない)。
-  private guideSecondaryOf(system: CatalogSystemId): OrbitingMotion | null {
-    const motion = this.celestialBodies.findMotion(guideSecondary(system));
-    return motion instanceof OrbitingMotion ? motion : null;
   }
 
   // 地球専用参照軌道1本の、時刻 t の曲線。地球を持たない星系では null(描かない)。
@@ -386,7 +367,7 @@ export class OrbitGuideModel {
         : entry.source === 'reference' ? settings[entry.familyId] : effectiveKind(settings, entry.familyId);
       if (!kindSettings?.on) return null;
       return {
-        style: lineStyle(SCHEMATIC_LINE, 1),
+        style: referenceLineStyle(SCHEMATIC_LINE, 1),
         direction: kindSettings.direction, animate: kindSettings.animate,
         markerColor: SCHEMATIC_LINE,
       };
@@ -394,14 +375,14 @@ export class OrbitGuideModel {
     if (entry.source === 'lissajous') {
       const l = settings.lissajous;
       return {
-        style: lineStyle(l.colorStart, l.opacity),
+        style: referenceLineStyle(l.colorStart, l.opacity),
         direction: l.direction, animate: l.animate, markerColor: l.colorStart,
       };
     }
     if (entry.source === 'reference') {
       const r = settings[entry.familyId];
       return {
-        style: lineStyle(r.colorStart, r.opacity),
+        style: referenceLineStyle(r.colorStart, r.opacity),
         direction: r.direction, animate: r.animate, markerColor: r.colorStart,
       };
     }
@@ -417,7 +398,7 @@ export class OrbitGuideModel {
 
     return {
       // 頂点カラーはマテリアル色に乗算されるので、族の色は頂点側だけに載せて線は白に置く。
-      style: lineStyle(0xffffff, opacity),
+      style: referenceLineStyle(0xffffff, opacity),
       direction: kind.direction, animate: kind.animate,
       markerColor: familyGradientColor(kind.colorStart, kind.colorEnd, gradientT),
       // 線の中でも始点→終点でわずかに明度を振り、向きの手がかりにする。

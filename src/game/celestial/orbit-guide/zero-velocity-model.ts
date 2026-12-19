@@ -1,17 +1,16 @@
 // マップビューのガイドとして描く、CR3BP のゼロ速度曲線の宣言を組む。断面(系×面)ごと・
 // ヤコビ定数ごと・連結成分ごとに1本の曲線を組む。
-import { OrbitingMotion } from '../../../physics/celestial-motion';
-import { secondaryFrameOf } from '../../../physics/lagrange';
 import type { CelestialBodies } from '../celestial-bodies';
 import { v3, type Vec3 } from '../../../math/vec3';
-import { guideSecondary, rotatingFrame } from '../../../physics/orbit-guide';
+import { rotatingFrame } from '../../../physics/orbit-guide';
 import { zeroVelocityCurveSet, type SectionPlane } from '../../../physics/zero-velocity';
 import type { CatalogSystemId } from '../../../physics/orbit-catalog';
-import { LINE_RENDER_ORDER, type LineStyle } from '../../../render/lines/line-style';
+import { referenceLineStyle } from '../../../render/lines/line-style';
 import type { ViewMode } from '../../view/view-mode';
 import type { ZeroVelocityDisplay } from '../../../render/celestial/orbit-guide/zero-velocity-view';
 import type { ZeroVelocitySettings } from '../../viewer/orbit-guide-settings';
 import { catalogSystemScale } from './orbit-guide-catalog';
+import { guideSecondaryFrameOf } from './orbit-guide-frame';
 
 const COLOR_ZERO_VELOCITY_LINE = 0xd97a94;
 
@@ -62,11 +61,6 @@ interface ShapeEntry {
 interface EmbeddedContour {
   readonly origin: ZeroVelocityDisplay['origin'];
   readonly shape: ZeroVelocityDisplay['shape'];
-}
-
-// ゼロ速度曲線の見た目。線ごとに変わるのは不透明度だけ。
-function lineStyle(opacity: number): LineStyle {
-  return { color: COLOR_ZERO_VELOCITY_LINE, opacity, renderOrder: LINE_RENDER_ORDER.reference };
 }
 
 // 等高線の点列を、origin からの相対位置を持つ節点列の曲線に組む。等高線は滑らかな関数 2Ω の
@@ -150,7 +144,7 @@ export class ZeroVelocityModel {
     }
 
     if (timeMoved || settings !== this.displayedSettings) {
-      const style = lineStyle(settings.opacity);
+      const style = referenceLineStyle(COLOR_ZERO_VELOCITY_LINE, settings.opacity);
       this.displays = this.contours.map(({ origin, shape }) => ({ origin, shape, style }));
       this.displayedSettings = settings;
     }
@@ -199,9 +193,8 @@ export class ZeroVelocityModel {
       let frame = frames.get(system);
       if (frame === undefined) {
         const mu = this.muFor(system);
-        const motion = this.celestialBodies.findMotion(guideSecondary(system));
-        const secondary = mu === null || !(motion instanceof OrbitingMotion) ? null
-          : secondaryFrameOf(this.celestialBodies.celestialMotions, displayTime, motion, displayTime);
+        const secondary = mu === null ? null
+          : guideSecondaryFrameOf(this.celestialBodies, system, displayTime);
         frame = secondary === null || mu === null ? null : rotatingFrame(secondary, mu);
         frames.set(system, frame);
       }
