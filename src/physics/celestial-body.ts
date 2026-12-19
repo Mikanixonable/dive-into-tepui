@@ -39,6 +39,7 @@ export interface CelestialBody {
   readonly id: string;
   readonly kind: CelestialKind;
   // どの天体も必ず持つ宣言の部分。二体の幾何と表面からの高度はこれで組める。
+  // radius は半径 [m] で 0 以上。0 は半径を持たない退化で、影も光源も作らない。
   readonly def: { readonly id: string; readonly mu: number; readonly radius: number };
   // 主天体。惑星なら恒星、衛星ならその惑星、恒星自身は null。
   readonly primary: CelestialBody | null;

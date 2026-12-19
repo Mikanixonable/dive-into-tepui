@@ -21,6 +21,12 @@ export function register(): void {
     assert.equal(celestialBodies[0]!.def.radius, R_EARTH_EQ);
   });
 
+  test('celestialMotions: 登録された全天体の radius は有限で正', () => {
+    for (const body of system.celestialMotions) {
+      assert.ok(Number.isFinite(body.def.radius) && body.def.radius > 0, `${body.id} の radius`);
+    }
+  });
+
   test('celestialMotions: gravityMotions は mu が 0 でない天体だけを宣言順で返す', () => {
     const gravity = system.gravityMotions;
     assert.ok(gravity.every((b) => b.def.mu !== 0));

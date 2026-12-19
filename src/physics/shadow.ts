@@ -7,7 +7,7 @@
 // 多数の位置で同じ区間の日照率を引くときは ShadowCasters を使う。影を落としえない天体を保守的な
 // 幾何で先に除くだけで、値は全天体を走査した sunlitFactor と一致する。
 import { distSq, len3, lenSq3, type Vec3 } from '../math/vec3';
-import { acosClamped } from '../math/angle';
+import { acosClamped, asinClamped } from '../math/angle';
 import { clamp01 } from '../math/scalar';
 import type { CelestialBody } from './celestial-body';
 import type { KinematicState } from './kinematic-state';
@@ -119,7 +119,7 @@ export function maxShadowedFraction(
   const dist = len3(dx, dy, dz);
   if (dist <= body.def.radius) return 1;
   const occAngRadius = Math.asin(body.def.radius / dist);
-  const sunAngRadius = Math.asin(Math.min(1, star.def.radius / sunDist));
+  const sunAngRadius = asinClamped(star.def.radius / sunDist);
   return Math.min(1, (occAngRadius / sunAngRadius) ** 2);
 }
 

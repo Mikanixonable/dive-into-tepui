@@ -117,13 +117,13 @@ export function shapeSpheroidRadii(
 export interface StarDef {
   readonly id: string;
   readonly mu: number;
-  readonly radius: number;
+  readonly radius: number; // 半径 [m]。0 以上で、0 は半径を持たない退化
   readonly radiantIntensity: number; // 全波長の放射強度 [W/sr]
 }
 export interface PlanetDef {
   readonly id: string;
   readonly mu: number;
-  readonly radius: number;
+  readonly radius: number; // 半径 [m]。0 以上で、0 は半径を持たない退化
   readonly orbit: KeplerOrbit; // 中心は必ず恒星で、乗っているのは惑星本体ではなく惑星-衛星系の重心
   readonly pole?: PoleModel; // 省略時は自転軸を持たない
   readonly degree2?: Degree2GravityDef; // 省略時は質点として扱う

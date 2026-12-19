@@ -8,6 +8,7 @@ import { BakedField } from '../../baked-field';
 import { EquidistantCap } from '../../field-projection';
 import { GPU_PASS } from '../../gpu-timings';
 import { PlanetLightSubject, type PlanetLightAppearance } from './planet-light-subject';
+import { asinClamped } from '../../../math/angle';
 import type { WebGPURenderer } from 'three/webgpu';
 import type { GpuTimingSink } from '../../gpu-timings';
 import type { FloatNode, Vec2Node, Vec3Node, Vec3Uniform, Vec4Node } from '../../tsl-types';
@@ -59,7 +60,7 @@ export class PlanetLightImage {
   // 写す天体。何を写すかの描画設定はここへ置く。
   public get subject(): PlanetLightSubject { return this._subject; }
 
-  // このフレームに焼く内容を置く。reference / center は描画座標、radius は [m]。
+  // このフレームに焼く内容を置く。reference / center は描画座標、radius は 0 以上の半径 [m]。
   public set(
     reference: THREE.Vector3, center: THREE.Vector3, radius: number, appearance: PlanetLightAppearance,
   ): void {
@@ -70,7 +71,7 @@ export class PlanetLightImage {
     this.aimed = distance > radius * MIN_REFERENCE_DISTANCE_RATIO;
     if (!this.aimed) return;
     this.axis.subVectors(center, reference).divideScalar(distance);
-    this.projection.aimAt(this.axis, Math.max(Math.asin(radius / distance), MIN_CONE_ANGLE));
+    this.projection.aimAt(this.axis, Math.max(asinClamped(radius / distance), MIN_CONE_ANGLE));
   }
 
   // 置いた内容を写しへ描く。毎フレーム、写しを読むより前に呼ぶ。
