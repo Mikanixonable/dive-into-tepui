@@ -4,8 +4,9 @@ import { add, addScaled, lenSq, lenSq3, norm, scale, sub, v3, type Vec3 } from '
 import { qDot, qInvert, qRotate, qSlerp, type Quat } from '../../math/quat';
 import { kinematicState, type KinematicState } from '../../physics/kinematic-state';
 import { linearSphereContact } from '../../physics/sphere-contact';
-import type { SphereHit } from '../../math/triangle-mesh';
+import { acosClamped } from '../../math/angle';
 import { clamp01, lerp } from '../../math/scalar';
+import type { SphereHit } from '../../math/triangle-mesh';
 
 /** 判定用の球1個。中心・半径とも敵ローカル座標。 */
 export interface CollisionSphere {
@@ -102,7 +103,7 @@ export class SphereChainCollisionGeometry {
 
     // 姿勢を最短経路で補間し、回転角が大きい区間は分割する。各区間の球中心は
     // 線分として幾何交差を求めるため、固定形状を現在姿勢のみで評価する近似を回避できる。
-    const rotationAngle = 2 * Math.acos(Math.min(1, Math.abs(qDot(previousAttitude, attitude))));
+    const rotationAngle = 2 * acosClamped(Math.abs(qDot(previousAttitude, attitude)));
     const segments = Math.max(1, Math.ceil(rotationAngle / (Math.PI / 12)));
 
     let nearest: { readonly hit: SphereHit; readonly toi: number } | null = null;

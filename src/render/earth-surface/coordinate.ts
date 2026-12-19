@@ -1,6 +1,7 @@
 // 地球の地理UVと、天体固定の楕円体表面・放射方向・法線との変換を担う。
 import * as THREE from 'three/webgpu';
 import { normalize, vec2 } from 'three/tsl';
+import { asinClamped } from '../../math/angle';
 import type { Vec2Node, Vec3Node } from '../tsl-types';
 
 const FULL_TURN = 2 * Math.PI;
@@ -26,7 +27,7 @@ export function earthSurfaceUv(position: THREE.Vector3, axes: THREE.Vector3): TH
   const normal = earthSurfaceNormal(position, axes);
   return new THREE.Vector2(
     Math.atan2(normal.x, normal.z) / FULL_TURN + 0.5,
-    0.5 - Math.asin(THREE.MathUtils.clamp(normal.y, -1, 1)) / Math.PI,
+    0.5 - asinClamped(normal.y) / Math.PI,
   );
 }
 
