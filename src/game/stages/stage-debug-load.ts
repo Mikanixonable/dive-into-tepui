@@ -3,6 +3,7 @@ import { Stage, type SerializedStage, type StageDeps, STORY_EPOCH } from './stag
 import {
   DebrisPiece, DESTROY_FRAG_SIZE_MAX, DESTROY_FRAG_SIZE_MIN,
 } from '../dynamic/entity/debris-piece';
+import { acosClamped } from '../../math/angle';
 import { randomQuat } from '../../math/quat';
 import { kinematicState } from '../../physics/kinematic-state';
 import { mulberry32 } from '../../math/random';
@@ -78,6 +79,6 @@ function randomOffset(rand: () => number, maxDist: number): Vec3 {
   const min3 = PLACEMENT_MIN_DIST ** 3;
   const dist = Math.cbrt(min3 + rand() * (maxDist ** 3 - min3));
   const theta = rand() * Math.PI * 2;
-  const phi = Math.acos(2 * rand() - 1);
+  const phi = acosClamped(2 * rand() - 1);
   return v3(dist * Math.sin(phi) * Math.cos(theta), dist * Math.sin(phi) * Math.sin(theta), dist * Math.cos(phi));
 }

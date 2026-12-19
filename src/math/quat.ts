@@ -1,6 +1,7 @@
 // クォータニオンの代数と、ベクトル/基底からの組み立て。回転そのものを表す道具で、
 // 何を回すか(剛体・カメラ・座標系)は知らない。
-import { clamp, lerp } from './scalar';
+import { acosClamped } from './angle';
+import { lerp } from './scalar';
 import { type Vec3, cross, dot, lenSq, norm, v3 } from './vec3';
 
 // 回転の基準となる局所基底。qFromForwardUp / qFromBasis が組む回転は、この3本を渡された
@@ -72,9 +73,6 @@ export function qSlerp(a: Quat, b: Quat, t: number): Quat {
     end = { x: -end.x, y: -end.y, z: -end.z, w: -end.w };
     cosine = -cosine;
   }
-  // 丸め誤差で acos の定義域を出ないようにする。
-  cosine = clamp(cosine, -1, 1);
-
   if (t === 0) return start;
   if (t === 1) return end;
 
@@ -88,7 +86,7 @@ export function qSlerp(a: Quat, b: Quat, t: number): Quat {
     });
   }
 
-  const theta = Math.acos(cosine);
+  const theta = acosClamped(cosine);
   const sinTheta = Math.sin(theta);
   const startWeight = Math.sin((1 - t) * theta) / sinTheta;
   const endWeight = Math.sin(t * theta) / sinTheta;

@@ -5,13 +5,14 @@ import {
   meanMotionFromSemiMajor, orbitalElementsFromClassical, type OrbitalElements, semiMajorFromMeanMotion,
   semiMajorFromPeriod,
 } from './elements';
+import { acosClamped } from '../math/angle';
 import type { CelestialBody } from './celestial-body';
 
 // 太陽に対する昇交点の歳差が一致すべき角速度の基準となる回帰年 [s]。
 const TROPICAL_YEAR_SEC = 365.2422 * 86400;
 
 // 臨界傾斜角(近地点引数の長期摂動が止まる傾斜角、cos²i = 1/5) [deg]。モルニヤ・ツンドラ軌道が使う。
-const CRITICAL_INCLINATION_DEG = (Math.acos(1 / Math.sqrt(5)) * 180) / Math.PI;
+const CRITICAL_INCLINATION_DEG = (acosClamped(1 / Math.sqrt(5)) * 180) / Math.PI;
 const J2_MEAN_MOTION_ITERATIONS = 6;
 
 // 円軌道の接触軌道要素で、ケプラー平均運動 nK と J2 の一次平均運動 nbar を結ぶ係数。
@@ -47,7 +48,7 @@ function sunSynchronousElements(
   cosInc = sunRate / finalPrecessionPerRad;
   if (!(cosInc >= -1 && cosInc <= 1)) return null;
   if (a <= planet.def.radius) return null; // 解の高度が地表以下(中心天体に埋まる非物理的な解)。
-  const incDeg = (Math.acos(cosInc) * 180) / Math.PI;
+  const incDeg = (acosClamped(cosInc) * 180) / Math.PI;
   return orbitalElementsFromClassical(
     a, 0, incDeg, raanOffsetDeg, 0, planet, planet.stateAt(planetPivot));
 }
