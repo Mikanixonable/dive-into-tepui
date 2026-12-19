@@ -6,7 +6,8 @@ import {
 } from './capped-cylinder-contact';
 import { add, addScaled, dot, finiteVec, frozenVec, len, lenSq, sub, v3, type Vec3 } from '../math/vec3';
 import { finiteQuat, qDot, qNormalize, qRotate, qSlerp, type Quat } from '../math/quat';
-import { clamp, clamp01, lerp } from '../math/scalar';
+import { acosClamped } from '../math/angle';
+import { clamp01, lerp } from '../math/scalar';
 
 export interface CompoundCylinderPrimitive extends CappedCylinder {
   readonly moduleId: string;
@@ -239,10 +240,9 @@ function motionMetrics(start: RigidPose, end: RigidPose, shape: CompoundCylinder
   const b = preparePose(end);
   const shapeData = shapeMetrics(shape);
   if (a === null || b === null || shapeData === null) return null;
-  const cosine = clamp(Math.abs(qDot(a.rotation, b.rotation)), -1, 1);
   return {
     distance: len(sub(b.position, a.position)),
-    angle: 2 * Math.acos(cosine),
+    angle: 2 * acosClamped(Math.abs(qDot(a.rotation, b.rotation))),
     bound: shapeData.bound,
     minFeature: shapeData.minFeature,
   };
@@ -254,10 +254,9 @@ function primitiveMotionMetrics(
   const a = preparePose(start);
   const b = preparePose(end);
   if (a === null || b === null) return null;
-  const cosine = clamp(Math.abs(qDot(a.rotation, b.rotation)), -1, 1);
   return {
     distance: len(sub(b.position, a.position)),
-    angle: 2 * Math.acos(cosine),
+    angle: 2 * acosClamped(Math.abs(qDot(a.rotation, b.rotation))),
     bound: len(primitive.center) + Math.hypot(primitive.halfLength, primitive.radius),
     minFeature: Math.min(primitive.halfLength, primitive.radius),
   };
