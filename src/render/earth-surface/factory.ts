@@ -1,10 +1,10 @@
 // 地球表面のfallback、配信bootstrap、GPU常駐、詳細材質を組み合わせる描画側composition root。
 import type { WebGPURenderer } from 'three/webgpu';
-import { CelestialSurface } from '../celestial/celestial-surface';
+import { CelestialSurface, type CelestialSurfaceStatus } from '../celestial/celestial-surface';
 import { EarthSurface, EarthSurfaceContext } from './earth-surface';
 import type {
   EarthSurfaceDetailConnection, EarthSurfaceDetailConnector,
-  EarthSurfaceMaterialAttachment, EarthSurfaceStatus,
+  EarthSurfaceMaterialAttachment,
 } from './earth-surface';
 import { EARTH_TILE_LAYERS } from './layout';
 import { errorMessageOf } from '../../math/error-message';
@@ -39,7 +39,7 @@ interface EarthSurfaceFactoryOptions extends EarthSurfaceBootstrapOptions {
 
 interface EarthSurfaceFactoryResult {
   readonly surface: EarthSurface;
-  readonly state: EarthSurfaceStatus;
+  readonly state: CelestialSurfaceStatus;
   readonly bootstrap: EarthSurfaceBootstrapResult;
 }
 
@@ -50,7 +50,7 @@ interface EarthSurfaceRuntimeHandle {
 
 // 起動直後に表示する8K全球画像を持つfallbackを返す。
 function fallbackSurface(
-  status: EarthSurfaceStatus = 'loading',
+  status: CelestialSurfaceStatus = 'loading',
   detailConnector: EarthSurfaceDetailConnector | null = null,
 ): EarthSurface {
   const fallback = CelestialSurface.textured(EARTH_TEXTURE, EARTH_SMOOTHNESS_URLS);

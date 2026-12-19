@@ -7,7 +7,7 @@ import { zeroVelocityCurveSet, type SectionPlane } from '../../../physics/zero-v
 import type { CatalogSystemId } from '../../../physics/orbit-catalog';
 import { referenceLineStyle } from '../../../render/lines/line-style';
 import type { ViewMode } from '../../view/view-mode';
-import type { ZeroVelocityDisplay } from '../../../render/celestial/orbit-guide/zero-velocity-view';
+import type { GuideCurveDisplay } from '../../../render/celestial/orbit-guide/guide-curve';
 import type { ZeroVelocitySettings } from '../../viewer/orbit-guide-settings';
 import { catalogSystemScale } from './orbit-guide-catalog';
 import { guideSecondaryFrameOf } from './orbit-guide-frame';
@@ -28,7 +28,7 @@ const CLOSE_EPSILON = 1e-9;
 type Point2 = readonly [number, number];
 
 // マップビュー以外のフレームで返す空の列。
-const NO_LINES: readonly ZeroVelocityDisplay[] = [];
+const NO_LINES: readonly GuideCurveDisplay[] = [];
 
 // 断面の定義。系と面の組は8つで固定。
 interface Section {
@@ -59,8 +59,8 @@ interface ShapeEntry {
 
 // 断面の形を表示時刻の回転基底へ埋め込んだ曲線1本。
 interface EmbeddedContour {
-  readonly origin: ZeroVelocityDisplay['origin'];
-  readonly shape: ZeroVelocityDisplay['shape'];
+  readonly origin: GuideCurveDisplay['origin'];
+  readonly shape: GuideCurveDisplay['shape'];
 }
 
 // 等高線の点列を、origin からの相対位置を持つ節点列の曲線に組む。等高線は滑らかな関数 2Ω の
@@ -68,7 +68,7 @@ interface EmbeddedContour {
 // 末尾に始点を足して輪を閉じ、端の接線も輪を跨いで取る。
 function contourShape(
   points: readonly Vec3[], closed: boolean, origin: Vec3,
-): ZeroVelocityDisplay['shape'] {
+): GuideCurveDisplay['shape'] {
   const ring = closed ? [...points, points[0]!] : points;
   const last = ring.length - 1;
   const ts: number[] = [];
@@ -114,7 +114,7 @@ export class ZeroVelocityModel {
   private lastComputedTime: number | null = null;
 
   // 直近に組んだ宣言の列と、それを組んだ設定。
-  private displays: readonly ZeroVelocityDisplay[] = NO_LINES;
+  private displays: readonly GuideCurveDisplay[] = NO_LINES;
   private displayedSettings: ZeroVelocitySettings | null = null;
 
   public constructor(private readonly celestialBodies: CelestialBodies) {}
@@ -124,7 +124,7 @@ export class ZeroVelocityModel {
   // 回ったときだけ走る。
   public displaysAt(
     settings: ZeroVelocitySettings, displayTime: number, viewMode: ViewMode,
-  ): readonly ZeroVelocityDisplay[] {
+  ): readonly GuideCurveDisplay[] {
     if (viewMode !== 'map') return NO_LINES;
 
     // 断面・ヤコビ定数が変わったときだけ等高線を抽出し直す。

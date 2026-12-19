@@ -30,8 +30,6 @@ interface EarthSurfaceRequestLease {
   release(): void;
 }
 
-export type EarthSurfaceStatus = CelestialSurfaceStatus;
-
 // 実GPU実装を直接所有せず、ゲーム側から差し込める地表常駐の最小境界。
 // 具象coordinatorはタイル要求とGPU寿命を持つため、EarthSurfaceはこの2操作だけを知る。
 interface EarthSurfaceResidentCoordinatorLike {
@@ -54,7 +52,7 @@ export interface EarthSurfaceMaterialAttachment extends CelestialSurfaceMaterial
 // 指定した物理層数で組んだ詳細地表の接続。coordinator が null のものは全球ベースへ留まる接続。
 export interface EarthSurfaceDetailConnection {
   readonly coordinator: EarthSurfaceResidentCoordinatorLike | null;
-  readonly status: EarthSurfaceStatus;
+  readonly status: CelestialSurfaceStatus;
   readonly material: EarthSurfaceMaterialAttachment | null;
   readonly reason: string | null;
 }
@@ -149,7 +147,7 @@ export class EarthSurface implements CelestialSurfaceLike {
   private materialSyncValue: ((frame: CelestialSurfaceFrame) => void) | null = null;
   private pendingMaterialValue: EarthSurfaceMaterialAttachment | null = null;
   private materialFailureReasonValue: (() => string | null) | null = null;
-  private statusValue: EarthSurfaceStatus;
+  private statusValue: CelestialSurfaceStatus;
   private reasonValue: string | null;
   private parentValue: THREE.Object3D | null = null;
   private apparentDiameterPxValue: number | null = null;
@@ -163,7 +161,7 @@ export class EarthSurface implements CelestialSurfaceLike {
     private readonly context: EarthSurfaceContext,
     private fallback: CelestialSurfaceLike,
     coordinator: EarthSurfaceResidentCoordinatorLike | null = null,
-    status: EarthSurfaceStatus = coordinator === null ? 'fallback' : 'ready',
+    status: CelestialSurfaceStatus = coordinator === null ? 'fallback' : 'ready',
     reason: string | null = null,
     private readonly detailConnector: EarthSurfaceDetailConnector | null = null,
   ) {
@@ -175,7 +173,7 @@ export class EarthSurface implements CelestialSurfaceLike {
 
   private photometryValue: SurfacePhotometry | null;
 
-  public get status(): EarthSurfaceStatus { return this.statusValue; }
+  public get status(): CelestialSurfaceStatus { return this.statusValue; }
 
   public get usesDetailedMaterial(): boolean { return this.materialSyncValue !== null; }
 
@@ -262,7 +260,7 @@ export class EarthSurface implements CelestialSurfaceLike {
   public attach(
     source: EarthSurfaceSource,
     coordinator: EarthSurfaceResidentCoordinatorLike | null,
-    status: EarthSurfaceStatus,
+    status: CelestialSurfaceStatus,
     material: EarthSurfaceMaterialAttachment | null = null,
     reason: string | null = null,
   ): void {
