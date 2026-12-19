@@ -49,7 +49,6 @@ export type {
   ClearCounts, CommonStageState, GamePhase, RunOptions, RunStats, SerializedStage, StageClass,
   StageDeps, StageId, StageResult,
 } from './stage-types';
-export { missionTimeText, summaryHtml } from './stage-types';
 import type {
   ClearCounts, CommonStageState, GamePhase, RunOptions, RunStats, SerializedStage, StageClass,
   StageDeps, StageId, StageResult,

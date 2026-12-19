@@ -1,9 +1,9 @@
 // 波状攻撃の難関・息抜きの周期(stage-utils/wave-attack.ts の waveShape)、ブリーフィングの予告の一行、
-// 結果画面の要約(stage.ts の summaryHtml)の回帰テスト。機数の式そのものは固定せず、
+// 結果画面の要約(stage-types.ts の summaryHtml)の回帰テスト。機数の式そのものは固定せず、
 // 周期・難関と息抜きの関係・上限だけを見る。
 import * as assert from 'node:assert/strict';
 import { waveShape, waveForecastLine } from '../../src/game/stages/stage-utils/wave-attack';
-import { summaryHtml, missionTimeText } from '../../src/game/stages/stage';
+import { summaryHtml, missionTimeText } from '../../src/game/stages/stage-types';
 import { test } from '../harness';
 
 export function register(): void {

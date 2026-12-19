@@ -1,6 +1,6 @@
 // ステージごとのベスト(生存時間・撃破数の最高)と連敗数を、ブラウザへ残す。セーブ枠には属さず、
 // ランを跨いで保たれる(クリア回数と同じ保存の仕方)。
-import { missionTimeText, type GamePhase, type RunStats, type StageId } from '../game/stages/stage';
+import { missionTimeText, type GamePhase, type RunStats, type StageId } from '../game/stages/stage-types';
 import { loadStageKeyed, saveStageKeyed } from './stage-keyed-storage';
 
 const STORAGE_KEY = 'tepui.stageRecords';

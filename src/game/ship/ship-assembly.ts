@@ -31,9 +31,6 @@ import {
   sideMountTransform, sideSlotFromTransform,
 } from './ship-assembly-transform';
 
-export { isDockingModule, SIDE_SLOTS } from './ship-assembly-types';
-export { sideMountTransform, sideSlotDirection } from './ship-assembly-transform';
-
 const IDENTITY_TRANSFORM: ModuleTransform = Object.freeze({ position: v3(), rotation: Q_IDENTITY });
 
 // 接続を、childTransform も含めて値として複製する。

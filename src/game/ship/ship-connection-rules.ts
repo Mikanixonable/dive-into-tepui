@@ -5,7 +5,8 @@ import { acosClamped } from '../../math/angle';
 import { add, addScaled, dot, len, norm, scale, sub, type Vec3 } from '../../math/vec3';
 import { pointVelocityAt } from '../../physics/attitude';
 import type { ModularShip } from './modular-ship';
-import { isDockingModule, type ModuleTransform, type ShipAssembly } from './ship-assembly';
+import type { ShipAssembly } from './ship-assembly';
+import { isDockingModule, type ModuleTransform } from './ship-assembly-types';
 import { applyTransformToDirection } from './ship-assembly-transform';
 import { shipPhysicsShape } from './ship-physics-shape';
 

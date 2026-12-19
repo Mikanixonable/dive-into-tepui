@@ -2,7 +2,8 @@
 import { v3 } from '../../math/vec3';
 import { finiteNonzeroQuat, qInvert, qRotate, type Quat } from '../../math/quat';
 import type { SerializedVec3 } from '../../math/vec3';
-import { SIDE_SLOTS, ShipAssembly, type SideSlot } from './ship-assembly';
+import { ShipAssembly } from './ship-assembly';
+import { SIDE_SLOTS, type SideSlot } from './ship-assembly-types';
 import { sideMountTransform, sideSlotFromTransform } from './ship-assembly-transform';
 import { SHIP_MODULE_CATALOG } from './ship-module-catalog';
 import type { ShipModuleDefinition } from './ship-module-definition';

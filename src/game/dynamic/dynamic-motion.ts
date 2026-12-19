@@ -8,7 +8,9 @@ import { localOrbitPeriod } from '../../physics/attractor';
 import type { CelestialBody } from '../../physics/celestial-body';
 import { DynamicTrajectory } from '../../physics/dynamic-trajectory';
 import type { KinematicState } from '../../physics/kinematic-state';
-import { environmentSampleAt, type DynamicsEnvironmentSample } from '../../physics/dynamics';
+import {
+  environmentSampleAt, rk4SampleWeight, type DynamicsEnvironmentSample,
+} from '../../physics/dynamics';
 import type { ShadowCasters } from '../../physics/shadow';
 import {
   compoundCylinderRaycast,
@@ -45,15 +47,10 @@ export type {
   DynamicCollisionProperties,
   DynamicCollisionPropertiesSnapshot,
 } from './dynamic-motion-collision';
-export { ENV_TEMP, HULL_EMISS } from './dynamic-motion-thermal';
 export type { DynamicMotionThermal } from './dynamic-motion-thermal';
 export type {
   ContactKind, DynamicMotionBehavior, DynamicMotionProperties,
 } from './dynamic-motion-behavior';
-
-
-// 1歩ぶんの環境標本が RK4 の4段のとき、平均に掛ける重み。
-const RK4_WEIGHTS: readonly number[] = [1, 2, 2, 1];
 
 // 小さな金属片(アルミ相当)の物性。
 export const SMALL_DEBRIS_BCINV = 8e-3; // [m^2/kg]
@@ -80,7 +77,7 @@ function weightedEnvironment(samples: readonly DynamicsEnvironmentSample[], radi
   let sunlight = 0;
   let x = 0, y = 0, z = 0;
   for (let i = 0; i < samples.length; i++) {
-    const weight = samples.length === 4 ? RK4_WEIGHTS[i]! : 1;
+    const weight = rk4SampleWeight(samples.length, i);
     const sample = samples[i]!;
     weightTotal += weight;
     sunlight += weight * sunlightIrradiance(radiantIntensity, sample.sunDist, sample.sunlit);

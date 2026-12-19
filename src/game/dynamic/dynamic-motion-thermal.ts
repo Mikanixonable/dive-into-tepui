@@ -1,5 +1,5 @@
 import { airflow } from '../../physics/atmosphere';
-import type { DynamicsEnvironmentSample } from '../../physics/dynamics';
+import { rk4SampleWeight, type DynamicsEnvironmentSample } from '../../physics/dynamics';
 import {
   aeroHeating, radiativeCooling, solarHeating, sphereNoseRadius, stepTemperature,
   stepThermalDeviation,
@@ -49,8 +49,6 @@ export const DRAG_COEFFICIENT = 2.2;
 export const STAGNATION_AREA_FRACTION = 1.0;
 // Sutton–Graves の定数(地球大気) [kg^0.5/m]。
 const SG_CONST = 1.7415e-4;
-// 1歩ぶんの環境標本が RK4 の4段のとき、平均に掛ける重み。
-const RK4_WEIGHTS: readonly number[] = [1, 2, 2, 1];
 
 // 環境標本から、放射・空力加熱・放射冷却を一歩ぶん進める。
 export function stepThermalState(
@@ -60,7 +58,7 @@ export function stepThermalState(
   let heating = 0;
   let weightTotal = 0;
   for (let i = 0; i < input.samples.length; i++) {
-    const weight = input.samples.length === 4 ? RK4_WEIGHTS[i]! : 1;
+    const weight = rk4SampleWeight(input.samples.length, i);
     const sample = input.samples[i]!;
     heating += weight * solarHeating(
       input.radiantIntensity,

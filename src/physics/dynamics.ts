@@ -62,6 +62,14 @@ export function degree2Accel(rRel: Vec3, mu: number, g: Degree2Gravity): Vec3 {
   return v3(ax, ay, az);
 }
 
+// RK4 の4段で評価した標本を平均するときの段ごとの重み(k1〜k4 の順)。
+const RK4_STAGE_WEIGHTS: readonly number[] = [1, 2, 2, 1];
+
+// 標本列 samples の i 番目に掛ける重み。4個なら RK4 の段の重み、それ以外は等重み 1。
+export function rk4SampleWeight(sampleCount: number, index: number): number {
+  return sampleCount === 4 ? RK4_STAGE_WEIGHTS[index]! : 1;
+}
+
 // 加速度コールバック accel だけを使って RK4 で 1 ステップ積分する。
 // 入力 s は書き換えず、時刻も dt だけ進めた新しい KinematicState を返す。
 export function stepRK4(s: KinematicState, dt: number, accel: AccelFn): KinematicState {

@@ -10,7 +10,7 @@ import { type OrbitalElements, keplerPeriod, orbitalElementsOf, stateFromOrbital
 import { MU_SUN, R_SUN, SUN } from '../../src/game/celestial/solar-system/sun';
 import type { Degree2Gravity } from '../../src/physics/celestial-body';
 import type { CelestialMotion } from '../../src/physics/celestial-motion';
-import { degree2Accel, stepDynamics, stepRK4 } from '../../src/physics/dynamics';
+import { degree2Accel, rk4SampleWeight, stepDynamics, stepRK4 } from '../../src/physics/dynamics';
 import { type Vec3, add, cross, dot, len, norm, scale, sub, v3 } from '../../src/math/vec3';
 import { qFromAxisAngle, qRotate } from '../../src/math/quat';
 
@@ -92,6 +92,13 @@ function earthMoonWindowAt(t: number): readonly CelestialMotion[] {
 }
 
 export function register(): void {
+  test('dynamics: rk4SampleWeight は4標本で段の重み 1,2,2,1、それ以外は等重み 1', () => {
+    assert.deepEqual([0, 1, 2, 3].map((i) => rk4SampleWeight(4, i)), [1, 2, 2, 1]);
+    for (const count of [0, 1, 2, 3, 5]) {
+      for (let i = 0; i < count; i++) assert.equal(rk4SampleWeight(count, i), 1);
+    }
+  });
+
   test('dynamics: stepDynamics adds thrust on top of gravity', () => {
     const s0 = circularState();
     const dt = 10;

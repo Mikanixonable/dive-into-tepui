@@ -1,5 +1,8 @@
 // Stage 2: 近傍の色分けクラスタを制限時間内に何機撃墜できるかのスコアアタック。タイムアップで終了。
-import { Stage, type CommonStageState, type SerializedStage, type StageDeps, STORY_EPOCH, summaryHtml } from './stage';
+import { Stage, STORY_EPOCH } from './stage';
+import {
+  summaryHtml, type CommonStageState, type SerializedStage, type StageDeps,
+} from './stage-types';
 import { KEY_MAPPING as K } from '../../input-devices/key-mapping';
 import { generateCluster, STAGE2_PER_GROUP, STAGE2_MAX_RANGE, COLOR_STAGE2_GROUP_ACCENTS } from './stage2-cluster';
 import { ScoreAttackTimer, type SerializedScoreAttackTimer } from './stage-utils/score-attack-timer';

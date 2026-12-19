@@ -11,7 +11,7 @@ import { sphereShadowBody } from '../../src/render/pipeline/shadow/body-shadow';
 import {
   anglesFromDirection, directionFromAngles, type EarthAngleKey, type LabViewAngles,
 } from './view-angles';
-import { HULL_EMISS } from '../../src/game/dynamic/dynamic-motion';
+import { HULL_EMISS } from '../../src/game/dynamic/dynamic-motion-thermal';
 import {
   detachPoolMesh, EARTH_AWAY, flickerShots, labCamera, OBLIQUE_SUN_DIR, SHIP_ROTATION_PORT, shipAt, SUN_DIR_ANGLES,
   sunAnglesOf,
