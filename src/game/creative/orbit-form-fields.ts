@@ -59,8 +59,10 @@ export function primaryDistanceKm(def: {
 }
 
 
-// 太陽同期軌道の傾斜角: その高度の円軌道が J2 摂動で受ける昇交点歳差が、地球の公転角速度
+// 太陽同期軌道の傾斜角 [deg]: その高度の円軌道が J2 摂動で受ける昇交点歳差が、地球の公転角速度
 // (地球の公転要素そのもの)にちょうど一致する条件から逆算する。retrograde 解(i>90°)が太陽同期の側。
+// 解が存在するのは高度 5,973.7 km までで、それを超えると歳差の上限が公転角速度に届かず NaN を
+// 返す。acosClamped で 180° へ寄せると存在しない解を捏造するため、素の Math.acos を使う。
 export function sunSyncInclinationDeg(altKm: number): number {
   const a = R_EARTH + altKm * 1e3;
   const n = Math.sqrt(MU_EARTH / (a * a * a));
