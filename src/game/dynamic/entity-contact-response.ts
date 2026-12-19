@@ -27,10 +27,8 @@ function reverseContactGeometry(geometry: ContactGeometry): ContactGeometry {
 
 // compound shape は DynamicMotion の重心を原点とする。姿勢の履歴は動力学側が提供する
 // optional な prevAtt を優先し、古い参加者実装では終端姿勢を始点にも使う。
-type AttitudeHistoryParticipant = EntityContactParticipant;
-
 function poseOf(
-  entity: AttitudeHistoryParticipant, state: KinematicState, previous: boolean,
+  entity: EntityContactParticipant, state: KinematicState, previous: boolean,
 ): RigidPose {
   const attitude = previous ? entity.prevAtt : entity.att;
   return { position: state.r, rotation: attitude.q };
@@ -48,8 +46,8 @@ function compoundGeometry(hit: CompoundCylinderContact & { readonly toi?: number
 }
 
 function compoundContactGeometry(
-  a: AttitudeHistoryParticipant, aWork: KinematicState,
-  b: AttitudeHistoryParticipant, bWork: KinematicState,
+  a: EntityContactParticipant, aWork: KinematicState,
+  b: EntityContactParticipant, bWork: KinematicState,
   sweptValid: boolean,
 ): ContactGeometry | null {
   const shapeA = a.compoundShape;
@@ -164,8 +162,8 @@ function customContactGeometry(
   // 既存の固有形状を優先し、その次に compound の正確な狭域判定を使う。
   // compound が外れた場合は外接球へ戻さず、形状間の空間を接触にしない。
   const compound = compoundContactGeometry(
-    a as AttitudeHistoryParticipant, aWork,
-    b as AttitudeHistoryParticipant, bWork,
+    a, aWork,
+    b, bWork,
     sweptValid,
   );
   if (compound !== null || a.compoundShape !== null || b.compoundShape !== null) return compound;

@@ -1,7 +1,8 @@
 // 軌道標識の台帳: 1ランが持つ標識の正本。id の採番・追加・削除・列挙・改名と、
 // 直列化/復元を担う。航行指令が標識を id で参照するため、視点ではなく進行に置く(R4)。
 import { EntityIdAllocator } from '../dynamic/entity/entity-id';
-import { OrbitSlot, type OrbitSlotOrbit, type SerializedOrbitSlot } from './orbit-slot';
+import type { ReferenceOrbit } from '../../physics/reference-orbit';
+import { OrbitSlot, type SerializedOrbitSlot } from './orbit-slot';
 
 // 台帳の直列化した形。nameSeq は既定名「軌道標識 N」の次に使う番号。
 export interface SerializedOrbitSlotRegistry {
@@ -57,7 +58,7 @@ export class OrbitSlotRegistry {
 
   // 参照軌道 orbit の標識を1件追加し、採番した標識を返す。name が空欄なら
   // 「軌道標識 N」の既定名を付ける。
-  public add(orbit: OrbitSlotOrbit, name?: string): OrbitSlot {
+  public add(orbit: ReferenceOrbit, name?: string): OrbitSlot {
     const trimmed = name?.trim() ?? '';
     const seq = this.nameSeq++;
     const slot = new OrbitSlot(this.idAllocator.next(), trimmed !== '' ? trimmed : `軌道標識 ${seq}`, orbit);

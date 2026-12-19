@@ -16,7 +16,7 @@ import {
   familyGradientColor, familyGradientColorAt, type GuideLineDisplay,
 } from '../../../render/celestial/orbit-guide/orbit-guide-view';
 import type { GuideKindSettings, OrbitGuideSettings } from '../../viewer/orbit-guide-settings';
-import { GUIDE_SYSTEMS, type GuideGroupId } from './orbit-guide-groups';
+import { GUIDE_SYSTEMS } from './orbit-guide-groups';
 import { combinedCandidateIds, parseGuideKindId } from './orbit-guide-kind-ids';
 import { OrbitGuideCatalog } from './orbit-guide-catalog';
 import { guideSecondaryFrameOf } from './orbit-guide-frame';
@@ -131,16 +131,6 @@ function loopGeometry(loop: GuideLoop): GuideLineGeometry {
   for (const p of shape.positions) positions.push(p.x - origin.x, p.y - origin.y, p.z - origin.z);
   for (const m of shape.tangents) tangents.push(m.x, m.y, m.z);
   return { loop, origin, shape: { kind: 'hermite', knots: { ts: shape.us, positions, tangents } } };
-}
-
-// 族 id の属する群。解釈できない id なら null。
-function groupOf(familyId: string): GuideGroupId | null {
-  return parseGuideKindId(familyId)?.group ?? null;
-}
-
-// 族 id が指す平衡点。点を持たない族・解釈できない id なら null。
-function pointOf(familyId: string): string | null {
-  return parseGuideKindId(familyId)?.point ?? null;
 }
 
 // 族 id の表示設定を1つに解決する。小題に属する族は、押されている軸値から組める候補に入るかで
@@ -413,9 +403,9 @@ export class OrbitGuideModel {
     for (const familyId of activeFamilyIds(settings)) {
       const kind = effectiveKind(settings, familyId);
       if (!kind?.on) continue;
-      const group = groupOf(familyId);
-      if (group === null) continue; // 未知の族 id(壊れた保存データ)は無視
-      const point = pointOf(familyId);
+      const parsed = parseGuideKindId(familyId);
+      if (parsed === null) continue; // 未知の族 id(壊れた保存データ)は無視
+      const point = parsed.point ?? null;
       for (const system of activeSystems(settings)) {
         // その系に無い族の線は、何も描かれないのに線数の警告だけを膨らませる。
         if (!this.catalog.hasFamily(system, familyId)) continue;

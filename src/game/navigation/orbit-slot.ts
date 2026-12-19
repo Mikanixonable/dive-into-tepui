@@ -3,23 +3,15 @@
 // 時刻 t の位置・速度は orbit-slot-state.ts が参照軌道の記述から決める。
 import type { ReferenceOrbit } from '../../physics/reference-orbit';
 
-// 軌道標識が指す参照軌道の記述。JSON の素の値だけで組むので、直列化された形としても
-// そのまま使う(ARCHITECTURE R12)。型の正本は physics/reference-orbit.ts の ReferenceOrbit。
-// - elements: 基準天体まわりの元期の平均軌道要素。bodyId は基準天体の id、epoch は
-//   要素が位相を持つ基準時刻 [simTime s]。a [m]、e、i/raan/argPeriapsis [rad]、
-//   meanAnomaly0 は元期の平均近点角 [rad]。
-// - family: 系(主星 primaryId・副星 secondaryId)と族の1メンバー。phase0 は simTime=0 での
-//   位相点の位相(メンバーの周期に対する経過割合 [0,1))。
-export type OrbitSlotOrbit = ReferenceOrbit;
-
 // family 型だけを取り出す型(組み立て関数の返り値に使う)。
-export type OrbitSlotFamilyOrbit = Extract<OrbitSlotOrbit, { readonly kind: 'family' }>;
+export type OrbitSlotFamilyOrbit = Extract<ReferenceOrbit, { readonly kind: 'family' }>;
 
-// 軌道標識1件の直列化した形。
+// 軌道標識1件の直列化した形。orbit は参照軌道の記述(ReferenceOrbit)で、JSON の素の値だけで
+// 組むので直列化された形としてもそのまま使う(ARCHITECTURE R12)。
 export interface SerializedOrbitSlot {
   readonly id: string;
   readonly name: string;
-  readonly orbit: OrbitSlotOrbit;
+  readonly orbit: ReferenceOrbit;
 }
 
 // 軌道標識1件。実体ではない — 運動も接触も持たず、保持するのは参照軌道の記述と名前だけ。
@@ -29,7 +21,7 @@ export class OrbitSlot {
   public constructor(
     public readonly id: string,
     name: string,
-    public readonly orbit: OrbitSlotOrbit,
+    public readonly orbit: ReferenceOrbit,
   ) {
     this.slotName = name;
   }

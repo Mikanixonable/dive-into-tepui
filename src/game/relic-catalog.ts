@@ -2,7 +2,7 @@
 // 発見の記録は stage-utils/relic-hunt.ts が持ち、セーブ枠へは launcher が書く。
 import { semiMajorEccentricityFromApsides } from '../physics/elements';
 import { DEG_TO_RAD } from '../math/angle';
-import type { OrbitSlotOrbit } from './navigation/orbit-slot';
+import type { ReferenceOrbit } from '../physics/reference-orbit';
 
 const KM = 1000;
 
@@ -19,7 +19,7 @@ export interface RelicDefinition {
   // 発見になる距離 [m]。
   readonly discoverRange: number;
   // 地球の半径 earthRadius [m] を受けて、参照軌道の記述を組む。
-  readonly orbit: (earthRadius: number) => OrbitSlotOrbit;
+  readonly orbit: (earthRadius: number) => ReferenceOrbit;
 }
 
 // LAGEOS-1: 地球を回る近地点高度 5,860 km・遠地点高度 5,960 km・傾斜角 109.8° の軌道。

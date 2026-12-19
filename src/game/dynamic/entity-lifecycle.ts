@@ -20,11 +20,6 @@ function readyToSpawn(record: SpawnRecord): boolean {
   return gate === null || gate();
 }
 
-// 待機中の敵記録を敵数の集計対象か判定する。
-function isEnemyRecord(record: SpawnRecord): boolean {
-  return isSerializedEnemy(record.entity);
-}
-
 export class EntityLifecycle implements EntityRegistry, DynamicSimulationRoster, SimulationLifecycle {
   private readonly entities: DynamicEntity[] = [];
   private readonly pendingSpawns: SpawnRecord[] = [];
@@ -59,7 +54,7 @@ export class EntityLifecycle implements EntityRegistry, DynamicSimulationRoster,
   public get pendingEnemyCount(): number {
     let count = 0;
     for (const record of this.pendingSpawns) {
-      if (isEnemyRecord(record)) count++;
+      if (isSerializedEnemy(record.entity)) count++;
     }
     return count;
   }

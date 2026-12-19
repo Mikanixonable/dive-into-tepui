@@ -1,17 +1,18 @@
 // 「この軌道から軌道標識を作る」の記述を組む。艦・敵・基地・公転線の接触軌道要素、
 // ガイド線の族メンバー、配置フォームのハロー/リサジュー指定から、台帳へ入れる
-// 参照軌道の記述(orbit-slot.ts の OrbitSlotOrbit)を作る。
+// 参照軌道の記述(ReferenceOrbit)を作る。
 import {
   type OrbitalElements, meanMotionFromSemiMajor, timeSincePeriapsis,
 } from '../../physics/elements';
 import { cross, dot, norm, v3 } from '../../math/vec3';
 import { DEG_TO_RAD } from '../../math/angle';
 import type { CollinearPoint } from '../../physics/lagrange';
-import type { OrbitSlotFamilyOrbit, OrbitSlotOrbit } from './orbit-slot';
+import type { ReferenceOrbit } from '../../physics/reference-orbit';
+import type { OrbitSlotFamilyOrbit } from './orbit-slot';
 
 // 接触軌道要素 el を標識の軌道要素記述へ写す。位相点は位相の基準(phaseRef)が指す
 // 対象の現在位相に揃える。位相の基準を持たない(形だけの)要素・閉じない軌道では null。
-export function orbitSlotFromContactElements(el: OrbitalElements): OrbitSlotOrbit | null {
+export function orbitSlotFromContactElements(el: OrbitalElements): ReferenceOrbit | null {
   const phaseRef = el.phaseRef;
   if (phaseRef === null || !(el.e < 1)) return null;
 

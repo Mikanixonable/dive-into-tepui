@@ -29,7 +29,7 @@ import {
   type PlacementFieldIssue,
 } from './placement-validation';
 import { orbitSlotFromHalo, orbitSlotFromLissajous } from '../navigation/orbit-slot-builders';
-import type { OrbitSlotOrbit } from '../navigation/orbit-slot';
+import type { ReferenceOrbit } from '../../physics/reference-orbit';
 import { MARKER_PRIORITY } from '../marker/marker-priority';
 import { pointPlacement } from '../marker/marker-placement';
 import { COLOR_MARKER_ALLY, ENTITY_GLYPH } from '../marker/marker-identity';
@@ -63,7 +63,7 @@ const PREVIEW_MARKER_ID = 'creative-preview';
 // 別の口へ渡す。
 interface ObjectPlacementSink {
   placeObject(name: string, selection: ObjectPlacementSelection, state: KinematicState): void;
-  placeOrbitSlot(name: string, orbit: OrbitSlotOrbit): void;
+  placeOrbitSlot(name: string, orbit: ReferenceOrbit): void;
 }
 
 export class ObjectPlacement {
@@ -222,7 +222,7 @@ export class ObjectPlacement {
 
   // フォームの値から軌道標識の参照軌道の記述を組む。元期は現在時刻で、位相点は
   // フォームの位相(真近点角)に揃える。
-  private buildSlotOrbit(form: ObjectPlacerForm): OrbitSlotOrbit {
+  private buildSlotOrbit(form: ObjectPlacerForm): ReferenceOrbit {
     if (form.placementMode === 'lagrange') return this.buildLagrangeSlotOrbit(form);
     const center = this.referenceCelestialBody(form);
     const t = this.roster.simTime;
@@ -241,7 +241,7 @@ export class ObjectPlacement {
   }
 
   // ラグランジュ点指定のフォームから、系と族の1メンバーを指す標識の記述を組む。
-  private buildLagrangeSlotOrbit(form: LagrangeForm): OrbitSlotOrbit {
+  private buildLagrangeSlotOrbit(form: LagrangeForm): ReferenceOrbit {
     const motion = this.celestialSystem.entityOf(form.lagrangeSecondary).motion;
     if (!isOrbitingCelestialBody(motion)) {
       throw new Error(`buildSlotOrbit: ${form.lagrangeSecondary} は公転していないのでラグランジュ点を持たない`);

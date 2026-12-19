@@ -15,7 +15,6 @@ import { EntityContactPhysics } from './entity-contact-physics';
 import { EngagementZoneBuilder } from './engagement-zone';
 import { SurfaceContactPhysics } from './surface-contact-physics';
 import { SubstepCelestialBodies } from './substep-celestial-bodies';
-import { NextEventTime } from './next-event-time';
 import { simulationMaxStep, simulationStepDuration, SUBSTEP_MAX_DT, SUBSTEP_MAX_COUNT } from './time-step';
 import type { NanWatchdog } from './nan-watchdog';
 import { type FrameSections, SECTION } from '../frame-sections';
@@ -39,7 +38,6 @@ export class Simulator {
   private lastIntegratedSteps = 0;
   // 今フレームに予測列から消費した(積分を省いた)延べ数。
   private lastFollowedSteps = 0;
-  private readonly nextEventTime = new NextEventTime();
   // ゼロ長サブステップが連続した回数(キャッシュ)。simTime が実際に進んだら 0 へ戻す。
   private consecutiveZeroSteps = 0;
   private readonly contactEntitiesScratch: EntityContactParticipant[] = [];
@@ -97,7 +95,7 @@ export class Simulator {
     }
     while (this._simTime < targetTime) {
       const maxStep = simulationMaxStep(simDt, SUBSTEP_MAX_DT, SUBSTEP_MAX_COUNT);
-      const eventTime = this.nextEventTime.at(this._simTime, activeStage, this.roster);
+      const eventTime = this.nextEventTime(this._simTime, activeStage);
       const subDt = simulationStepDuration(this._simTime, targetTime, maxStep, eventTime);
       // 丸めで前進しない刻みのイベントは現在時刻で消費する。判定は固定の ε ではなく「足しても
       // 進まないか」で見る — simTime の分解能は |simTime| に比例する(CODING-RULE 1.9)。
@@ -206,6 +204,19 @@ export class Simulator {
       }
       if (divisions === 1) this.sharedIntervalScratch.push(e);
     }
+  }
+
+  // simTime 以降で最も早い、サブステップを区切るべき締切。ステージ側(マニューバの点火・
+  // 燃焼終了)と個体側(弾の寿命・接触猶予・自動操縦の燃焼)のうち最も早いもので、無ければ
+  // null。個体側の時刻は計画・燃焼予定のような実行中に変わりうる生きた値なので、毎回引き直す。
+  private nextEventTime(simTime: number, activeStage: StageSimulationEvents): number | null {
+    let next = activeStage.nextSimulationEventTime(simTime);
+    for (const e of this.roster.allMotions()) {
+      if (!e.alive) continue;
+      const t = e.nextSimulationEventTime(simTime);
+      if (t !== null && (next === null || t < next)) next = t;
+    }
+    return next;
   }
 
   // 直近フレームの積分規模と接触候補の件数。
