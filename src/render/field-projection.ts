@@ -1,6 +1,7 @@
 // 単位方向とテクスチャの uv(0..1)の対応を図法ごとに定義する。写しを焼く式と読む式が同じ図法を
 // 指すための契約で、投影面の解像度・巻き方・定義域もここが答える。
 import * as THREE from 'three/webgpu';
+import { asinClamped } from '../math/angle';
 import { acos, asin, atan, clamp, cos, dot, float, max, sin, sqrt, step, uniform, vec2, vec3 } from 'three/tsl';
 import type { FloatNode, FloatUniform, Vec2Node, Vec3Node, Vec3Uniform } from './tsl-types';
 
@@ -157,7 +158,7 @@ export class OrthographicCap implements FieldProjection {
 
   // 単位方向 direction を中心に、円板の半径 [rad] を radius にして置き直す。
   public aimAt(direction: THREE.Vector3, radius: number): void {
-    const latitude = Math.asin(Math.max(-1, Math.min(1, direction.y)));
+    const latitude = asinClamped(direction.y);
     this.aim(latitude, Math.atan2(direction.x, direction.z), radius);
   }
 
@@ -237,7 +238,7 @@ export class EquidistantCap implements FieldProjection {
 
   // 単位方向 direction を中心に、円錐の角半径 [rad](0 < radius ≤ π/2)を radius にして置き直す。
   public aimAt(direction: THREE.Vector3, radius: number): void {
-    const latitude = Math.asin(Math.max(-1, Math.min(1, direction.y)));
+    const latitude = asinClamped(direction.y);
     this.aim(latitude, Math.atan2(direction.x, direction.z), radius);
   }
 
