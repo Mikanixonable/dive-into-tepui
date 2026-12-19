@@ -22,7 +22,7 @@ import type { ShadowCloud } from '../../pipeline/shadow/cloud-shadow-renderer';
 import type { CloudPresentation } from '../../earth-weather/cloud/cloud-presentation';
 import type { CelestialBody } from '../../../physics/celestial-body';
 import { EllipseLine } from '../../lines/ellipse-line';
-import { LINE_RENDER_ORDER, type LineStyle } from '../../lines/line-style';
+import { referenceLineStyle } from '../../lines/line-style';
 
 // 参照軌道線の色と、カメラ距離 [m] で濃さを上げるフェード帯(NEAR で 0、FAR で最大)。
 const SATELLITE_REFERENCE_LINE_COLOR = 0xaab3c0;
@@ -168,7 +168,12 @@ export abstract class CelestialView {
       this.disposeReferenceLine();
       return;
     }
-    const style = this.referenceLineStyle(motion, camera.position, displayTime);
+    // 参照線の見た目。色は天体の種別、不透明度はカメラからの距離フェードが決める。
+    const style = referenceLineStyle(
+      motion.kind === 'satellite'
+        ? SATELLITE_REFERENCE_LINE_COLOR : PLANET_REFERENCE_LINE_COLOR,
+      this.referenceLineOpacityFrom(motion, camera.position, displayTime),
+    );
     if (this.referenceLineValue === null) {
       this.referenceLineValue = new EllipseLine(style);
       scene.add(this.referenceLineValue.line);
@@ -178,16 +183,6 @@ export abstract class CelestialView {
     const elements = centerMotion === null
       ? null : orbitalElementsOf(motion.stateAt(displayTime), centerMotion, displayTime);
     this.referenceLineValue.sync(elements, style, camera);
-  }
-
-  // 参照線の見た目。色は天体の種別、不透明度はカメラからの距離フェードが決める。
-  private referenceLineStyle(motion: CelestialMotion, cameraPos: Vec3, displayTime: number): LineStyle {
-    return {
-      color: motion.kind === 'satellite'
-        ? SATELLITE_REFERENCE_LINE_COLOR : PLANET_REFERENCE_LINE_COLOR,
-      opacity: this.referenceLineOpacityFrom(motion, cameraPos, displayTime),
-      renderOrder: LINE_RENDER_ORDER.reference,
-    };
   }
 
   // 描画中の参照軌道線を ECI 点列として返す。線が無いあいだは空。

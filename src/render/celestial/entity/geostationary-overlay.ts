@@ -4,7 +4,7 @@ import type * as THREE from 'three/webgpu';
 import { type OrbitalElements, orbitalElementsFromClassical } from '../../../physics/elements';
 import { add, len, scale, sub, type Vec3 } from '../../../math/vec3';
 import { clamp01 } from '../../../math/scalar';
-import { LINE_RENDER_ORDER, type LineStyle } from '../../lines/line-style';
+import { referenceLineStyle, type LineStyle } from '../../lines/line-style';
 import type { CameraFrame } from '../../camera/camera-frame';
 import { EllipseLine } from '../../lines/ellipse-line';
 import type { MapOverlayLabel } from './celestial-view';
@@ -21,7 +21,7 @@ const RING_COLOR = 0x8b93a0;
 
 // リングの見た目。fade は中心天体からの距離による減衰 [0,1]。
 function ringStyle(fade: number): LineStyle {
-  return { color: RING_COLOR, opacity: RING_OPACITY * fade, renderOrder: LINE_RENDER_ORDER.reference };
+  return referenceLineStyle(RING_COLOR, RING_OPACITY * fade);
 }
 
 // ラベルを置く軌道上の真近点角 [rad]。
