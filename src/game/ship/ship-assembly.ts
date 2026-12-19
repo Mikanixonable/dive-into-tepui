@@ -13,16 +13,11 @@ import {
   cloneShipModuleInstance, createShipModuleInstance, type ShipModuleInstance, type ShipModuleState,
 } from './ship-module-instance';
 import { MAG_ROUNDS } from '../player/ammo-spec';
-export type {
-  ConnectionKind, DockingMergeResult, ModuleTransform, ShipAssemblyNode as AssemblyNode, ShipAssemblyTotals,
-  ShipAssemblyValidation, ShipConnection, ShipRole, SideSlot,
-} from './ship-assembly-types';
 import {
   isDockingModule, type ConnectionKind, type DockingMergeResult, type ModuleTransform,
   type ShipAssemblyNode, type ShipAssemblyTotals, type ShipAssemblyValidation, type ShipConnection,
-  type ShipRole, type SideSlot,
+  type ShipRole, type SideSlot, type ShipAssemblyNode as AssemblyNode,
 } from './ship-assembly-types';
-import type { ShipAssemblyNode as AssemblyNode } from './ship-assembly-types';
 import { shipAssemblyTotals } from './ship-assembly-totals';
 import { validateShipAssembly } from './ship-assembly-validation';
 import { graftEdgesInOrder, pieceOfModule, reachableModuleIds, rerootedAssembly } from './ship-assembly-graft';

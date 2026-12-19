@@ -45,10 +45,6 @@ import type { RaidForecastSummary } from '../raid-forecast';
 export const STORY_EPOCH: TdbJulianDate =
   calendarDateToJulianDate(parseCalendarDate('20115-05-14T06:00:00', 'TDB'));
 
-export type {
-  ClearCounts, CommonStageState, GamePhase, RunOptions, RunStats, SerializedStage, StageClass,
-  StageDeps, StageId, StageResult,
-} from './stage-types';
 import type {
   ClearCounts, CommonStageState, GamePhase, RunOptions, RunStats, SerializedStage, StageClass,
   StageDeps, StageId, StageResult,

@@ -1,6 +1,6 @@
 // 地球の地表配信データを描画および気候共有用の共通フォーマットへ正規化する。
 // URLの組み立てとdatasetIdの固定だけを持ち、タイル要求やGPU資源は別のrender層が所有する。
-import { EARTH_TILE_MAX_Z, EARTH_TILE_MIN_Z, earthSurfaceTileCount } from './tile-key';
+import { EARTH_TILE_MAX_Z, EARTH_TILE_MIN_Z, earthSurfaceTileCount } from './layout';
 import {
   EARTH_SURFACE_MANIFEST_SCHEMA_VERSION,
   EARTH_SURFACE_TERRAIN_FORMAT_VERSION,

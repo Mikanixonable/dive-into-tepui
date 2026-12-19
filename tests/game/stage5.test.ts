@@ -5,7 +5,7 @@ import { test } from '../harness';
 import { add, len, sub, v3 } from '../../src/math/vec3';
 import { addPrimaryRelative, kinematicState, type KinematicState } from '../../src/physics/kinematic-state';
 import { orbitalElementsOf, stateOnOrbitAt } from '../../src/physics/elements';
-import type { GamePhase, StageResult } from '../../src/game/stages/stage';
+import type { GamePhase, StageResult } from '../../src/game/stages/stage-types';
 import { Stage4 } from '../../src/game/stages/stage4';
 import { Stage5, lunarCircularState } from '../../src/game/stages/stage5';
 import { ModularShip } from '../../src/game/ship/modular-ship';

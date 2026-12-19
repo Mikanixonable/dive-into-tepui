@@ -9,7 +9,7 @@ import { TITLE_LOGOTYPE_HTML } from '../hud-kit/title-logotype';
 import { injectStageSelectStyle } from './stage-select-style';
 import { StartEpochForm } from './start-epoch-form';
 import { TITLE_SCENE_PATTERNS, TitleScene } from '../render/title-scene';
-import type { StageClass } from '../game/stages/stage';
+import type { StageClass } from '../game/stages/stage-types';
 import type { TdbJulianDate } from '../physics/time';
 import type { ThemePalette } from '../theme';
 import type { UnlockManager } from './unlock-manager';

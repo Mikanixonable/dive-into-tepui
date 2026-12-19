@@ -1,7 +1,8 @@
 // デバッグ用ステージ: 恒星1体・惑星1体・衛星1体だけの架空の天体系で進行し、輻射源・日照率・
 // 点群などの経路が太陽系以外の天体系でも動くことを確かめる。
 import * as THREE from 'three/webgpu';
-import { Stage, type SerializedStage, type StageDeps, STORY_EPOCH } from './stage';
+import { Stage, STORY_EPOCH } from './stage';
+import type { SerializedStage, StageDeps } from './stage-types';
 import { OrbitingMotion, SatelliteMotion, StarMotion } from '../../physics/celestial-motion';
 import {
   planetDefForSimZero, satelliteDefForSimZero, type PlanetDef, type SatelliteDef, type StarDef,

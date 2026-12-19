@@ -6,9 +6,8 @@ import type { BoolNode, FloatNode, Mat3Node, Vec2Node, Vec3Node, Vec4Node } from
 import { earthSurfaceNormalFromRadialNode, earthSurfaceUvFromRadialNode } from './coordinate';
 import { configureEarthSurfaceTexture } from './texture';
 import {
-  EARTH_BASE_LAYER, EARTH_TILE_EXTENT, EARTH_TILE_GUTTER, EARTH_TILE_MAX_Z, EARTH_TILE_MIN_Z,
-  EARTH_TILE_TEXELS,
-} from './tile-key';
+  EARTH_BASE_LAYER, EARTH_TILE_EXTENT, EARTH_TILE_GUTTER, EARTH_TILE_MAX_Z, EARTH_TILE_MIN_Z, EARTH_TILE_TEXELS,
+} from './layout';
 
 interface EarthSurfaceMaterialNodeTextures {
   readonly pageTable: THREE.Texture;

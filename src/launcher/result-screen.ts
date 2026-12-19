@@ -1,5 +1,5 @@
 import { KEY_MAPPING as K } from '../input-devices/key-mapping';
-import type { StageResult } from '../game/stages/stage';
+import type { StageResult } from '../game/stages/stage-types';
 import type { HudShell } from '../hud-kit/hud-shell';
 import type { OverlayHandle } from '../hud-kit/overlay-manager';
 import { injectOnce } from '../hud-kit/inject-style';

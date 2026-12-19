@@ -2,16 +2,11 @@ import type { Attitude } from '../../../physics/attitude';
 import type { KinematicState } from '../../../physics/kinematic-state';
 import type { DebrisKind } from './debris-kind';
 import {
-  DynamicMotion,
-  type DynamicMotionBehavior,
-  SMALL_DEBRIS_BCINV,
-  SMALL_DEBRIS_BULK_DENSITY,
-  SMALL_DEBRIS_MAX_TEMP,
-  SMALL_DEBRIS_RADIATING_AREA_PER_MASS,
-  SMALL_DEBRIS_SPECIFIC_HEAT,
-  SMALL_DEBRIS_SRP_COEFF,
-  type DynamicMotionThermal,
+  DynamicMotion, SMALL_DEBRIS_BCINV, SMALL_DEBRIS_BULK_DENSITY, SMALL_DEBRIS_MAX_TEMP,
+  SMALL_DEBRIS_RADIATING_AREA_PER_MASS, SMALL_DEBRIS_SPECIFIC_HEAT, SMALL_DEBRIS_SRP_COEFF,
 } from '../dynamic-motion';
+import type { DynamicMotionBehavior } from '../dynamic-motion-behavior';
+import type { DynamicMotionThermal } from '../dynamic-motion-thermal';
 
 // 破片の初期状態。半径は 0 m、生死は生存、熱の未指定項目は環境温度を使う。
 interface DebrisMotionProperties {

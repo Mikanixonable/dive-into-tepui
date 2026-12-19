@@ -1,5 +1,6 @@
 // Stage 3: 第三ステージ(LEO 戦域)。
-import { Stage, type SerializedStage, type StageDeps, STORY_EPOCH } from './stage';
+import { Stage, STORY_EPOCH } from './stage';
+import type { SerializedStage, StageDeps } from './stage-types';
 import { KEY_MAPPING as K } from '../../input-devices/key-mapping';
 import {
   generateCoellipticEnemy,

@@ -20,7 +20,7 @@ import type { EntityRegistry } from '../entity-registry';
 import type { RunEventSink } from '../../run-events';
 import type { DynamicEntityClass } from './entity-dictionary';
 import type { DynamicView } from '../../../render/dynamic/dynamic-view';
-import type { DynamicMotionThermal } from '../dynamic-motion';
+import type { DynamicMotionThermal } from '../dynamic-motion-thermal';
 import type { EntityContactParticipant } from '../dynamic-simulation-participant';
 import { EnemyMotion, type EnemyCollisionShape } from './enemy-motion';
 import { EnemyInspection } from '../../pickable/enemy-inspection';

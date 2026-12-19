@@ -7,7 +7,7 @@ import type { KinematicState } from '../../physics/kinematic-state';
 import type { CompoundCylinderShape } from '../../physics/compound-cylinder-contact';
 import type { CompoundSphereShape } from '../../physics/compound-sphere-contact';
 import type { Contact } from './entity/contact';
-import type { ContactKind } from './dynamic-motion';
+import type { ContactKind } from './dynamic-motion-behavior';
 import type { DynamicReactionServices, EntityContactParticipant } from './dynamic-simulation-participant';
 
 // 代理は固有の判定形状を持たないので、姿勢は接触の幾何に効かない。

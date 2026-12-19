@@ -3,11 +3,11 @@
 // Three.js テクスチャや TSL ノードの生成は行わず、ページ表の最近傍サンプリング、タイル内UV変換、
 // 親子LOD遷移、色空間、および法線座標系を純粋関数と定数値として定義する。
 import * as THREE from 'three/webgpu';
+import { earthTileKey } from '../../src/render/earth-surface/tile-key';
 import {
-  EARTH_BASE_LAYER, EARTH_TILE_EXTENT, EARTH_TILE_GUTTER, EARTH_TILE_MAX_Z, EARTH_TILE_TEXELS, EARTH_TILE_MIN_Z,
-  earthTileKey,
-} from '../../src/render/earth-surface/tile-key';
-import { EARTH_PAGE_HEIGHT, EARTH_PAGE_WIDTH } from '../../src/render/earth-surface/layout';
+  EARTH_PAGE_HEIGHT, EARTH_PAGE_WIDTH, EARTH_BASE_LAYER, EARTH_TILE_EXTENT, EARTH_TILE_GUTTER, EARTH_TILE_MAX_Z,
+  EARTH_TILE_TEXELS, EARTH_TILE_MIN_Z,
+} from '../../src/render/earth-surface/layout';
 import type { EarthTileKey } from '../../src/render/earth-surface/tile-key';
 import { earthSurfaceNormal, earthSurfaceUv, validateEarthAxes } from '../../src/render/earth-surface/coordinate';
 import { EARTH_ICE_ROUGHNESS, EARTH_LAND_ROUGHNESS, EARTH_WATER_ROUGHNESS } from '../../src/render/earth-surface/material-node';
@@ -215,8 +215,6 @@ export interface EarthSurfaceGshhgCoverage {
   readonly landFraction: number;
   readonly iceFraction: number;
 }
-
-export { EARTH_ICE_ROUGHNESS, EARTH_LAND_ROUGHNESS, EARTH_WATER_ROUGHNESS };
 
 // GSHHGの面積被覆率から固定クラス値を求める。BMNGの青さ・明るさは参照しない。
 export function roughnessFromGshhgCoverage(coverage: EarthSurfaceGshhgCoverage): number {

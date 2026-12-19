@@ -1,5 +1,6 @@
 // ESTN/ESTBのバイナリ本文を検証し、GPU向けRGBA8へ変換する。
-import { earthTileKey, EARTH_TILE_GUTTER, type EarthTileKey } from './tile-key';
+import { earthTileKey, type EarthTileKey } from './tile-key';
+import { EARTH_TILE_GUTTER } from './layout';
 import { EarthSurfaceDecodeError } from './errors';
 import { earthSurfaceSha256, readEarthSurfaceResponse } from './decode-response';
 

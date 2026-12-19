@@ -1,7 +1,9 @@
 import type { Attitude } from '../../../physics/attitude';
 import type { CelestialBody } from '../../../physics/celestial-body';
 import type { KinematicState } from '../../../physics/kinematic-state';
-import { DynamicMotion, type DynamicMotionBehavior, type DynamicMotionThermal } from '../dynamic-motion';
+import { DynamicMotion } from '../dynamic-motion';
+import type { DynamicMotionBehavior } from '../dynamic-motion-behavior';
+import type { DynamicMotionThermal } from '../dynamic-motion-thermal';
 import type { DynamicReactionServices, EntityContactParticipant } from '../dynamic-simulation-participant';
 import type { Contact } from './contact';
 import { shipMotionProperties } from './combat-ship-entity';

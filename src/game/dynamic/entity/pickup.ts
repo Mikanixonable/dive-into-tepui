@@ -15,7 +15,7 @@ import type { PropertyRow } from '../../../hud-kit/windows/property-window-conte
 import { deserializeAttitude, type Attitude } from '../../../physics/attitude';
 import { deserializeKinematicState, type KinematicState } from '../../../physics/kinematic-state';
 import type { DynamicView } from '../../../render/dynamic/dynamic-view';
-import type { DynamicMotionThermal } from '../dynamic-motion';
+import type { DynamicMotionThermal } from '../dynamic-motion-thermal';
 import type { CelestialBodies } from '../../celestial/celestial-bodies';
 import type { ControlSelection } from '../../control-selection';
 import type { MenuItem } from '../../../hud-kit/windows/context-menu';

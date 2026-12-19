@@ -2,7 +2,7 @@
 // 有効な日時のときだけ開始ボタンを押せる。開始すると、入力した日時をランの元期として通知する。
 import { Button, ValueInput } from '../hud-kit/widgets';
 import { calendarDateToJulianDate, julianDateToCalendarDate, parseCalendarDate } from '../physics/time';
-import type { StageClass } from '../game/stages/stage';
+import type { StageClass } from '../game/stages/stage-types';
 import type { TdbJulianDate } from '../physics/time';
 
 const FIELD_LABELS = ['年', '月', '日', '時', '分'] as const;

@@ -6,7 +6,7 @@ import { orbitInfo } from './orbit-info';
 import type { CelestialBodies } from './celestial/celestial-bodies';
 import type { Controllable } from './dynamic/entity/controllable';
 import type { DynamicEntity } from './dynamic/entity/dynamic-entity';
-import type { GamePhase } from './stages/stage';
+import type { GamePhase } from './stages/stage-types';
 
 export interface RunSummary {
   readonly simTime: number;

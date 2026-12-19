@@ -11,7 +11,8 @@ import { DebrisPiece } from '../dynamic/entity/debris-piece';
 import type { ControlSelection } from '../control-selection';
 import type { ModularShip, ModularShipInit } from './modular-ship';
 import type { ModularShipMotion } from './modular-ship-motion';
-import type { ShipAssembly, ShipConnection } from './ship-assembly';
+import type { ShipAssembly } from './ship-assembly';
+import type { ShipConnection } from './ship-assembly-types';
 import { shipPhysicsShape } from './ship-physics-shape';
 import {
   SHIP_DECOUPLING_COLLISION_GRACE, decoupledMasses, separationImpulseVelocities, splitAtDecoupler,

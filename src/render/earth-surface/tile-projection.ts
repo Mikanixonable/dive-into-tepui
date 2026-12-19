@@ -1,7 +1,8 @@
 // タイルの投影評価を担当する。LOD状態そのものは所有しない。
 import * as THREE from 'three/webgpu';
 import { validateEarthAxes, writeEarthPositionAtUv } from './coordinate';
-import { EARTH_TILE_TEXELS, type EarthTileKey } from './tile-key';
+import type { EarthTileKey } from './tile-key';
+import { EARTH_TILE_TEXELS } from './layout';
 
 export interface EarthTileMetric {
   readonly visible: boolean;

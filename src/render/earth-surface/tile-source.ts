@@ -1,5 +1,5 @@
 // 完全な地表データセットについて、正規化済みキーから色・地形のURLを決定する。
-import { EARTH_TILE_MAX_Z, EARTH_TILE_MIN_Z } from './tile-key';
+import { EARTH_TILE_MAX_Z, EARTH_TILE_MIN_Z } from './layout';
 import type { EarthTileKey } from './tile-key';
 
 export interface EarthSurfaceTileDescriptor {

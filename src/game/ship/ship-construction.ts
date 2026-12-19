@@ -57,8 +57,6 @@ interface ConstructionSession {
   readonly startModuleIds: ReadonlySet<string>;
 }
 
-export type { ConstructionFocus };
-
 export interface ShipConstructionPanelPort {
   readonly element: { contains(target: Node): boolean };
   onSelectionChange: ((definitionId: string) => void) | null;

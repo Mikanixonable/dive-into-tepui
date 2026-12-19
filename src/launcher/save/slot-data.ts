@@ -1,5 +1,5 @@
 // セーブの索引(スロット・ステージ履歴・手動セーブのメタ)と、書き出しファイルの形。
-import type { GamePhase } from '../../game/stages/stage';
+import type { GamePhase } from '../../game/stages/stage-types';
 import type { ShipBlueprint } from '../../game/ship/ship-blueprint';
 import type { StockpileRecord } from '../../game/material-stockpile';
 import type { SavedGame } from './save-store';

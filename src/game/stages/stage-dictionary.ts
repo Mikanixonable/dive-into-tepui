@@ -1,5 +1,5 @@
 // ステージクラスの一覧と、id からの引き当て。
-import type { StageClass } from './stage';
+import type { StageClass } from './stage-types';
 import { Stage1 } from './stage1';
 import { Stage2 } from './stage2';
 import { Stage3 } from './stage3';

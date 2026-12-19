@@ -1,5 +1,6 @@
 // Stage 1: 無限耐久サバイバル。弾薬確保後、波状攻撃が自機破壊まで無限に続く。
-import { Stage, type CommonStageState, type RunOptions, type SerializedStage, type StageDeps, STORY_EPOCH } from './stage';
+import { Stage, STORY_EPOCH } from './stage';
+import type { CommonStageState, RunOptions, SerializedStage, StageDeps } from './stage-types';
 import { KEY_MAPPING as K } from '../../input-devices/key-mapping';
 import { isEnemy } from '../dynamic/entity/enemy';
 import { WaveAttack, waveForecastLine, type SerializedWaveAttack } from './stage-utils/wave-attack';

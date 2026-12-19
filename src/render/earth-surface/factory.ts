@@ -6,7 +6,7 @@ import type {
   EarthSurfaceDetailConnection, EarthSurfaceDetailConnector,
   EarthSurfaceMaterialAttachment, EarthSurfaceStatus,
 } from './earth-surface';
-import { EARTH_TILE_LAYERS } from './tile-key';
+import { EARTH_TILE_LAYERS } from './layout';
 import { errorMessageOf } from '../../math/error-message';
 import { EarthSurfaceResidentCoordinator } from './resident';
 import type { EarthSurfaceColorToRgba8 } from './resident';

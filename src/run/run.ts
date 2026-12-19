@@ -3,7 +3,7 @@
 import { Game, type SerializedGame } from '../game/game';
 import { GamePresentation } from '../game/game-presentation';
 import type { PageDevices } from './page-devices';
-import type { RunOptions, StageClass } from '../game/stages/stage';
+import type { RunOptions, StageClass } from '../game/stages/stage-types';
 import type { FrameSections, SyncSectionId } from '../game/frame-sections';
 import type { LoadingProgress } from '../game/loading-progress';
 import type { RunSummary } from '../game/run-summary';

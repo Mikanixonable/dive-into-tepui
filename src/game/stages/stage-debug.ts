@@ -1,6 +1,7 @@
 // デバッグ用ステージ: 敵集団1つから始め、勝敗を発生させずに検証を続けられる。敵の射撃 ON/OFF と、
 // 敵集団・補給の手動スポーンをステータスウィンドウから操作できる。
-import { Stage, type CommonStageState, type SerializedStage, type StageDeps, STORY_EPOCH } from './stage';
+import { Stage, STORY_EPOCH } from './stage';
+import type { CommonStageState, SerializedStage, StageDeps } from './stage-types';
 import { LOCAL_FORWARD, qRotate } from '../../math/quat';
 import { addScaled } from '../../math/vec3';
 import { kinematicState } from '../../physics/kinematic-state';

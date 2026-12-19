@@ -5,7 +5,8 @@ import { kinematicState, type KinematicState } from '../../src/physics/kinematic
 import type { Contact } from '../../src/game/dynamic/entity/contact';
 import type { DynamicReactionServices } from '../../src/game/dynamic/dynamic-simulation-participant';
 import type { PlayerEffects } from '../../src/game/player/player-effects';
-import type { ShipAssembly, ShipRole } from '../../src/game/ship/ship-assembly';
+import type { ShipAssembly } from '../../src/game/ship/ship-assembly';
+import type { ShipRole } from '../../src/game/ship/ship-assembly-types';
 import { ModularShipMotion } from '../../src/game/ship/modular-ship-motion';
 import { ModularShipReactions } from '../../src/game/ship/modular-ship-reactions';
 import {

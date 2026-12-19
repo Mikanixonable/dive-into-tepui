@@ -3,9 +3,6 @@
 // 時刻 t の位置・速度は orbit-slot-state.ts が参照軌道の記述から決める。
 import type { ReferenceOrbit } from '../../physics/reference-orbit';
 
-// 族の1メンバーの指定(physics/reference-orbit.ts が正本 — 直列化の形でもあるので再輸出する)。
-export type { OrbitFamilyDescriptor } from '../../physics/reference-orbit';
-
 // 軌道標識が指す参照軌道の記述。JSON の素の値だけで組むので、直列化された形としても
 // そのまま使う(ARCHITECTURE R12)。型の正本は physics/reference-orbit.ts の ReferenceOrbit。
 // - elements: 基準天体まわりの元期の平均軌道要素。bodyId は基準天体の id、epoch は

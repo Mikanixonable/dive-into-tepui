@@ -3,11 +3,13 @@ import * as assert from 'node:assert/strict';
 import { test } from '../harness';
 import * as THREE from 'three/webgpu';
 import {
-  EARTH_ICE_ROUGHNESS, EARTH_LAND_ROUGHNESS, EARTH_WATER_ROUGHNESS,
-  earthSurfaceBodyNormalToView, earthSurfaceEllipsoidUv, earthSurfaceNormalForView,
-  earthSurfacePageCell, earthSurfaceTileLocalUv, mixEarthSurfaceMaterial, roughnessFromGshhgCoverage,
-  sampleEarthSurfacePage, srgbChannelToLinear,
+  earthSurfaceBodyNormalToView, earthSurfaceEllipsoidUv, earthSurfaceNormalForView, earthSurfacePageCell,
+  earthSurfaceTileLocalUv, mixEarthSurfaceMaterial, roughnessFromGshhgCoverage, sampleEarthSurfacePage,
+  srgbChannelToLinear,
 } from './earth-surface-material-reference';
+import {
+  EARTH_ICE_ROUGHNESS, EARTH_LAND_ROUGHNESS, EARTH_WATER_ROUGHNESS,
+} from '../../src/render/earth-surface/material-node';
 import type {
   EarthSurfaceLayerSample, EarthSurfaceMaterialLayerReader,
 } from './earth-surface-material-reference';

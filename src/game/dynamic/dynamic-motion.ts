@@ -43,15 +43,6 @@ import {
   type ContactKind, type DynamicMotionBehavior, type DynamicMotionProperties,
 } from './dynamic-motion-behavior';
 
-export type {
-  DynamicCollisionProperties,
-  DynamicCollisionPropertiesSnapshot,
-} from './dynamic-motion-collision';
-export type { DynamicMotionThermal } from './dynamic-motion-thermal';
-export type {
-  ContactKind, DynamicMotionBehavior, DynamicMotionProperties,
-} from './dynamic-motion-behavior';
-
 // 小さな金属片(アルミ相当)の物性。
 export const SMALL_DEBRIS_BCINV = 8e-3; // [m^2/kg]
 export const SMALL_DEBRIS_SRP_COEFF = 4.7e-3; // [m^2/kg]

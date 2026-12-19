@@ -5,10 +5,8 @@ import { type Attitude, type RotatingFrame, pointVelocityLocal, relativeSpin } f
 import { orbitLocalFrame } from '../../physics/orbit-local-frame';
 import type { CelestialBody } from '../../physics/celestial-body';
 import { kinematicState, type KinematicState } from '../../physics/kinematic-state';
-import {
-  DynamicMotion,
-  type DynamicMotionBehavior,
-} from '../dynamic/dynamic-motion';
+import { DynamicMotion } from '../dynamic/dynamic-motion';
+import type { DynamicMotionBehavior } from '../dynamic/dynamic-motion-behavior';
 import type { Contact } from '../dynamic/entity/contact';
 import type { DynamicReactionServices, EntityContactParticipant } from '../dynamic/dynamic-simulation-participant';
 import {

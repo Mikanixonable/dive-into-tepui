@@ -1,15 +1,10 @@
 import type { Attitude } from '../../../physics/attitude';
 import type { KinematicState } from '../../../physics/kinematic-state';
 import {
-  DynamicMotion,
-  SMALL_DEBRIS_BCINV,
-  SMALL_DEBRIS_BULK_DENSITY,
-  SMALL_DEBRIS_MAX_TEMP,
-  SMALL_DEBRIS_RADIATING_AREA_PER_MASS,
-  SMALL_DEBRIS_SPECIFIC_HEAT,
-  SMALL_DEBRIS_SRP_COEFF,
-  type DynamicMotionThermal,
+  DynamicMotion, SMALL_DEBRIS_BCINV, SMALL_DEBRIS_BULK_DENSITY, SMALL_DEBRIS_MAX_TEMP,
+  SMALL_DEBRIS_RADIATING_AREA_PER_MASS, SMALL_DEBRIS_SPECIFIC_HEAT, SMALL_DEBRIS_SRP_COEFF,
 } from '../dynamic-motion';
+import type { DynamicMotionThermal } from '../dynamic-motion-thermal';
 
 // 補給物の種別。接触種別としても識別される。
 export type PickupKind = 'ammo' | 'rcs-fuel' | 'material';

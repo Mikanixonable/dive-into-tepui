@@ -9,7 +9,7 @@ import { EarthSurfaceGpuThree } from '../../src/render/earth-surface/gpu-three';
 import { createEarthSurfaceMaterialBinding } from '../../src/render/earth-surface/material-binding';
 import type { EarthSurfaceGpuTextures } from '../../src/render/earth-surface/gpu';
 import { TEXTURE_RESOLUTION, type TextureResolution } from '../../src/render/deferred-texture';
-import { EARTH_TILE_LAYERS } from '../../src/render/earth-surface/tile-key';
+import { EARTH_TILE_LAYERS } from '../../src/render/earth-surface/layout';
 import { EarthSurfaceView } from '../../src/render/earth-surface/tile-projection';
 import type { EarthSurfaceResidentFrame } from '../../src/render/earth-surface/resident';
 import type { EarthSurfaceSource } from '../../src/render/earth-surface/source';

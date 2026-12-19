@@ -10,9 +10,8 @@ import {
 import { deserializeDockedVessels, serializeShipAssembly } from '../../src/game/ship/ship-assembly-serialization';
 import { CommandQueue } from '../../src/game/command-queue';
 import { CommandCompletion } from '../../src/game/command-queue';
-import {
-  ShipConstruction, type ConstructionFocus, type ShipConstructionPanelPort,
-} from '../../src/game/ship/ship-construction';
+import { ShipConstruction, type ShipConstructionPanelPort } from '../../src/game/ship/ship-construction';
+import type { ConstructionFocus } from '../../src/game/ship/ship-construction-candidates';
 import { ShipConstructionEdits, type ConstructionShip } from '../../src/game/ship/ship-construction-edits';
 import { ConstructionHistory } from '../../src/game/ship/ship-construction-history';
 import { ShipCapabilities } from '../../src/game/ship/ship-capabilities';

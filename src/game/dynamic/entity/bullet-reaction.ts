@@ -1,6 +1,7 @@
 import { distSq, type Vec3 } from '../../../math/vec3';
 import type { EngagementParticipant, EngagementZone } from '../engagement-zone';
-import { DynamicMotion, type DynamicMotionBehavior } from '../dynamic-motion';
+import { DynamicMotion } from '../dynamic-motion';
+import type { DynamicMotionBehavior } from '../dynamic-motion-behavior';
 import type { DynamicReactionServices, EntityContactParticipant } from '../dynamic-simulation-participant';
 
 // 自機の弾が自機に当たりはじめるまでの、発射からの猶予 [sim s]。

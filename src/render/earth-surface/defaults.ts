@@ -3,7 +3,7 @@ import earthTextureUrl from '../../assets/earth.jpg';
 import earthTexture4096Url from '../../assets/earth-4096.jpg';
 import earthTexture2048Url from '../../assets/earth-2048.jpg';
 import type { CelestialTexture } from '../celestial/celestial-textures';
-import { EARTH_TILE_MAX_Z } from './tile-key';
+import { EARTH_TILE_MAX_Z } from './layout';
 import {
   EARTH_SURFACE_FALLBACK_COLOR_CALIBRATION,
   type EarthSurfaceSource,

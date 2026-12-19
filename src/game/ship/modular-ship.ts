@@ -34,7 +34,7 @@ import { ModularShipMotion, type ModularShipMotionReactions } from './modular-sh
 import { modularShipMarkerItem } from './modular-ship-markers';
 import { ModularShipBoosters } from './modular-ship-boosters';
 import { modularShipRenderSource } from './modular-ship-render-source';
-import type { DynamicMotionThermal } from '../dynamic/dynamic-motion';
+import type { DynamicMotionThermal } from '../dynamic/dynamic-motion-thermal';
 import type { PresentationBurnManagement } from '../presentation-ports';
 import { ShipInspection } from '../pickable/ship-inspection';
 import { PlayerEffects } from '../player/player-effects';

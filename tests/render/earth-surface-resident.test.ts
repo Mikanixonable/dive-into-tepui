@@ -9,11 +9,10 @@ import type { EarthSurfaceGpuBackend, EarthSurfaceGpuCapabilities } from '../../
 import { EarthSurfaceTileRequestQueue } from '../../src/render/earth-surface/tile-queue';
 import { EarthSurfaceTileSource } from '../../src/render/earth-surface/tile-source';
 import { EARTH_TERRAIN_BYTES, EARTH_TERRAIN_HEADER_BYTES } from '../../src/render/earth-surface/terrain-codec';
+import { earthTileChildren, earthTileId, earthTileKey, earthTileParent } from '../../src/render/earth-surface/tile-key';
 import {
-  EARTH_TILE_EXTENT, EARTH_TILE_LAYERS, EARTH_TILE_MIN_Z,
-  earthTileChildren, earthTileId, earthTileKey, earthTileParent,
-} from '../../src/render/earth-surface/tile-key';
-import { EARTH_PAGE_HEIGHT, EARTH_PAGE_WIDTH } from '../../src/render/earth-surface/layout';
+  EARTH_PAGE_HEIGHT, EARTH_PAGE_WIDTH, EARTH_TILE_EXTENT, EARTH_TILE_LAYERS, EARTH_TILE_MIN_Z,
+} from '../../src/render/earth-surface/layout';
 import { earthPageAt } from './earth-surface-material-reference';
 import { EarthSurfaceTiles } from '../../src/render/earth-surface/tiles';
 import type { EarthPageTable, EarthTileResident } from '../../src/render/earth-surface/tiles';

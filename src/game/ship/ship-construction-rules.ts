@@ -1,13 +1,13 @@
 // 建造の取り付け先と、手持ちをその取り付け先へ置けるかを判定する純粋な規則。
 // 取り付け先は船体全体から列挙する: 空いている軸方向の面・空いている側面スロット・軸方向の継ぎ目。
-import type { ShipAssembly, ModuleTransform } from './ship-assembly';
+import type { ShipAssembly } from './ship-assembly';
 import { moduleMaterialPrice } from './ship-material-pricing';
 import { pieceOfModule } from './ship-assembly-graft';
 import {
   axialMountTransform, axialPlacementFromTransform, inverseTransform, isSideChild, isSideParent,
   sideMountTransform, type AxialFace, type ModuleOrientation,
 } from './ship-assembly-transform';
-import { SIDE_SLOTS, type ConnectionKind, type SideSlot } from './ship-assembly-types';
+import { SIDE_SLOTS, type ConnectionKind, type SideSlot, type ModuleTransform } from './ship-assembly-types';
 import type { ShipModuleDefinition } from './ship-module-definition';
 import type {
   ConstructionHeld, ConstructionSymmetry, ConstructionTarget,

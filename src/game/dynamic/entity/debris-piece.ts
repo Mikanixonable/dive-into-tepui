@@ -15,7 +15,7 @@ import { DynamicEntity, type SerializedDynamicEntityFields } from './dynamic-ent
 import type { DebrisKind } from './debris-kind';
 import type { EntityIdAllocators } from './entity-id';
 import type { EntityRegistry } from '../entity-registry';
-import type { DynamicMotionThermal } from '../dynamic-motion';
+import type { DynamicMotionThermal } from '../dynamic-motion-thermal';
 import { DebrisMotion } from './debris-motion';
 import { DebrisReaction } from './debris-reaction';
 

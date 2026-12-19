@@ -11,7 +11,7 @@ import type { CompoundCylinderShape } from '../../physics/compound-cylinder-cont
 import type { CompoundSphereShape } from '../../physics/compound-sphere-contact';
 import type { StageOutcome } from '../stages/stage-outcome';
 import type { Contact } from './entity/contact';
-import type { ContactKind } from './dynamic-motion';
+import type { ContactKind } from './dynamic-motion-behavior';
 import type { EngagementParticipant, EngagementZone } from './engagement-zone';
 import type { EntityRegistry } from './entity-registry';
 import type { PredictedArc } from './predicted-arc';

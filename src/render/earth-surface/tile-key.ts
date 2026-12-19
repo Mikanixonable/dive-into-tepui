@@ -1,11 +1,6 @@
 // 地表タイルの固定レイアウトと、周期境界を含むキー操作を定義する。
 import * as THREE from 'three/webgpu';
 import { EARTH_TILE_MAX_Z } from './layout';
-export {
-  EARTH_BASE_COLOR_Z, EARTH_BASE_LAYER, EARTH_GLOBAL_TILE_COUNT,
-  EARTH_TILE_EXTENT, EARTH_TILE_GUTTER, EARTH_TILE_LAYERS, EARTH_TILE_MAX_Z,
-  EARTH_TILE_MIN_Z, EARTH_TILE_TEXELS, earthSurfaceTileCount,
-} from './layout';
 
 export interface EarthTileKey {
   readonly z: number;

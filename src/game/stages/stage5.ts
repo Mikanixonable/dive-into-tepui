@@ -1,5 +1,6 @@
 // Stage 5: 第五ステージ(月補給拠点)。ステージ4クリアで解放。
-import { Stage, type ClearCounts, type CommonStageState, type SerializedStage, type StageDeps, STORY_EPOCH} from './stage';
+import { Stage, STORY_EPOCH } from './stage';
+import type { ClearCounts, CommonStageState, SerializedStage, StageDeps } from './stage-types';
 import { KEY_MAPPING as K} from '../../input-devices/key-mapping';
 import { addPrimaryRelative, kinematicState, type KinematicState} from '../../physics/kinematic-state';
 import { stateFromOrbitalElements} from '../../physics/elements';

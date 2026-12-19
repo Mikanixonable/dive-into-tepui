@@ -1,8 +1,5 @@
 // 地球タイルのGPU機能検査、非公開層への色・地形の書込みとフレーム境界での公開を担う。
-import {
-  EARTH_BASE_LAYER, EARTH_TILE_EXTENT,
-} from './tile-key';
-import { EARTH_PAGE_HEIGHT, EARTH_PAGE_WIDTH } from './layout';
+import { EARTH_PAGE_HEIGHT, EARTH_PAGE_WIDTH, EARTH_BASE_LAYER, EARTH_TILE_EXTENT } from './layout';
 import type { EarthTileKey } from './tile-key';
 import type { EarthPageTable, EarthTileResident } from './tiles';
 import type { DataArrayTexture, DataTexture } from 'three/webgpu';

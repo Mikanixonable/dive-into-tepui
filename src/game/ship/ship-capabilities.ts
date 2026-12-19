@@ -2,7 +2,8 @@
 import type { Quat } from '../../math/quat';
 import type { Vec3 } from '../../math/vec3';
 import { applyTransformToPoint } from './ship-assembly-transform';
-import type { ShipAssembly, ShipAssemblyTotals, ShipRole } from './ship-assembly';
+import type { ShipAssembly } from './ship-assembly';
+import type { ShipAssemblyTotals, ShipRole } from './ship-assembly-types';
 import type { FuelKind, ShipModuleKind } from './ship-module-definition';
 import type { CockpitInstance, ShipModuleInstance } from './ship-module-instance';
 

@@ -1,7 +1,7 @@
 import type { Attitude } from '../../../physics/attitude';
 import { DynamicEntity, type DynamicMotionFactory } from './dynamic-entity';
 import type { DynamicView } from '../../../render/dynamic/dynamic-view';
-import type { DynamicMotionProperties } from '../dynamic-motion';
+import type { DynamicMotionProperties } from '../dynamic-motion-behavior';
 import { DEFAULT_HISTORY_DURATION } from '../predicted-arc';
 import { ShipMarkerRenderer } from '../../marker/ship-marker-svg';
 

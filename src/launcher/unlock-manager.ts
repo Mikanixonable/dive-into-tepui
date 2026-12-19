@@ -1,6 +1,6 @@
 // ステージ解放の判定と、クリア回数の永続化を一元管理する。
 import type { Notifier } from '../hud-kit/notifier';
-import type { ClearCounts, StageId } from '../game/stages/stage';
+import type { ClearCounts, StageId } from '../game/stages/stage-types';
 import { findStageClass, STAGE_CLASSES } from '../game/stages/stage-dictionary';
 import { loadStageKeyed, saveStageKeyed } from './stage-keyed-storage';
 

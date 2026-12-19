@@ -1,12 +1,11 @@
 // 投影誤差から地域タイルを個別に選び、到着済みの詳細をページ表へ公開する。
 import * as THREE from 'three/webgpu';
 import {
-  EARTH_BASE_LAYER, EARTH_TILE_MAX_Z, EARTH_TILE_MIN_Z,
   earthTileChildren, earthTileId, earthTileIndex, earthTileKey, earthTileNeighbors, earthTileParent,
   type EarthTileKey,
 } from './tile-key';
 import type { EarthTileProjection } from './tile-projection';
-import { EARTH_PAGE_HEIGHT, EARTH_PAGE_WIDTH } from './layout';
+import { EARTH_PAGE_HEIGHT, EARTH_PAGE_WIDTH, EARTH_BASE_LAYER, EARTH_TILE_MAX_Z, EARTH_TILE_MIN_Z } from './layout';
 
 const FADE_MS = 250; // 壁時計の描画時間 [ms]。
 const SPLIT_ERROR_PX = 2;
