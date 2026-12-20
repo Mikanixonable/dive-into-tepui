@@ -218,7 +218,7 @@ async function main() {
   };
 
   const snapshotControls = new SnapshotControls(hud, pauseMenu, saveBrowser, snapshotService);
-  pauseMenu.onSave = () => snapshotControls.saveManually(launcher.current?.snapshot ?? null);
+  pauseMenu.onSave = () => snapshotControls.saveManually(launcher.current);
 
   // 最初のタイトル画面でも設定面と BGM を引き直すため、周回を起こす前からフレームを回す。
   if (process.env.NODE_ENV !== 'production') {

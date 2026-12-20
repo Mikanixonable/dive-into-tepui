@@ -72,11 +72,7 @@ const OVERLAY_ID = 'save-browser';
 
 // いま動いている周回の読み口。周回が無ければ current は null。
 export interface CurrentGameSource {
-  readonly current: {
-    readonly stageId: string;
-    readonly nameOfBody: (id: string) => string;
-    readonly snapshot: SnapshotSource;
-  } | null;
+  readonly current: (SnapshotSource & { readonly stageId: string }) | null;
 }
 
 export class SaveBrowser implements OverlayHandle {
@@ -153,7 +149,7 @@ export class SaveBrowser implements OverlayHandle {
   // (決着後の状態は復元しても操作不能)。
   private canSaveNow(): boolean {
     const game = this.gameSource.current;
-    return game !== null && this.viewedSlotId === this.slots.activeSlotId && game.snapshot.isPlaying;
+    return game !== null && this.viewedSlotId === this.slots.activeSlotId && game.isPlaying;
   }
 
   // 表示しているスロット。一覧に無ければ null。
@@ -319,7 +315,7 @@ export class SaveBrowser implements OverlayHandle {
     if (game === null || !this.canSaveNow()) return;
     this.textPrompt.open({ title: 'セーブの名前' }, (name) => {
       const snap = this.service.addManualSave(
-        game.snapshot.runSummary(), game.snapshot.serialize(), name || null,
+        game.runSummary(), game.serialize(), name || null,
       );
       this.setStatus(snap ? 'セーブしました。' : 'セーブに失敗しました。', !snap);
       this.rebuild();

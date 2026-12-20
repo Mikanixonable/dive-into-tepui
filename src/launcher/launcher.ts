@@ -212,7 +212,7 @@ export class Launcher implements RunTransitions, CurrentGameSource {
     this.runSlotId = activeSlotId;
     const stage = this.run.game.activeStage;
     this.noteLaunched(stageClass);
-    this.autoSave.beginRun(this.run.snapshot);
+    this.autoSave.beginRun(this.run);
     // 決着済みのスナップショットから始まったランは決着の出来事を記録しないため、ここで締める。
     if (!stage.isPlaying) this.showResult(stage);
   }

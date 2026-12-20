@@ -52,7 +52,7 @@ export class PageLoop {
           gameCommand(K.manualSave.code, K.manualSave),
           gameCommand(K.openSaveBrowser.code, K.openSaveBrowser),
         ],
-        handleCommand: command => snapshotControls.handleCommand(command.id, launcher.current?.snapshot ?? null),
+        handleCommand: command => snapshotControls.handleCommand(command.id, launcher.current),
       },
       {
         feature: 'launcher',

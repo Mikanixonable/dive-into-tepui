@@ -186,7 +186,7 @@ export class Run implements PerfCountSource {
     this.presentation.routeInput(ports);
     if (this.disposed) return false;
     // ランを読む者へは、進行と導出の間のモデル層だけが確定した瞬間を渡す(R8)。
-    this.progressReader.update(this.snapshot);
+    this.progressReader.update(this);
     const t1 = debugInfo.isOpen ? performance.now() : 0;
     this.syncSections.beginFrame();
     this.presentation.sync(this.graphics.current, this.renderStyle.current, viewport, nowMs);
@@ -232,14 +232,6 @@ export class Run implements PerfCountSource {
   public get stageLabel(): string { return this.game.activeStage.stageClass.selectLabel; }
   public get isPaused(): boolean { return this.presentation.isPaused; }
   public get isPlaying(): boolean { return this.game.activeStage.isPlaying; }
-  // 記録を1件残すときの読み口。返すのはランそのもので、記録側が読む面は
-  // 構造的に満たす。
-  public get snapshot(): Run { return this; }
-
-  // 天体 id の表示名。
-  public nameOfBody(id: string): string {
-    return this.game.celestialSystem.nameOf(id);
-  }
 
   // このランのいまの要約。
   public runSummary(): RunSummary {
