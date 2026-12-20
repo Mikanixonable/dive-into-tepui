@@ -73,7 +73,7 @@ export class ModuleWindows implements ModuleWindowOpener {
     );
     const entry: ModuleWindowEntry = { win, ship, moduleId, candidates: null };
     win.onSelect = (act) => {
-      if (!ship.inspection.hasModule(moduleId)) return;
+      if (ship.assembly.module(moduleId) === null) return;
       // 確認不要な操作はそのまま命令へ送る。
       if (act === 'deployModule' || act === 'stowModule' || act === 'toggleBoosterModule'
         || act === 'repairDockedModules' || act === 'selectCockpitModule') {

@@ -20,7 +20,6 @@ import { orbitRows } from './orbit-rows';
 import { ENTITY_GLYPH } from '../marker/marker-identity';
 import type { GroupedMarkerItem } from '../marker/grouped-markers';
 import { baseMarkerSvg, shipMarkerSvg } from '../marker/marker-shapes';
-import type { ShipModuleInstance } from '../ship/ship-module-instance';
 import type { RepairProgress } from '../ship/ship-repair';
 import type { PlanExecutionMode } from '../plan/plan';
 import type { KinematicState } from '../../physics/kinematic-state';
@@ -52,8 +51,6 @@ export class ShipInspection implements InspectedObject {
   public get pickerGenre(): '自艦' | '基地' { return this.ship.capabilities.role === 'base' ? '基地' : '自艦'; }
   public readonly hiddenBehindBodies = true;
   public get onlyInFocusedSystem(): boolean { return this.ship.capabilities.role !== 'base'; }
-  public get modules(): readonly ShipModuleInstance[] { return this.ship.assembly.modules; }
-  public hasModule(moduleId: string): boolean { return this.ship.assembly.module(moduleId) !== null; }
   public readonly rename = (name: string): void => { this.ship.rename(name); };
   // マップでこの船が選ばれたとき、その位置にプロパティ窓を開く。
   public readonly onMapSelect = (windows: PropertyWindowOpener, x: number, y: number): void => {
@@ -175,11 +172,11 @@ export class ShipInspection implements InspectedObject {
   }
 }
 
-export const PLAN_EXECUTION_MODES: readonly PlanExecutionMode[] = ['none', 'autopilot', 'instant'];
+const PLAN_EXECUTION_MODES: readonly PlanExecutionMode[] = ['none', 'autopilot', 'instant'];
 const PLAN_EXECUTION_LABELS: Record<PlanExecutionMode, string> = {
   none: 'なし', autopilot: '自動操縦', instant: '理想実行',
 };
 
-export function planExecutionLabel(mode: PlanExecutionMode): string {
+function planExecutionLabel(mode: PlanExecutionMode): string {
   return PLAN_EXECUTION_LABELS[mode];
 }

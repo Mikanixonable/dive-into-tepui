@@ -34,7 +34,7 @@ export class OrbitSlotPickable implements ObjectPickable {
 
   public constructor(
     private readonly registry: OrbitSlotRegistry,
-    public readonly slot: OrbitSlot,
+    private readonly slot: OrbitSlot,
     private readonly celestialBodies: CelestialBodies,
     private readonly catalog: OrbitSlotCatalogAccess | null,
     private readonly simTimeOf: () => number,
