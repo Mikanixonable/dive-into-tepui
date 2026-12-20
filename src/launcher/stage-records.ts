@@ -16,16 +16,6 @@ interface StageRecord {
 
 type RecordMap = Readonly<Record<string, StageRecord>>;
 
-// localStorage から記録を読み込む。取得できなければ空を返す。
-function loadRecords(): RecordMap {
-  return loadStageKeyed<StageRecord>(STORAGE_KEY);
-}
-
-// 記録を localStorage へ保存する。不可なら保存しない(ベストと連敗は次の起動で空に戻る)。
-function saveRecords(records: RecordMap): void {
-  saveStageKeyed(STORAGE_KEY, records);
-}
-
 // 今回の成績を、それまでのベストと比べた結果。best が null なら、そのステージの初めての記録。
 export interface BestComparison {
   readonly survival: { readonly best: number | null; readonly beaten: boolean };
@@ -33,10 +23,12 @@ export interface BestComparison {
 }
 
 export class StageRecords {
-  // 読み込んだ記録と、変えるたびに渡す保存の関数。省けばブラウザの保存を使う。
+  // 読み込んだ記録と、変えるたびに渡す保存の関数。省けばブラウザの保存を使う
+  // (保存できなければ、ベストと連敗は次の起動で空に戻る)。
   public constructor(
-    private records: RecordMap = loadRecords(),
-    private readonly persist: (records: RecordMap) => void = saveRecords,
+    private records: RecordMap = loadStageKeyed<StageRecord>(STORAGE_KEY),
+    private readonly persist: (records: RecordMap) => void = (records) =>
+      saveStageKeyed(STORAGE_KEY, records),
   ) {}
 
   // 今回の成績を、記録を変えずにベストと比べる。
