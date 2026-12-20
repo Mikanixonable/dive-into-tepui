@@ -17,7 +17,6 @@ import { frameRoleName } from './frame/frame-labels';
 import type { Hud, HudPanelViewModels } from './hud';
 import { nextEventCountdown } from './panels/top-bar';
 import type { VesselPanelViewModel } from './panels/vessel-panel';
-import type { ArmamentBandViewModel } from './panels/armament-band';
 import type { AmmoViewModel } from './ammo-view-model';
 import type { OrbitPanelViewModel } from './orbit/orbit-panel';
 import type { TargetPanelViewModel } from './panels/target-panel';
@@ -125,6 +124,8 @@ export class HudPanelPresenter {
     // 戦闘ビューにしか出ないパネルは、マップでは値を組まない。
     const combatControlled = view === 'map' ? null : controlled;
     const { simTime } = displayWindow;
+    // 武装の帯は、機関砲を積んでいない操作対象では出さない。
+    const ammo = combatControlled === null ? null : this.ammoViewModel(combatControlled);
     // 操作対象が要るパネルは、対象が無い間 null で畳む。
     return {
       topBar: {
@@ -144,7 +145,7 @@ export class HudPanelPresenter {
         setSimSpeed: (speed) => this.simSpeedCommands.setSpeed(speed),
       },
       vessel: combatControlled === null ? null : this.vesselViewModel(combatControlled, view),
-      armament: combatControlled === null ? null : this.armamentViewModel(combatControlled),
+      armament: ammo === null ? null : { ammo, tapKey: (key) => this.input.tapKey(key) },
       orbit: controlled === null || orbitRef === null
         ? null
         : this.orbitViewModel(controlled, orbitRef),
@@ -210,13 +211,6 @@ export class HudPanelPresenter {
     };
   }
 
-  // 武装の帯の値と装填操作。機関砲を積んでいない操作対象では null。
-  private armamentViewModel(controlled: Controllable): ArmamentBandViewModel | null {
-    const ammo = this.ammoViewModel(controlled);
-    if (ammo === null) return null;
-    return { ammo, tapKey: (key) => this.input.tapKey(key) };
-  }
-
   // 操作対象の機関砲の弾薬状態と弾速。機関砲を積んでいなければ null。
   private ammoViewModel(controlled: Controllable): AmmoViewModel | null {
     const fire = controlled.fire;
@@ -253,13 +247,11 @@ export class HudPanelPresenter {
       dynamicPressurePa: ship?.motion.aero.qdyn ?? null,
       temperatureK: motion.temperature,
       setReferenceMode: (mode) => this.orbitReferenceCommands.setMode(mode),
-      onOpenNavigationCommand: () => this.openNavigationCommand(),
+      // 「航行指令…」: 現在の航法ターゲットへ向かう候補の求解窓を開く。
+      onOpenNavigationCommand: () => this.navigationCommand.open(
+        this.viewer.navTarget.id, this.viewer.navTarget.name ?? '',
+      ),
     };
-  }
-
-  // 「航行指令…」: 現在の航法ターゲットへ向かう候補の求解窓を開く。
-  private openNavigationCommand(): void {
-    this.navigationCommand.open(this.viewer.navTarget.id, this.viewer.navTarget.name ?? '');
   }
 
   // 固定中のターゲットの読み値。操作対象かターゲットが無ければ null。

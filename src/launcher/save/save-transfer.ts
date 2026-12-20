@@ -33,18 +33,14 @@ export function exportSlotToFile(slots: SaveSlots, slotId: string): boolean {
   return true;
 }
 
-// スロット名からダウンロードファイル名を作る。
+// スロット名からダウンロードファイル名を作る。末尾はローカル時刻の yyyymmdd-hhmmss。
 function buildFileName(slotName: string): string {
   const safeName = slotName.replace(/[^0-9A-Za-z぀-ヿ一-鿿]/g, '_') || 'slot';
-  return `tepui-${safeName}-${formatTimestamp(new Date())}.json`;
-}
-
-// ローカル時刻を yyyymmdd-hhmmss へ0埋めで組み立てる。
-function formatTimestamp(d: Date): string {
+  const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
-  const date = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
-  const time = `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-  return `${date}-${time}`;
+  const date = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+  const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `tepui-${safeName}-${date}-${time}.json`;
 }
 
 // ファイルを読んで検証し、検証を通ったものだけを新しいスロットとして取り込む。

@@ -14,7 +14,7 @@ import { focusTargetId } from '../viewer/focus-target';
 import type {
   PresentationEntityDisplay, PresentationEntityDisplayCommands, PresentationFocusCameraCommands,
   PresentationMapCamera, PresentationModuleWindows, PresentationNavTarget,
-  PresentationNavTargetCommands, PresentationPauseMenu, PresentationPlanEditor,
+  PresentationNavTargetCommands, PresentationPauseMenu,
   PresentationStage, PresentationStageAuthoring, PresentationView,
 } from '../presentation-ports';
 import type { ControlSelection } from '../control-selection';
@@ -162,8 +162,8 @@ export class ObjectWindowActions {
       this.authoring?.openObjectPlacer(
         target instanceof CelestialEntity ? target.id : focusTargetId(this.camera.map.focus));
     } else {
-      // 対象固有の操作は命令口へ渡す。
-      this.commands.runMenu(target, act, this.authoring, this.planEditor);
+      // 対象固有の操作は命令口へ渡す。計画エディタは、表示中のビューが持たなければ null。
+      this.commands.runMenu(target, act, this.authoring, this.activeView().planEditor);
     }
   }
 
@@ -232,10 +232,5 @@ export class ObjectWindowActions {
   // マップ表示中の編集面。それ以外のビューでは null。
   private get authoring(): PresentationStageAuthoring | null {
     return this.view.current === 'map' ? this.activeStage.authoring : null;
-  }
-
-  // 表示中のビューが持つ計画エディタ。ビューが持たなければ null。
-  private get planEditor(): PresentationPlanEditor | null {
-    return this.activeView().planEditor;
   }
 }
