@@ -33,7 +33,7 @@ export class OrbitLineWindows {
 
   // 軌道線のウィンドウを開く。既に開いていれば、それをクリック位置へ動かして最前面に出す。
   public open(clientX: number, clientY: number, orbit: LinePickable): void {
-    this.windows.open(orbit.key, clientX, clientY, () => ({
+    this.windows.open(orbit.key, clientX, clientY, (onClose) => ({
       win: new PropertyWindow<MenuAction>(clientX, clientY, {
         title: KIND_LABEL[orbit.kind],
         kindCode: 'ORB',
@@ -45,7 +45,7 @@ export class OrbitLineWindows {
         items: [],
         relatedItems: this.relatedItems(orbit),
         relatedTitle: '所属',
-      }, this.hud.overlayManager),
+      }, this.hud.overlayManager, { onClose }),
     }));
   }
 

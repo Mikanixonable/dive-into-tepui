@@ -189,13 +189,14 @@ export class DebugInfoWindow {
       kindLabel: 'PERFORMANCE',
       rows: this.rows,
       items: [],
-    }, this.overlayManager);
-    this.win.onClose = () => {
-      this.win = null;
-      this.sections.enabled = false;
-      this.syncSections.enabled = false;
-      this.gpu.enabled = false;
-    };
+    }, this.overlayManager, {
+      onClose: () => {
+        this.win = null;
+        this.sections.enabled = false;
+        this.syncSections.enabled = false;
+        this.gpu.enabled = false;
+      },
+    });
     this.win.setControls(this.controls);
     this.selectTab('metrics');
   }

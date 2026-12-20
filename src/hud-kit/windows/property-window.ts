@@ -192,6 +192,16 @@ const STYLE = `
 }
 `;
 
+// ウィンドウの操作の受け口。組み立て時に渡す。
+export interface PropertyWindowCallbacks<A extends string = string> {
+  // 閉じられた(dispose 済み)ことを知らせる。ESC・外側クリック・✕ ボタンのどの経路で
+  // 閉じても等しく発火する。
+  readonly onClose: () => void;
+  // 項目クリックまたは一致したショートカットのたびに呼ばれる。keepOpen は選択された
+  // 項目自身の keepOpen の値。
+  readonly onSelect?: (act: A, keepOpen: boolean) => void;
+}
+
 export class PropertyWindow<A extends string = string> {
   private readonly win: DraggableWindow;
   private readonly rows: PropertyWindowRows;
@@ -200,35 +210,33 @@ export class PropertyWindow<A extends string = string> {
   private readonly rename: PropertyWindowRename;
   private readonly controlsEl: HTMLDivElement;
 
-  // 閉じられた(dispose 済み)ことを知らせる。ESC・外側クリック・✕ ボタンのどの経路で
-  // 閉じても等しく発火する。
-  public onClose: (() => void) | null = null;
-
   // clientX/clientY を左上角として開き、content の内容で組み立てる。
   // unclippedWindowGroup を渡すと、クリップされていない間だけ OverlayManager 上の排他グループに
   // 参加する一時ウィンドウになる(ESC・外側クリックで自動的に閉じ、同グループの他方も追い出す)。
   // 省略すると ESC・外側クリックのどちらでも閉じない常設ウィンドウになる。
   public constructor(
     clientX: number, clientY: number, content: PropertyWindowContent<A>,
-    overlayManager: OverlayManager, unclippedWindowGroup?: string,
+    overlayManager: OverlayManager, callbacks: PropertyWindowCallbacks<A>,
+    unclippedWindowGroup?: string,
   ) {
     injectOnce('property-window', STYLE);
+    // 項目のショートカット配送は DraggableWindow からの呼び出しなので、項目一覧を先に組む。
+    this.items = new PropertyWindowItems<A>(callbacks.onSelect ?? null);
     this.win = new DraggableWindow(clientX, clientY, {
       title: content.title, subtitle: content.subtitle, icon: content.icon, unclippedWindowGroup,
-    }, overlayManager);
-    this.win.onClose = () => this.onClose?.();
-    this.win.onClipChange = (clipped) => {
-      if (content.monitorWhenClipped === true) {
-        this.win.element.classList.toggle('property-window-monitor', clipped);
-        this.win.reclamp();
-      }
-    };
+    }, overlayManager, {
+      onClose: callbacks.onClose,
+      onClipChange: (clipped) => {
+        if (content.monitorWhenClipped === true) {
+          this.win.element.classList.toggle('property-window-monitor', clipped);
+          this.win.reclamp();
+        }
+      },
+      onShortcut: (code) => this.items.dispatchShortcut(code),
+    });
 
-    // 4つの副概念を組み立てる。項目のショートカット配送だけは DraggableWindow からの
-    // 呼び出しなのでここで配線する。
+    // 残りの副概念を組み立てる。
     this.rows = new PropertyWindowRows(this.win);
-    this.items = new PropertyWindowItems<A>();
-    this.win.onShortcut = (code) => this.items.dispatchShortcut(code);
     this.relatedItems = new PropertyWindowRelatedItems(this.win);
     this.rename = new PropertyWindowRename(this.win, content.title, content.onRename ?? null);
 
@@ -262,15 +270,6 @@ export class PropertyWindow<A extends string = string> {
 
   public contains(target: Node): boolean {
     return this.win.contains(target);
-  }
-
-  // 項目クリックまたは一致したショートカットのたびに呼ばれる。
-  public get onSelect(): ((act: A, keepOpen: boolean) => void) | null {
-    return this.items.onSelect;
-  }
-
-  public set onSelect(value: ((act: A, keepOpen: boolean) => void) | null) {
-    this.items.onSelect = value;
   }
 
   // タイトル・サブタイトルを DraggableWindow へ差分更新で渡す。
@@ -337,7 +336,7 @@ export class PropertyWindow<A extends string = string> {
     this.win.dispose();
   }
 
-  // ✕ ボタンと同一経路で破棄し、onClose を発火する。
+  // ✕ ボタンと同一経路で破棄し、組み立て時に渡された onClose を発火する。
   // ESC・外側クリックいずれで閉じてもここを経由するため、発火経路は一本化される。
   public close(): void {
     this.win.close();

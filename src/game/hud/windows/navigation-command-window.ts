@@ -61,9 +61,9 @@ export class NavigationCommandWindow {
         unclippedWindowGroup: UNCLIPPED_WINDOW_GROUP,
       },
       overlayManager,
+      { onClose: callbacks.onClose },
     );
     this.win.element.classList.add('navigation-command');
-    this.win.onClose = callbacks.onClose;
 
     const body = document.createElement('div');
     body.className = 'navigation-command-body';

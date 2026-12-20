@@ -12,12 +12,12 @@ export class PropertyWindowItems<A extends string = string> {
   private lastItemsKey = '';
   // 直近の sync で受けた項目。ショートカット配送はここを走査する。
   private items: readonly PropertyWindowItem<A>[] = [];
-  // 項目クリックまたは一致したショートカットのたびに呼ばれる。keepOpen は選択された項目自身の
-  // PropertyWindowItem.keepOpen の値。
-  public onSelect: ((act: A, keepOpen: boolean) => void) | null = null;
-
   // 操作項目一覧を差し込む要素を用意する。中身は sync が呼ばれるまで空。
-  public constructor() {
+  // onSelect は項目クリックまたは一致したショートカットのたびに呼ばれる受け口で、
+  // keepOpen は選択された項目自身の PropertyWindowItem.keepOpen の値。null なら何もしない。
+  public constructor(
+    private readonly onSelect: ((act: A, keepOpen: boolean) => void) | null,
+  ) {
     this.element = document.createElement('div');
     this.element.className = 'prop-window-items';
   }

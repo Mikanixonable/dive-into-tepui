@@ -67,53 +67,55 @@ export class ModuleWindows implements ModuleWindowOpener {
     const module = ship.assembly.module(moduleId);
     if (module === null) return;
     const key = `${ship.id}:${moduleId}`;
-    this.windows.open(key, clientX, clientY, () => {
-    const win = new PropertyWindow<ModuleAction>(
-      clientX, clientY, moduleContent(ship, module), this.hud.overlayManager,
+    this.windows.open(key, clientX, clientY, (onClose) => {
+    const win: PropertyWindow<ModuleAction> = new PropertyWindow<ModuleAction>(
+      clientX, clientY, moduleContent(ship, module), this.hud.overlayManager, {
+        onClose,
+        onSelect: (act) => {
+          if (ship.assembly.module(moduleId) === null) return;
+          // 確認不要な操作はそのまま命令へ送る。
+          if (act === 'deployModule' || act === 'stowModule' || act === 'toggleBoosterModule'
+            || act === 'repairDockedModules' || act === 'selectCockpitModule') {
+            this.submit(entry, act);
+          } else if (act === 'decoupleModule') {
+            this.confirmation.open({ message: `${moduleId} を作動させますか？` }, (confirmed) => {
+              if (!confirmed) return;
+              this.submit(entry, 'decoupleModule');
+            });
+          } else if (act === 'dockModule') {
+            if (entry.candidates === null) entry.candidates = this.dockingCandidates(ship, moduleId);
+            else entry.candidates = null;
+            this.syncEntry(entry);
+          } else if (act === 'cancelDockCandidates') {
+            entry.candidates = null;
+            this.syncEntry(entry);
+          } else if (act.startsWith('dockCandidate:')) {
+            // 評価済みの候補から選んだ相手へ、接舷の命令を送る。
+            const index = Number(act.slice('dockCandidate:'.length));
+            const candidate = entry.candidates?.[index];
+            if (candidate === undefined) return;
+            const completion = new CommandCompletion();
+            this.pending.add({ entry, action: 'dockCandidate', completion, closeOnSuccess: [...this.windows.values()] });
+            this.commands.dock(ship, moduleId, candidate.ship, candidate.moduleId, completion);
+          } else if (act === 'startConstructionModule') {
+            if (!this.enterCombatView()) {
+              this.hud.hint('戦闘ビューへ切り替えられません', undefined, 'warn');
+            } else if (this.constructionEntry.startAt(ship, moduleId)) {
+              this.close();
+              this.closeOtherWindows();
+            }
+          } else if (act === 'undockModule') {
+            if (this.undockProducesMaterial(ship, moduleId)) {
+              this.confirmation.open(
+                { message: 'コックピットがないため操縦不能な物資として分離します。続けますか？' },
+                (confirmed) => { if (confirmed) this.submit(entry, 'undockModule'); },
+              );
+            } else this.submit(entry, 'undockModule');
+          }
+        },
+      },
     );
     const entry: ModuleWindowEntry = { win, ship, moduleId, candidates: null };
-    win.onSelect = (act) => {
-      if (ship.assembly.module(moduleId) === null) return;
-      // 確認不要な操作はそのまま命令へ送る。
-      if (act === 'deployModule' || act === 'stowModule' || act === 'toggleBoosterModule'
-        || act === 'repairDockedModules' || act === 'selectCockpitModule') {
-        this.submit(entry, act);
-      } else if (act === 'decoupleModule') {
-        this.confirmation.open({ message: `${moduleId} を作動させますか？` }, (confirmed) => {
-          if (!confirmed) return;
-          this.submit(entry, 'decoupleModule');
-        });
-      } else if (act === 'dockModule') {
-        if (entry.candidates === null) entry.candidates = this.dockingCandidates(ship, moduleId);
-        else entry.candidates = null;
-        this.syncEntry(entry);
-      } else if (act === 'cancelDockCandidates') {
-        entry.candidates = null;
-        this.syncEntry(entry);
-      } else if (act.startsWith('dockCandidate:')) {
-        // 評価済みの候補から選んだ相手へ、接舷の命令を送る。
-        const index = Number(act.slice('dockCandidate:'.length));
-        const candidate = entry.candidates?.[index];
-        if (candidate === undefined) return;
-        const completion = new CommandCompletion();
-        this.pending.add({ entry, action: 'dockCandidate', completion, closeOnSuccess: [...this.windows.values()] });
-        this.commands.dock(ship, moduleId, candidate.ship, candidate.moduleId, completion);
-      } else if (act === 'startConstructionModule') {
-        if (!this.enterCombatView()) {
-          this.hud.hint('戦闘ビューへ切り替えられません', undefined, 'warn');
-        } else if (this.constructionEntry.startAt(ship, moduleId)) {
-          this.close();
-          this.closeOtherWindows();
-        }
-      } else if (act === 'undockModule') {
-        if (this.undockProducesMaterial(ship, moduleId)) {
-          this.confirmation.open(
-            { message: 'コックピットがないため操縦不能な物資として分離します。続けますか？' },
-            (confirmed) => { if (confirmed) this.submit(entry, 'undockModule'); },
-          );
-        } else this.submit(entry, 'undockModule');
-      }
-    };
     return entry;
     });
   }

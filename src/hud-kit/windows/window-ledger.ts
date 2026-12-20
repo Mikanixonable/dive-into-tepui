@@ -6,17 +6,17 @@ export class WindowLedger<A extends string, E extends { readonly win: PropertyWi
   private readonly entries = new Map<string, E>();
 
   // key の窓を開く。既に開いていれば (clientX, clientY) へ動かして最前面に出すだけにする。
-  // build は新しく開くときの窓と台帳項を組む(組む中で onSelect などを付けてよい)。
-  public open(key: string, clientX: number, clientY: number, build: () => E): void {
+  // build は新しく開くときの窓と台帳項を組む。引数の onClose は窓の組み立て時に渡す
+  // 受け口で、閉じた窓を台帳から外す。
+  public open(key: string, clientX: number, clientY: number, build: (onClose: () => void) => E): void {
     const existing = this.entries.get(key);
     if (existing !== undefined) {
       existing.win.moveTo(clientX, clientY);
       existing.win.bringToFront();
       return;
     }
-    const entry = build();
+    const entry = build(() => { this.entries.delete(key); });
     this.entries.set(key, entry);
-    entry.win.onClose = () => { this.entries.delete(key); };
   }
 
   public get(key: string): E | null { return this.entries.get(key) ?? null; }

@@ -107,7 +107,12 @@ export class PlanEditor {
   ) {
     // マップ上の操作物(ノードギズモ・軌道メニュー・3D 矢印・Δv アーム)
     this.nodeGizmo = new NodeGizmo(this.hud.layers.marker, this.hud.overlayManager);
-    this.orbitMenu = new ContextMenu<KinematicState, MenuAction>(this.hud.overlayManager);
+    this.orbitMenu = new ContextMenu<KinematicState, MenuAction>(this.hud.overlayManager, {
+      onSelect: (act, state) => {
+        if (act === 'warp') this.warpTo(state.t);
+        else if (act === 'delete') this.deleteSelectedNodeOrPlan();
+      },
+    });
     this.gizmo3d = new PlanGizmo3D(scene);
     this.axisDrag = new AxisDragGizmo(
       (state) => bodyStateFor(state, this.celestialBodies),
@@ -121,11 +126,7 @@ export class PlanEditor {
       onPositionInputChange: (secondsFromNow) => this.setSelectedNodeTime(secondsFromNow),
     });
 
-    // メニューとギズモのコールバック
-    this.orbitMenu.onSelect = (act, state) => {
-      if (act === 'warp') this.warpTo(state.t);
-      else if (act === 'delete') this.deleteSelectedNodeOrPlan();
-    };
+    // ギズモのコールバック
     this.wireNodeGizmo();
   }
 

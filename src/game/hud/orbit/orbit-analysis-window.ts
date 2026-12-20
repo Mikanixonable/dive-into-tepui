@@ -54,9 +54,9 @@ export class OrbitAnalysisWindow {
     this.win = new DraggableWindow(
       clientX, clientY,
       { title: '軌道分析', initiallyClipped: true, unclippedWindowGroup: UNCLIPPED_WINDOW_GROUP }, overlayManager,
+      { onClose },
     );
     this.win.element.classList.add('orbit-analysis');
-    this.win.onClose = onClose;
 
     // 3タブを積み、選択中の1つだけが見える状態にする。
     this.tabs = [this.altitudeTab, new ApproachTab(), new ProjectionTab()];

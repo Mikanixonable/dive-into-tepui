@@ -75,7 +75,10 @@ export class ViewBadge {
     container: HTMLElement, overlayManager: OverlayManager,
     private readonly commands: Pick<ViewCommands, 'select'>,
   ) {
-    this.menu = new ContextMenu<true, ViewMode>(overlayManager);
+    this.menu = new ContextMenu<true, ViewMode>(overlayManager, {
+      onSelect: (act) => { this.commands.select(act); },
+      onClose: () => this.viewButton.element.setAttribute('aria-expanded', 'false'),
+    });
     // モード名・ビュー切替ボタンと、現在値がある対象欄を横に並べる。
     container.setAttribute('role', 'navigation');
     container.setAttribute('aria-label', 'ビュー切り替え');
@@ -94,9 +97,6 @@ export class ViewBadge {
     this.controlEl = appendField(container, 'Control');
     this.targetEl = appendField(container, 'Target');
     this.el = container;
-
-    this.menu.onSelect = (act) => { this.commands.select(act); };
-    this.menu.onClose = () => this.viewButton.element.setAttribute('aria-expanded', 'false');
   }
 
   // 遷移メニューを片付け、container へ足した中身を取り除く。

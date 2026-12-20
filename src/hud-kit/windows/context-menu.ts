@@ -73,6 +73,14 @@ export interface MenuItem<A extends string = string> {
   readonly keepOpen?: boolean;
 }
 
+// メニューの操作の受け口。組み立て時に渡す。
+export interface ContextMenuCallbacks<T, A extends string = string> {
+  // 項目が選ばれたときに、項目の act と開いた対象を渡して呼ばれる。
+  readonly onSelect: (act: A, target: T) => void;
+  // 開いていたメニューが閉じたときに呼ばれる。
+  readonly onClose?: () => void;
+}
+
 export class ContextMenu<T, A extends string = string> implements OverlayHandle {
   private static nextId = 0;
   private readonly overlayId: string;
@@ -86,12 +94,13 @@ export class ContextMenu<T, A extends string = string> implements OverlayHandle 
   private previouslyFocused: HTMLElement | null = null;
   private disposed = false;
   private readonly unsubscribeViewport: () => void;
-  public onSelect: ((act: A, target: T) => void) | null = null;
-  public onClose: (() => void) | null = null;
 
   // メニュー要素を組み立て、overlayManager へ登録する。要素は open されるまで DOM へ挿さず、
   // overlayManager が popup の層へ置く。
-  public constructor(private readonly overlayManager: OverlayManager) {
+  public constructor(
+    private readonly overlayManager: OverlayManager,
+    private readonly callbacks: ContextMenuCallbacks<T, A>,
+  ) {
     this.overlayId = `ctx-menu-${ContextMenu.nextId++}`;
     injectCommonUiStyle();
     injectOnce('ctx-menu', STYLE);
@@ -120,7 +129,7 @@ export class ContextMenu<T, A extends string = string> implements OverlayHandle 
       if (it.shortcut !== code) continue;
       const t = this.target;
       this.close();
-      if (t !== null && it.act !== undefined) this.onSelect?.(it.act, t);
+      if (t !== null && it.act !== undefined) this.callbacks.onSelect(it.act, t);
       return true;
     }
     return false;
@@ -179,7 +188,7 @@ export class ContextMenu<T, A extends string = string> implements OverlayHandle 
       bindActivation(item, () => {
         const t = this.target;
         this.close();
-        if (t !== null && it.act !== undefined) this.onSelect?.(it.act, t);
+        if (t !== null && it.act !== undefined) this.callbacks.onSelect(it.act, t);
       });
       item.addEventListener('focus', () => this.setRovingItem(item));
       this.el.appendChild(item);
@@ -242,7 +251,7 @@ export class ContextMenu<T, A extends string = string> implements OverlayHandle 
     const focusTarget = this.previouslyFocused;
     this.previouslyFocused = null;
     if (focusTarget?.isConnected) focusTarget.focus({ preventScroll: true });
-    if (wasOpen) this.onClose?.();
+    if (wasOpen) this.callbacks.onClose?.();
   }
 
   // 開いていれば閉じ、要素とビューポート変化の購読を取り除く。以後このインスタンスは使えない。

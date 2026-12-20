@@ -81,6 +81,17 @@ export interface ReclampingWindow {
   reclamp(): void;
 }
 
+// ウィンドウの操作の受け口。組み立て時に渡す。
+export interface DraggableWindowCallbacks {
+  // 閉じられた(dispose 済み)ことを知らせる。ESC・外側クリック・✕ ボタンの
+  // どの経路で閉じても等しく発火する。
+  readonly onClose: () => void;
+  // クリップ状態が変わったときに呼ばれる。一覧表示等の追従に利用する。
+  readonly onClipChange?: (clipped: boolean) => void;
+  // 項目ショートカットの一致判定。一致したら true を返す。
+  readonly onShortcut?: (code: string) => boolean;
+}
+
 export class DraggableWindow implements OverlayHandle {
   private static nextId = 0;
   private static readonly UNSET = Symbol('unset');
@@ -98,19 +109,12 @@ export class DraggableWindow implements OverlayHandle {
 
   private readonly unsubscribeViewport: () => void;
 
-  // 閉じられた(dispose 済み)ことを通知するコールバック。ESC・外側クリック・✕ ボタンの
-  // どの経路で閉じても等しく発火する。
-  public onClose: (() => void) | null = null;
-  // クリップ状態変更の通知コールバック。一覧表示等の追従に利用する。
-  public onClipChange: ((clipped: boolean) => void) | null = null;
-  // 項目ショートカットの一致判定コールバック。一致したら true を返す。
-  public onShortcut: ((code: string) => boolean) | null = null;
-
   // clientX/clientY を左上角として開く。visual-viewport.ts のビューポート変化通知を購読し、
   // overlayManager へ登録する。要素は overlayManager が window の層へ置く。
   public constructor(
     clientX: number, clientY: number,
     private readonly options: DraggableWindowOptions, private readonly overlayManager: OverlayManager,
+    private readonly callbacks: DraggableWindowCallbacks,
   ) {
     this.overlayId = `dg-window-${DraggableWindow.nextId++}`;
     this._clipped = options.initiallyClipped ?? false;
@@ -190,10 +194,10 @@ export class DraggableWindow implements OverlayHandle {
 
   // OverlayHandle 実装: クリップ中は受け付けない — 一時ウィンドウは高々1枚なので、
   // クリップされていないウィンドウどうしがキーを取り合うことはない。項目の一致判定は
-  // onShortcut コールバックへ委譲する。
+  // callbacks.onShortcut へ委譲する。
   public handleShortcut(code: string): boolean {
     if (this._clipped) return false;
-    return this.onShortcut?.(code) ?? false;
+    return this.callbacks.onShortcut?.(code) ?? false;
   }
 
   // 現在のクリップ状態から overlayManager へ渡す宣言を組む。unclippedWindowGroup が無ければ
@@ -241,13 +245,13 @@ export class DraggableWindow implements OverlayHandle {
   }
 
   // ボタンの見た目を切り替え、overlayManager 上の宣言を今のクリップ状態へ更新したうえで
-  // onClipChange を発火する。
+  // callbacks.onClipChange を発火する。
   public setClipped(clipped: boolean): void {
     if (clipped === this._clipped) return;
     this._clipped = clipped;
     this.clipBtn.element.classList.toggle('clipped', clipped);
     this.overlayManager.reconfigure(this.overlayId, this.currentSpec());
-    this.onClipChange?.(clipped);
+    this.callbacks.onClipChange?.(clipped);
   }
 
   // window レイヤ内で最前面にする。台帳の順も一緒に動くので、ESC・ショートカットの
@@ -283,10 +287,10 @@ export class DraggableWindow implements OverlayHandle {
     this.element.remove();
   }
 
-  // OverlayHandle 実装: ✕ ボタンと同一経路で破棄し、onClose を発火する。
+  // OverlayHandle 実装: ✕ ボタンと同一経路で破棄し、callbacks.onClose を発火する。
   // ESC・外側クリックいずれで閉じてもここを経由するため、発火経路は一本化される。
   public close(): void {
     this.dispose();
-    this.onClose?.();
+    this.callbacks.onClose();
   }
 }

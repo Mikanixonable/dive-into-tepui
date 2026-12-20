@@ -37,8 +37,9 @@ export class ObjectWindows implements PropertyWindowOpener {
     private readonly displayWindowController: Pick<DisplayWindowController, 'current'>,
     private readonly actions: ObjectWindowActions,
   ) {
-    this.menu = new ContextMenu<InspectedObject, MenuAction>(hud.overlayManager);
-    this.menu.onSelect = (act, target) => this.actions.runAct(target, act);
+    this.menu = new ContextMenu<InspectedObject, MenuAction>(hud.overlayManager, {
+      onSelect: (act, target) => this.actions.runAct(target, act),
+    });
   }
 
   // 指定された ID の敵のプロパティウィンドウを開く。既に消えていれば開かない。
@@ -57,20 +58,22 @@ export class ObjectWindows implements PropertyWindowOpener {
   // 開いていればその窓をクリック位置へ動かして最前面に出す。
   public open(clientX: number, clientY: number, target: InspectedObject): void {
     const key = target.id;
-    this.windows.open(key, clientX, clientY, () => {
+    this.windows.open(key, clientX, clientY, (onClose) => {
       const content = this.actions.buildContent(
         target, this.displayWindowController.current.simTime, this,
       );
-      const w = new PropertyWindow<MenuAction>(
+      const w: PropertyWindow<MenuAction> = new PropertyWindow<MenuAction>(
         clientX, clientY, content,
-        this.hud.overlayManager, UNCLIPPED_WINDOW_GROUP,
+        this.hud.overlayManager, {
+          onClose,
+          onSelect: (act, keepOpen) => {
+            this.actions.runAct(entry.target, act);
+            // 「削除」は対象自体が消えるので、クリップ済みの窓でも閉じる。
+            if (act === 'delete' || (!w.clipped && !keepOpen)) this.windows.close(key);
+          },
+        }, UNCLIPPED_WINDOW_GROUP,
       );
       const entry: WindowEntry = { win: w, target };
-      w.onSelect = (act, keepOpen) => {
-        this.actions.runAct(entry.target, act);
-        // 「削除」は対象自体が消えるので、クリップ済みの窓でも閉じる。
-        if (act === 'delete' || (!w.clipped && !keepOpen)) this.windows.close(key);
-      };
       return entry;
     });
   }

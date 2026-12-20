@@ -107,13 +107,14 @@ export class NodeGizmo {
     this.axisLayer = document.createElement('div');
     this.root.appendChild(this.axisLayer);
 
-    this.menu = new ContextMenu<number, MenuAction>(overlayManager);
     // メニュー選択を対応するノード操作コールバックへ橋渡しする。
-    this.menu.onSelect = (act, idx) => {
-      if (act === 'warp') this.onMenuWarpTo?.(idx);
-      else if (act === 'delete') this.onMenuDelete?.(idx);
-      else if (act === 'focus') this.onMenuFocus?.(idx);
-    };
+    this.menu = new ContextMenu<number, MenuAction>(overlayManager, {
+      onSelect: (act, idx) => {
+        if (act === 'warp') this.onMenuWarpTo?.(idx);
+        else if (act === 'delete') this.onMenuDelete?.(idx);
+        else if (act === 'focus') this.onMenuFocus?.(idx);
+      },
+    });
   }
 
   // 指定ノードに対するコンテキストメニューを開く。
