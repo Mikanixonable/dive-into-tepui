@@ -41,12 +41,16 @@ export function zeroVelocityJacobiAt(s: ZeroVelocitySettings, point: LagrangeLab
   return lagrangePointJacobi(system, point);
 }
 
+// 節の操作の受け手。確定した値を所有者へ知らせる。
+interface ZeroVelocitySectionCallbacks {
+  // 書き換わった項目だけを載せて呼ばれる。
+  readonly onChange: (change: Partial<ZeroVelocitySettings>) => void;
+  // ラグランジュ点ボタンが押されたときに、その点で呼ばれる。
+  readonly onSnapToLagrange: (point: LagrangeLabel) => void;
+}
+
 export class ZeroVelocitySection {
   public readonly element: HTMLElement;
-  // 書き換わった項目だけを載せて呼ばれる。
-  public onChange: ((change: Partial<ZeroVelocitySettings>) => void) | null = null;
-  // ラグランジュ点ボタンが押されたときに、その点で呼ばれる。
-  public onSnapToLagrange: ((point: LagrangeLabel) => void) | null = null;
 
   private readonly switches: readonly (readonly [keyof ZeroVelocitySettings, ToggleSwitch])[];
   private readonly multipleSwitch: ToggleSwitch;
@@ -59,7 +63,10 @@ export class ZeroVelocitySection {
   private readonly opacityField: ValueField;
 
   // initial の状態で節の DOM 一式を組み立てる。
-  public constructor(initial: ZeroVelocitySettings) {
+  public constructor(
+    initial: ZeroVelocitySettings,
+    private readonly callbacks: ZeroVelocitySectionCallbacks,
+  ) {
     // 節見出し。
     this.element = document.createElement('div');
     this.element.className = 'orbit-guide-section-divider-wrap';
@@ -70,11 +77,11 @@ export class ZeroVelocitySection {
 
     // 断面ゲートと表示方式。
     this.switches = this.buildGateSwitches(this.element);
-    this.multipleSwitch = new ToggleSwitch('多数の曲線を表示', (multiple) => this.onChange?.({ multiple }));
+    this.multipleSwitch = new ToggleSwitch('多数の曲線を表示', (multiple) => this.callbacks.onChange({ multiple }));
     this.element.appendChild(this.multipleSwitch.element);
 
     // ヤコビ定数とラグランジュ点スナップ。
-    this.jacobiField = buildValueField('ヤコビ定数', JACOBI_MAPPING, (jacobi) => this.onChange?.({ jacobi }));
+    this.jacobiField = buildValueField('ヤコビ定数', JACOBI_MAPPING, (jacobi) => this.callbacks.onChange({ jacobi }));
     this.element.appendChild(this.jacobiField.row);
     this.buildLagrangeRow(this.element);
 
@@ -86,7 +93,7 @@ export class ZeroVelocitySection {
     this.countField = range.countField;
     this.countRow = range.countField.row;
 
-    this.opacityField = buildValueField('透明度', OPACITY_MAPPING, (opacity) => this.onChange?.({ opacity }));
+    this.opacityField = buildValueField('透明度', OPACITY_MAPPING, (opacity) => this.callbacks.onChange({ opacity }));
     this.element.appendChild(this.opacityField.row);
 
     this.sync(initial);
@@ -96,7 +103,7 @@ export class ZeroVelocitySection {
   private buildGateSwitches(parent: HTMLElement): readonly (readonly [keyof ZeroVelocitySettings, ToggleSwitch])[] {
     const switches: (readonly [keyof ZeroVelocitySettings, ToggleSwitch])[] = [];
     for (const [key, label] of ZERO_VELOCITY_SECTION_ROWS) {
-      const sw = new ToggleSwitch(label, (on) => this.onChange?.({ [key]: on }));
+      const sw = new ToggleSwitch(label, (on) => this.callbacks.onChange({ [key]: on }));
       parent.appendChild(sw.element);
       switches.push([key, sw]);
     }
@@ -108,7 +115,7 @@ export class ZeroVelocitySection {
     const row = document.createElement('div');
     row.className = 'w-group orbit-guide-toggle-row';
     for (const point of LAGRANGE_POINTS) {
-      const btn = new Button(point, () => this.onSnapToLagrange?.(point));
+      const btn = new Button(point, () => this.callbacks.onSnapToLagrange(point));
       row.appendChild(btn.element);
     }
     parent.appendChild(row);
@@ -119,9 +126,9 @@ export class ZeroVelocitySection {
     const row = document.createElement('div');
     row.className = 'orbit-guide-zero-velocity-range';
     // 下限・上限は互いに独立して動かせる。大小関係を整えるのは設定を組み直す側が行う。
-    const minField = buildValueField('ヤコビ定数(下限)', JACOBI_MAPPING, (v) => this.onChange?.({ jacobiMin: v }));
-    const maxField = buildValueField('ヤコビ定数(上限)', JACOBI_MAPPING, (v) => this.onChange?.({ jacobiMax: v }));
-    const countField = buildValueField('本数', ZERO_VELOCITY_COUNT_MAPPING, (count) => this.onChange?.({ count: Math.round(count) }));
+    const minField = buildValueField('ヤコビ定数(下限)', JACOBI_MAPPING, (v) => this.callbacks.onChange({ jacobiMin: v }));
+    const maxField = buildValueField('ヤコビ定数(上限)', JACOBI_MAPPING, (v) => this.callbacks.onChange({ jacobiMax: v }));
+    const countField = buildValueField('本数', ZERO_VELOCITY_COUNT_MAPPING, (count) => this.callbacks.onChange({ count: Math.round(count) }));
     row.appendChild(minField.row);
     row.appendChild(maxField.row);
     row.appendChild(countField.row);

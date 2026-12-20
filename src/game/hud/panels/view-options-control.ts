@@ -19,49 +19,46 @@ export class ViewOptionsControl {
     root: HTMLElement, collapse: PanelCollapse, settings: ViewOptionsSettings,
     orbitGuide: OrbitGuideSource, orbitGuideCommands: OrbitGuideCommands,
   ) {
-    this.panel = new ViewOptionsPanel(root, collapse, catalogFamilyIndex());
-
-    // 対象クラスのラベル・軌道線。互いに独立したトグルとして書き戻す。
-    this.panel.onMapDisplayToggle = (key, on) => {
-      const next = { ...settings.mapDisplay.current, [key]: on };
-      settings.onMapDisplayChange(next);
-      this.panel.setMapDisplayToggles(next);
-    };
-    this.panel.setMapDisplayToggles(settings.mapDisplay.current);
-
-    this.panel.onRenderStyleChange = (style) => {
-      settings.onRenderStyleChange(style);
-      this.panel.setRenderStyle(style);
-    };
-    this.panel.setRenderStyle(settings.renderStyle.current);
-
-    // 天球グリッド。行見出しと面・極・網は、互いに独立したトグルとして書き戻す。
-    this.panel.onGridToggle = (key, on) => {
-      const next = { ...settings.grid.current, [key]: on };
-      settings.onGridChange(next);
-      this.panel.setGridVisibility(next);
-    };
-    this.panel.setGridVisibility(settings.grid.current);
-
-    // 軌道ガイド(ゼロ速度曲線を含む)。編集結果は範囲・本数を丸めてから書き戻す。
-    this.panel.onOrbitGuideChange = (edited) => {
-      const next = normalizeOrbitGuideSettings(edited);
-      orbitGuideCommands.setSettings(next);
-      this.panel.setOrbitGuideSettings(next);
-    };
-    this.panel.setOrbitGuideSettings(orbitGuide.settings);
-
-    // タブの選択。セーブを跨いで共通なので、これも設定として書き戻す。
-    this.panel.onTabChange = (tab) => {
-      settings.onTabChange(tab);
-      this.panel.setSelectedTab(tab);
-    };
-    this.panel.setSelectedTab(settings.tab.current);
-    this.panel.onOrbitGuideGroupTabChange = (tab) => {
-      settings.onOrbitGuideGroupTabChange(tab);
-      this.panel.setOrbitGuideGroupTab(tab);
-    };
-    this.panel.setOrbitGuideGroupTab(settings.orbitGuideGroupTab.current);
+    const panel = new ViewOptionsPanel(root, collapse, catalogFamilyIndex(), {
+      // 対象クラスのラベル・軌道線。互いに独立したトグルとして書き戻す。
+      onMapDisplayToggle: (key, on) => {
+        const next = { ...settings.mapDisplay.current, [key]: on };
+        settings.onMapDisplayChange(next);
+        panel.setMapDisplayToggles(next);
+      },
+      onRenderStyleChange: (style) => {
+        settings.onRenderStyleChange(style);
+        panel.setRenderStyle(style);
+      },
+      // 天球グリッド。行見出しと面・極・網は、互いに独立したトグルとして書き戻す。
+      onGridToggle: (key, on) => {
+        const next = { ...settings.grid.current, [key]: on };
+        settings.onGridChange(next);
+        panel.setGridVisibility(next);
+      },
+      // 軌道ガイド(ゼロ速度曲線を含む)。編集結果は範囲・本数を丸めてから書き戻す。
+      onOrbitGuideChange: (edited) => {
+        const next = normalizeOrbitGuideSettings(edited);
+        orbitGuideCommands.setSettings(next);
+        panel.setOrbitGuideSettings(next);
+      },
+      // タブの選択。セーブを跨いで共通なので、これも設定として書き戻す。
+      onTabChange: (tab) => {
+        settings.onTabChange(tab);
+        panel.setSelectedTab(tab);
+      },
+      onOrbitGuideGroupTabChange: (tab) => {
+        settings.onOrbitGuideGroupTabChange(tab);
+        panel.setOrbitGuideGroupTab(tab);
+      },
+    });
+    this.panel = panel;
+    panel.setMapDisplayToggles(settings.mapDisplay.current);
+    panel.setRenderStyle(settings.renderStyle.current);
+    panel.setGridVisibility(settings.grid.current);
+    panel.setOrbitGuideSettings(orbitGuide.settings);
+    panel.setSelectedTab(settings.tab.current);
+    panel.setOrbitGuideGroupTab(settings.orbitGuideGroupTab.current);
   }
 
   // パネルを出すかどうかを切り替える。

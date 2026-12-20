@@ -58,13 +58,17 @@ function appendColumnLegend(parent: HTMLElement, columns: readonly ViewOptionCol
   parent.appendChild(heading);
 }
 
-export class GuideTab {
+// タブ操作の受け手。確定した値を所有者へ知らせる。
+interface GuideTabCallbacks {
   // 天球グリッド・星空のトグルが切り替わるたびに、その項目と ON/OFF で呼ばれる。
-  public onGridToggle: ((key: keyof CelestialGridVisibility, on: boolean) => void) | null = null;
+  readonly onGridToggle: (key: keyof CelestialGridVisibility, on: boolean) => void;
   // ゼロ速度曲線節が編集されるたびに、書き換わった項目だけを載せて呼ばれる。
-  public onZeroVelocityChange: ((change: Partial<ZeroVelocitySettings>) => void) | null = null;
+  readonly onZeroVelocityChange: (change: Partial<ZeroVelocitySettings>) => void;
   // ゼロ速度曲線節のラグランジュ点ボタンが押されたときに、その点で呼ばれる。
-  public onSnapToLagrange: ((point: LagrangeLabel) => void) | null = null;
+  readonly onSnapToLagrange: (point: LagrangeLabel) => void;
+}
+
+export class GuideTab {
 
   private readonly gridButtons: readonly (readonly [keyof CelestialGridVisibility, Button])[];
   private readonly gridCategoryButtons: readonly (readonly [keyof CelestialGridVisibility, Button, HTMLElement])[];
@@ -73,7 +77,7 @@ export class GuideTab {
   private readonly zeroVelocitySection: ZeroVelocitySection;
 
   // parent(ガイドタブの本体)の末尾へタブの内容を組み込む。
-  public constructor(parent: HTMLElement) {
+  public constructor(parent: HTMLElement, private readonly callbacks: GuideTabCallbacks) {
     const gridButtons: (readonly [keyof CelestialGridVisibility, Button])[] = [];
     const gridCategories: (readonly [keyof CelestialGridVisibility, Button, HTMLElement])[] = [];
 
@@ -125,9 +129,10 @@ export class GuideTab {
     starsRow.appendChild(starsControls);
     parent.appendChild(starsRow);
 
-    this.zeroVelocitySection = new ZeroVelocitySection(DEFAULT_ORBIT_GUIDE_SETTINGS.zeroVelocity);
-    this.zeroVelocitySection.onChange = (change) => this.onZeroVelocityChange?.(change);
-    this.zeroVelocitySection.onSnapToLagrange = (point) => this.onSnapToLagrange?.(point);
+    this.zeroVelocitySection = new ZeroVelocitySection(DEFAULT_ORBIT_GUIDE_SETTINGS.zeroVelocity, {
+      onChange: this.callbacks.onZeroVelocityChange,
+      onSnapToLagrange: this.callbacks.onSnapToLagrange,
+    });
     parent.appendChild(this.zeroVelocitySection.element);
 
     this.gridButtons = gridButtons;
@@ -167,7 +172,7 @@ export class GuideTab {
       const next = !(this.gridCurrent.get(key) ?? false);
       this.gridCurrent.set(key, next);
       btn.setOn(next);
-      this.onGridToggle?.(key, next);
+      this.callbacks.onGridToggle(key, next);
     });
     btn.element.title = description;
     btn.element.setAttribute('aria-label', description);

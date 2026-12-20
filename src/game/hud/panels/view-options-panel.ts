@@ -33,17 +33,21 @@ function buildTabBody(tab: ViewOptionsTab): HTMLElement {
   return el;
 }
 
-export class ViewOptionsPanel {
+// パネル操作の受け手。確定した値を所有者へ知らせる。
+interface ViewOptionsPanelCallbacks {
   // 対象タブのラベルか軌道線を切り替えるたびに、そのキーと新しい状態で呼ばれる。
-  public onMapDisplayToggle: ((key: keyof MapDisplayToggles, on: boolean) => void) | null = null;
-  public onGridToggle: ((key: keyof CelestialGridVisibility, on: boolean) => void) | null = null;
+  readonly onMapDisplayToggle: (key: keyof MapDisplayToggles, on: boolean) => void;
+  readonly onGridToggle: (key: keyof CelestialGridVisibility, on: boolean) => void;
   // 軌道ガイドタブかゼロ速度曲線節を編集するたびに、編集後の軌道ガイド設定全体で呼ばれる。
-  public onOrbitGuideChange: ((settings: OrbitGuideSettings) => void) | null = null;
+  readonly onOrbitGuideChange: (settings: OrbitGuideSettings) => void;
   // タブが選ばれたときに、選ばれたタブで呼ばれる。
-  public onTabChange: ((tab: ViewOptionsTab) => void) | null = null;
+  readonly onTabChange: (tab: ViewOptionsTab) => void;
   // 軌道ガイドタブの群タブが選ばれたときに、選ばれたタブで呼ばれる。
-  public onOrbitGuideGroupTabChange: ((tab: OrbitGuideGroupTab) => void) | null = null;
-  public onRenderStyleChange: ((style: RenderStyle) => void) | null = null;
+  readonly onOrbitGuideGroupTabChange: (tab: OrbitGuideGroupTab) => void;
+  readonly onRenderStyleChange: (style: RenderStyle) => void;
+}
+
+export class ViewOptionsPanel {
 
   private readonly tabBar: TabBar<ViewOptionsTab>;
   private readonly tabBodies: ReadonlyMap<ViewOptionsTab, HTMLElement>;
@@ -59,7 +63,8 @@ export class ViewOptionsPanel {
   public constructor(
     root: HTMLElement,
     collapse: PanelCollapse,
-    availableFamilies: ReadonlyMap<CatalogSystemId, readonly string[]> = new Map(),
+    availableFamilies: ReadonlyMap<CatalogSystemId, readonly string[]>,
+    private readonly callbacks: ViewOptionsPanelCallbacks,
   ) {
     // 殻は常設パネルと同じ PanelChrome。折りたたみの選択がまだ保存されていない
     // ときの既定値は展開(UI-DESIGN §5「表示/非表示と折りたたみは別軸」)。
@@ -86,11 +91,11 @@ export class ViewOptionsPanel {
     renderChoices.setAttribute('role', 'group');
     renderChoices.setAttribute('aria-label', '描画方式');
     const realistic = new Button('REALISTIC', () => {
-      this.onRenderStyleChange?.('realistic');
+      this.callbacks.onRenderStyleChange('realistic');
       this.setRenderStyle('realistic');
     }, undefined, 'dense');
     const schematic = new Button('SCHEMATIC', () => {
-      this.onRenderStyleChange?.('schematic');
+      this.callbacks.onRenderStyleChange('schematic');
       this.setRenderStyle('schematic');
     }, undefined, 'dense');
     realistic.element.classList.add('view-options-render-choice');
@@ -103,30 +108,31 @@ export class ViewOptionsPanel {
     renderRow.append(renderLabel, renderChoices);
     body.appendChild(renderRow);
 
-    this.tabBar = new TabBar<ViewOptionsTab>(TAB_ITEMS, (tab) => this.onTabChange?.(tab));
+    this.tabBar = new TabBar<ViewOptionsTab>(TAB_ITEMS, (tab) => this.callbacks.onTabChange(tab));
     this.tabBar.element.setAttribute('aria-label', '表示するものの種類');
     body.appendChild(this.tabBar.element);
 
     // 各タブの本体を組み、内装はタブ部品へ委譲する。
     const targetBody = buildTabBody('target');
     body.appendChild(targetBody);
-    this.targetTab = new TargetTab(targetBody);
-    this.targetTab.onToggle = (key, on) => this.onMapDisplayToggle?.(key, on);
+    this.targetTab = new TargetTab(targetBody, this.callbacks.onMapDisplayToggle);
 
     const guideBody = buildTabBody('guide');
     body.appendChild(guideBody);
-    this.guideTab = new GuideTab(guideBody);
-    this.guideTab.onGridToggle = (key, on) => this.onGridToggle?.(key, on);
-    this.guideTab.onZeroVelocityChange = (change) => this.commitZeroVelocity(change);
-    this.guideTab.onSnapToLagrange = (point) => this.commitZeroVelocity({
-      jacobi: zeroVelocityJacobiAt(this.orbitGuideTab.settings.zeroVelocity, point),
+    this.guideTab = new GuideTab(guideBody, {
+      onGridToggle: this.callbacks.onGridToggle,
+      onZeroVelocityChange: (change) => this.commitZeroVelocity(change),
+      onSnapToLagrange: (point) => this.commitZeroVelocity({
+        jacobi: zeroVelocityJacobiAt(this.orbitGuideTab.settings.zeroVelocity, point),
+      }),
     });
 
     const orbitBody = buildTabBody('orbit');
     body.appendChild(orbitBody);
-    this.orbitGuideTab = new OrbitGuideTab(availableFamilies);
-    this.orbitGuideTab.onSettingsChange = (settings) => this.commitOrbitGuide(settings);
-    this.orbitGuideTab.onGroupTabChange = (tab) => this.onOrbitGuideGroupTabChange?.(tab);
+    this.orbitGuideTab = new OrbitGuideTab(availableFamilies, {
+      onSettingsChange: (settings) => this.commitOrbitGuide(settings),
+      onGroupTabChange: this.callbacks.onOrbitGuideGroupTabChange,
+    });
     orbitBody.appendChild(this.orbitGuideTab.element);
 
     this.tabBodies = new Map([['target', targetBody], ['guide', guideBody], ['orbit', orbitBody]]);
@@ -136,7 +142,7 @@ export class ViewOptionsPanel {
   // 編集後の軌道ガイド設定を、軌道ガイドタブとゼロ速度曲線節の両方へ揃えてから通知する。
   private commitOrbitGuide(next: OrbitGuideSettings): void {
     this.setOrbitGuideSettings(next);
-    this.onOrbitGuideChange?.(next);
+    this.callbacks.onOrbitGuideChange(next);
   }
 
   // ゼロ速度曲線の設定を change の項目だけ書き換え、軌道ガイド設定全体として通知する。

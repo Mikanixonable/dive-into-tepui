@@ -105,10 +105,14 @@ function planPanelHtml(
   return s;
 }
 
+// パネル入力の受け手。確定した値を所有者へ知らせる。
+interface PlanPanelCallbacks {
+  readonly onDvInputChange: (pro: number, nrm: number, rad: number) => void;
+  readonly onPositionInputChange: (secondsFromNow: number) => void;
+}
+
 export class PlanPanel {
   public readonly dvButtons: DvButtons;
-  public onDvInputChange: ((pro: number, nrm: number, rad: number) => void) | null = null;
-  public onPositionInputChange: ((secondsFromNow: number) => void) | null = null;
 
   private readonly chrome: PanelChrome;
   private readonly body: HTMLElement;
@@ -126,7 +130,10 @@ export class PlanPanel {
   private readonly positionInput: ValueInput;
 
   // パネルの DOM を組み立て、右レールへ追加する。collapse は折りたたみトグルの配線役。
-  public constructor(panelRoot: HTMLElement, collapse: PanelCollapse) {
+  public constructor(
+    panelRoot: HTMLElement, collapse: PanelCollapse,
+    private readonly callbacks: PlanPanelCallbacks,
+  ) {
     // 殻は常設パネルと同じ PanelChrome。折りたたみトグルが付き、既定は展開。
     this.chrome = new PanelChrome(
       hudRail(panelRoot, 'right'), collapse, 'hud-plan', 'PLN', 'MANEUVER PLAN',
@@ -169,7 +176,7 @@ export class PlanPanel {
     const positionRow = document.createElement('div');
     positionRow.className = 'w-group';
     this.positionInput = buildNumericInput(positionRow, 'ΔT', 'var(--text)', () => {
-      this.onPositionInputChange?.(Number(this.positionInput.element.value));
+      this.callbacks.onPositionInputChange(Number(this.positionInput.element.value));
     });
     this.editForm.appendChild(positionRow);
 
@@ -183,7 +190,7 @@ export class PlanPanel {
 
     // 3成分をまとめて通知する(空欄は 0)
     const onInputChange = () => {
-      this.onDvInputChange?.(
+      this.callbacks.onDvInputChange(
         parseFloat(this.proInput.element.value) || 0,
         parseFloat(this.nrmInput.element.value) || 0,
         parseFloat(this.radInput.element.value) || 0,

@@ -116,9 +116,10 @@ export class PlanEditor {
     );
 
     // 計画パネルと、その入力欄の反映先
-    this.panel = new PlanPanel(this.hud.mapRoot, this.hud.panelCollapse);
-    this.panel.onDvInputChange = (pro, nrm, rad) => this.setNodeDvLocal(pro, nrm, rad);
-    this.panel.onPositionInputChange = (secondsFromNow) => this.setSelectedNodeTime(secondsFromNow);
+    this.panel = new PlanPanel(this.hud.mapRoot, this.hud.panelCollapse, {
+      onDvInputChange: (pro, nrm, rad) => this.setNodeDvLocal(pro, nrm, rad),
+      onPositionInputChange: (secondsFromNow) => this.setSelectedNodeTime(secondsFromNow),
+    });
 
     // メニューとギズモのコールバック
     this.orbitMenu.onSelect = (act, state) => {

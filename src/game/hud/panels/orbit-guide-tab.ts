@@ -85,10 +85,16 @@ function syncSharedKindFields(row: SharedKindFields, settings: GuideKindSharedSe
   row.reversedRow.classList.toggle('hidden', single);
 }
 
+// タブ操作の受け手。確定した値を所有者へ知らせる。
+interface OrbitGuideTabCallbacks {
+  // 操作で設定が変わるたびに、次の設定で呼ばれる。
+  readonly onSettingsChange: (settings: OrbitGuideSettings) => void;
+  // 群タブが選ばれたときに、選ばれたタブで呼ばれる。
+  readonly onGroupTabChange: (tab: OrbitGuideGroupTab) => void;
+}
+
 export class OrbitGuideTab {
   public readonly element: HTMLElement;
-  // 操作で設定が変わるたびに、次の設定で呼ばれる。
-  public onSettingsChange: ((settings: OrbitGuideSettings) => void) | null = null;
 
   private current: OrbitGuideSettings = DEFAULT_ORBIT_GUIDE_SETTINGS;
   private readonly kindDefs: ReadonlyMap<GuideGroupId, readonly KindDef[]>;
@@ -119,11 +125,11 @@ export class OrbitGuideTab {
   private readonly groupTabBar: TabBar<OrbitGuideGroupTab>;
   private readonly groupTabBodies: ReadonlyMap<OrbitGuideGroupTab, HTMLElement>;
   private readonly lineCountEl: HTMLElement;
-  // 群タブが選ばれたときに、選ばれたタブで呼ばれる。
-  public onGroupTabChange: ((tab: OrbitGuideGroupTab) => void) | null = null;
-
   // availableFamilies から種類・小題の定義一覧を組み、群タブと各行の DOM を組み立てる。
-  public constructor(availableFamilies: ReadonlyMap<CatalogSystemId, readonly string[]>) {
+  public constructor(
+    availableFamilies: ReadonlyMap<CatalogSystemId, readonly string[]>,
+    private readonly callbacks: OrbitGuideTabCallbacks,
+  ) {
     const defs = buildKindDefs(availableFamilies);
     this.kindDefs = defs.kinds;
     this.combinedDefs = defs.combined;
@@ -136,7 +142,7 @@ export class OrbitGuideTab {
 
     this.groupTabBar = new TabBar<OrbitGuideGroupTab>(
       ORBIT_GUIDE_GROUP_TABS.map((tab) => [tab, GROUP_TAB_LABEL[tab]] as const),
-      (tab) => this.onGroupTabChange?.(tab),
+      (tab) => this.callbacks.onGroupTabChange(tab),
     );
     this.groupTabBar.element.setAttribute('aria-label', '軌道の種類の群');
     this.element.appendChild(this.groupTabBar.element);
@@ -468,7 +474,7 @@ export class OrbitGuideTab {
   private commit(next: OrbitGuideSettings): void {
     this.current = next;
     this.syncAll();
-    this.onSettingsChange?.(this.current);
+    this.callbacks.onSettingsChange(this.current);
   }
 
   // 正本(this.current)から全ての行の見た目を引き直す。

@@ -57,8 +57,6 @@ function appendSectionDivider(parent: HTMLElement, title: string): void {
 }
 
 export class TargetTab {
-  // ラベルか軌道線のトグルが切り替わるたびに、そのキーと新しい状態で呼ばれる。
-  public onToggle: ((key: keyof MapDisplayToggles, on: boolean) => void) | null = null;
 
   private readonly parts: ChipPart[] = [];
   // 各トグルの現在値の鏡映し。押したときの次の状態と、なぞりで揃える要否を決めるのに使う。
@@ -67,8 +65,12 @@ export class TargetTab {
   // なぞりを終えた直後に起点へ届く click を1回だけ読み捨てる。
   private swallowClick: ChipPart | null = null;
 
-  // parent(対象タブの本体)の末尾へタブの内容を組み込む。
-  public constructor(parent: HTMLElement) {
+  // parent(対象タブの本体)の末尾へタブの内容を組み込む。onToggle はラベルか軌道線の
+  // トグルが切り替わるたびに、そのキーと新しい状態で呼ばれる。
+  public constructor(
+    parent: HTMLElement,
+    private readonly onToggle: (key: keyof MapDisplayToggles, on: boolean) => void,
+  ) {
     const groups: readonly { readonly title: string; readonly chips: readonly TargetClassChip[] }[] = [
       { title: '天体', chips: BODY_CLASS_CHIPS },
       { title: '機体と設備', chips: ENTITY_CHIPS },
@@ -167,7 +169,7 @@ export class TargetTab {
     if (this.isOn(key) === on) return;
     this.state.set(key, on);
     this.parts.find((p) => p.key === key)?.button.setOn(on);
-    this.onToggle?.(key, on);
+    this.onToggle(key, on);
   }
 
   // トグル key のいまの状態。
