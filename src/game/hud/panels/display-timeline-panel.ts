@@ -66,16 +66,19 @@ interface DisplayTimelinePanelState {
   readonly ticks: readonly DisplayTick[];
 }
 
-export class DisplayTimelinePanel {
-  public onDurationSelect: ((key: FixedDurationKey) => void) | null = null;
-  public onCustomDurationConfirm: ((sec: number) => void) | null = null;
-  public onTickLabelModeChange: ((mode: TickLabelMode) => void) | null = null;
-  public onShowElementTimesChange: ((show: boolean) => void) | null = null;
-  public onShowTicksChange: ((show: boolean) => void) | null = null;
-  public onSliderChange: ((t: number) => void) | null = null;
-  public onResetToNow: (() => void) | null = null;
-  public onJumpToTime: ((sec: number) => void) | null = null;
+// パネル操作の受け手。確定した値を所有者へ知らせる。
+interface DisplayTimelinePanelCallbacks {
+  readonly onDurationSelect: (key: FixedDurationKey) => void;
+  readonly onCustomDurationConfirm: (sec: number) => void;
+  readonly onTickLabelModeChange: (mode: TickLabelMode) => void;
+  readonly onShowElementTimesChange: (show: boolean) => void;
+  readonly onShowTicksChange: (show: boolean) => void;
+  readonly onSliderChange: (t: number) => void;
+  readonly onResetToNow: () => void;
+  readonly onJumpToTime: (sec: number) => void;
+}
 
+export class DisplayTimelinePanel {
   private readonly panel: HTMLElement;
   private readonly durationButton: Button;
   private readonly optionsButton: Button;
@@ -104,6 +107,7 @@ export class DisplayTimelinePanel {
   // overlayManager は帯を広げる行の ESC・外側クリックでの自動クローズを引き受ける役。
   public constructor(
     root: HTMLElement, collapse: PanelCollapse, private readonly overlayManager: OverlayManager,
+    private readonly callbacks: DisplayTimelinePanelCallbacks,
   ) {
     this.panel = document.createElement('div');
     this.panel.id = 'hud-predict';
@@ -142,14 +146,14 @@ export class DisplayTimelinePanel {
     sliderWrap.className = 'predict-slider-wrap';
     this.slider = new Slider(
       { min: 0, max: this.sliderSteps },
-      (value) => this.onSliderChange?.(value / this.sliderSteps),
+      (value) => this.callbacks.onSliderChange(value / this.sliderSteps),
     );
     this.slider.element.title = 'ドラッグ、またはトラックをクリックして表示時刻を選ぶ';
     sliderWrap.appendChild(this.slider.element);
     axis.appendChild(sliderWrap);
     strip.appendChild(axis);
 
-    const resetBtn = new Button('⏮', () => this.onResetToNow?.());
+    const resetBtn = new Button('⏮', () => this.callbacks.onResetToNow());
     resetBtn.element.classList.add('predict-reset', 'w-btn--icon');
     resetBtn.element.title = '現在に戻す';
     resetBtn.element.setAttribute('aria-label', '現在に戻す');
@@ -174,7 +178,7 @@ export class DisplayTimelinePanel {
     readout.appendChild(this.absoluteLabel);
     const jumpEditEl = document.createElement('span');
     jumpEditEl.className = 'w-duration-input hidden';
-    this.jumpToggle = new ToggleValueEdit(this.elapsedLabel, jumpEditEl, 'hour', (sec) => this.onJumpToTime?.(sec));
+    this.jumpToggle = new ToggleValueEdit(this.elapsedLabel, jumpEditEl, 'hour', (sec) => this.callbacks.onJumpToTime(sec));
     jumpEditEl.appendChild(this.jumpToggle.inputEl);
     readout.appendChild(jumpEditEl);
     strip.appendChild(readout);
@@ -190,8 +194,8 @@ export class DisplayTimelinePanel {
     this.rangeRow.className = 'predict-expand hidden';
     this.durationRow = new DurationPillRow<FixedDurationKey, DisplayDurationKey>(
       '期間', FIXED_DURATIONS,
-      (key) => this.onDurationSelect?.(key),
-      (sec) => this.onCustomDurationConfirm?.(sec),
+      (key) => this.callbacks.onDurationSelect(key),
+      (sec) => this.callbacks.onCustomDurationConfirm(sec),
       DISPLAY_DURATION_MIN, DISPLAY_DURATION_MAX,
     );
     this.rangeRow.appendChild(this.durationRow.element);
@@ -204,17 +208,17 @@ export class DisplayTimelinePanel {
     modeRow.className = 'w-pill-row';
     this.tickLabelModeSwitch = new ToggleSwitch(
       '目盛りを相対表記',
-      (on) => this.onTickLabelModeChange?.(on ? 'relative' : 'absolute'),
+      (on) => this.callbacks.onTickLabelModeChange(on ? 'relative' : 'absolute'),
     );
     modeRow.appendChild(this.tickLabelModeSwitch.element);
     this.showTicksSwitch = new ToggleSwitch(
       '目盛りを表示',
-      (on) => this.onShowTicksChange?.(on),
+      (on) => this.callbacks.onShowTicksChange(on),
     );
     modeRow.appendChild(this.showTicksSwitch.element);
     this.showElementTimesSwitch = new ToggleSwitch(
       '軌道要素の時刻を表示',
-      (on) => this.onShowElementTimesChange?.(on),
+      (on) => this.callbacks.onShowElementTimesChange(on),
     );
     modeRow.appendChild(this.showElementTimesSwitch.element);
     this.optionsRow.appendChild(modeRow);

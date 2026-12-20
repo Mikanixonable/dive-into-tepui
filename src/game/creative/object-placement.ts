@@ -83,8 +83,9 @@ export class ObjectPlacement {
   ) {
     this.previewView = new ObjectPlacementPreviewView(scene, PREVIEW_LINE_STYLE);
 
-    this.panel = new ObjectPlacerPanel(celestialSystem, hud.overlayManager);
-    this.panel.onConfirm = (name, form) => this.place(name, form);
+    this.panel = new ObjectPlacerPanel(
+      celestialSystem, hud.overlayManager, (name, form) => this.place(name, form),
+    );
   }
 
   // オブジェクト配置モーダルを開く。focusId が基準天体になれる ID なら、基準天体の初期選択に使う。

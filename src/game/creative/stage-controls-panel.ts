@@ -1,5 +1,5 @@
 // クリエイティブモードの「ステージ操作」パネル: 補給・波状攻撃のトグルと、手動スポーンの入力
-// (距離・敵の形状/色)の DOM と UI 状態を持ち、確定した値を onXxx のコールバックで知らせる。
+// (距離・敵の形状/色)の DOM と UI 状態を持ち、確定した値をコールバックで知らせる。
 import { Button, Pulldown, ToggleSwitch, ValueInput } from '../../hud-kit/widgets';
 import { PanelChrome, configurePanelRegion, type PanelCollapse } from '../hud/panel-chrome';
 
@@ -7,30 +7,34 @@ const STAGE_CONTROL_ENEMY_COLORS = [
   [0xff4a3d, '赤'], [0xff7a2d, '橙'], [0xe0409f, '桃'], [0xbf3dff, '紫'], [0x3dc6ff, '青'],
 ] as const;
 
+// パネル操作の受け手。確定した値を所有者へ知らせる。
+interface StageControlsPanelCallbacks {
+  readonly onToggleAmmoResupply: (on: boolean) => void;
+  readonly onToggleRcsFuelResupply: (on: boolean) => void;
+  readonly onToggleWaveAttack: (on: boolean) => void;
+  readonly onAddMagazine: () => void;
+  readonly onRefillFuel: () => void;
+  readonly onRefillBaseFuel: () => void;
+  readonly onSpawnDistanceChange: (distanceM: number) => void;
+  readonly onSpawnEnemy: (colorValue: string) => void;
+}
+
 export class StageControlsPanel {
   public readonly element: HTMLElement;
   private readonly chrome: PanelChrome;
   // setShipRequiredButtonsEnabled がまとめて有効/無効を切り替える対象。
   private readonly shipRequiredButtons: readonly Button[];
 
-  public onToggleAmmoResupply: ((on: boolean) => void) | null = null;
-  public onToggleRcsFuelResupply: ((on: boolean) => void) | null = null;
-  public onToggleWaveAttack: ((on: boolean) => void) | null = null;
-  public onAddMagazine: (() => void) | null = null;
-  public onRefillFuel: (() => void) | null = null;
-  public onRefillBaseFuel: (() => void) | null = null;
-  public onSpawnDistanceChange: ((distanceM: number) => void) | null = null;
-  public onSpawnEnemy: ((colorValue: string) => void) | null = null;
-
   // 入力欄が無効値を弾いたときに直前の有効値へ戻すための保持値。
   private spawnDistance: number;
 
-  // 各引数はパネルの初期値。以後の変更は onXxx コールバックで知らせる。
+  // 各引数はパネルの初期値。以後の変更は callbacks で知らせる。
   // parent はパネル自身の設置先、collapse は折りたたみトグルの配線役。
   public constructor(
     parent: HTMLElement, collapse: PanelCollapse,
     ammoResupplyEnabled: boolean, rcsFuelResupplyEnabled: boolean, waveAttackEnabled: boolean,
     initialSpawnDistance: number,
+    private readonly callbacks: StageControlsPanelCallbacks,
   ) {
     this.spawnDistance = initialSpawnDistance;
 
@@ -69,20 +73,20 @@ export class StageControlsPanel {
   private buildGeneralControls(
     body: HTMLElement, ammoResupplyEnabled: boolean, rcsFuelResupplyEnabled: boolean, waveAttackEnabled: boolean,
   ): { shipRequiredButtons: readonly Button[] } {
-    const ammoResupplyToggle = new ToggleSwitch('弾薬の自動投入', (on) => this.onToggleAmmoResupply?.(on));
+    const ammoResupplyToggle = new ToggleSwitch('弾薬の自動投入', (on) => this.callbacks.onToggleAmmoResupply(on));
     ammoResupplyToggle.setOn(ammoResupplyEnabled);
     body.appendChild(ammoResupplyToggle.element);
-    const rcsFuelResupplyToggle = new ToggleSwitch('RCS燃料の自動投入', (on) => this.onToggleRcsFuelResupply?.(on));
+    const rcsFuelResupplyToggle = new ToggleSwitch('RCS燃料の自動投入', (on) => this.callbacks.onToggleRcsFuelResupply(on));
     rcsFuelResupplyToggle.setOn(rcsFuelResupplyEnabled);
     body.appendChild(rcsFuelResupplyToggle.element);
-    const waveAttackToggle = new ToggleSwitch('敵の波状攻撃', (on) => this.onToggleWaveAttack?.(on));
+    const waveAttackToggle = new ToggleSwitch('敵の波状攻撃', (on) => this.callbacks.onToggleWaveAttack(on));
     waveAttackToggle.setOn(waveAttackEnabled);
     body.appendChild(waveAttackToggle.element);
-    const addMagazineButton = new Button('チェーンにマガジンを1つ追加', () => this.onAddMagazine?.());
+    const addMagazineButton = new Button('チェーンにマガジンを1つ追加', () => this.callbacks.onAddMagazine());
     body.appendChild(addMagazineButton.element);
-    const refillFuelButton = new Button('RCS燃料を満タンにする', () => this.onRefillFuel?.());
+    const refillFuelButton = new Button('RCS燃料を満タンにする', () => this.callbacks.onRefillFuel());
     body.appendChild(refillFuelButton.element);
-    const refillBaseFuelButton = new Button('基地の燃料を満タンにする', () => this.onRefillBaseFuel?.());
+    const refillBaseFuelButton = new Button('基地の燃料を満タンにする', () => this.callbacks.onRefillBaseFuel());
     body.appendChild(refillBaseFuelButton.element);
     const shipRequiredButtons = [addMagazineButton, refillFuelButton];
 
@@ -96,7 +100,7 @@ export class StageControlsPanel {
       const distance = Number(text);
       if (Number.isFinite(distance) && distance >= 0) {
         this.spawnDistance = distance;
-        this.onSpawnDistanceChange?.(distance);
+        this.callbacks.onSpawnDistanceChange(distance);
       }
       spawnDistanceInput.setValue(String(this.spawnDistance));
     });
@@ -119,7 +123,7 @@ export class StageControlsPanel {
     // 組み立て型の外観は色で選ぶ。
     const colorSelect = buildColorSelect('敵の色', STAGE_CONTROL_ENEMY_COLORS);
     section.appendChild(colorSelect.wrapper);
-    const spawnButton = new Button('敵をスポーン', () => this.onSpawnEnemy?.(colorSelect.getValue()));
+    const spawnButton = new Button('敵をスポーン', () => this.callbacks.onSpawnEnemy(colorSelect.getValue()));
     section.appendChild(spawnButton.element);
     return { element: section, spawnButton };
   }

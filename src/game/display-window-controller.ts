@@ -93,16 +93,17 @@ export class DisplayWindowController {
       tickLabelMode: selection.tickLabelMode, showElementTimes: selection.showElementTimes,
       epochUnixSec: this.epochUnixSec,
     };
-    this.panel = new DisplayTimelinePanel(hudRoot, collapse, overlayManager);
     // パネル操作を次の進行へ適用する命令へ結ぶ。
-    this.panel.onDurationSelect = (key) => this.commands.selectDuration(key);
-    this.panel.onCustomDurationConfirm = (sec) => this.commands.selectCustomDuration(sec);
-    this.panel.onTickLabelModeChange = (mode) => this.commands.setTickLabelMode(mode);
-    this.panel.onShowElementTimesChange = (show) => this.commands.setShowElementTimes(show);
-    this.panel.onShowTicksChange = (show) => this.commands.setShowTicks(show);
-    this.panel.onSliderChange = (t) => this.commands.setSliderT(t);
-    this.panel.onResetToNow = () => this.commands.setSliderT(0.5);
-    this.panel.onJumpToTime = (sec) => this.commands.jumpToTime(sec, this._current.duration);
+    this.panel = new DisplayTimelinePanel(hudRoot, collapse, overlayManager, {
+      onDurationSelect: (key) => this.commands.selectDuration(key),
+      onCustomDurationConfirm: (sec) => this.commands.selectCustomDuration(sec),
+      onTickLabelModeChange: (mode) => this.commands.setTickLabelMode(mode),
+      onShowElementTimesChange: (show) => this.commands.setShowElementTimes(show),
+      onShowTicksChange: (show) => this.commands.setShowTicks(show),
+      onSliderChange: (t) => this.commands.setSliderT(t),
+      onResetToNow: () => this.commands.setSliderT(0.5),
+      onJumpToTime: (sec) => this.commands.jumpToTime(sec, this._current.duration),
+    });
   }
 
   // 軌道フレームが選んでいる役割の公転が成立しなくなったら、慣性系へ落とす。

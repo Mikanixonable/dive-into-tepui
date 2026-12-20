@@ -109,15 +109,17 @@ export class CreativeStage extends Stage {
       hudRail(this._hud.mapRoot, 'right'), this._hud.panelCollapse,
       this.logistics.ammoResupplyEnabled, this.logistics.rcsFuelResupplyEnabled, this.waveAttackEnabled,
       this.manualSpawn.spawnDistance,
+      {
+        onToggleAmmoResupply: (on) => this.commands.setAmmoResupplyEnabled(on),
+        onToggleRcsFuelResupply: (on) => this.commands.setRcsFuelResupplyEnabled(on),
+        onToggleWaveAttack: (on) => this.commands.setWaveAttackEnabled(on),
+        onAddMagazine: () => this.commands.addMagazineToShip(),
+        onRefillFuel: () => this.commands.refillShipRcsFuel(),
+        onRefillBaseFuel: () => this.commands.refillBaseFuel(),
+        onSpawnDistanceChange: (distance) => this.commands.setSpawnDistance(distance),
+        onSpawnEnemy: (colorValue) => this.commands.spawnManualEnemy(colorValue),
+      },
     );
-    this.stageControlsPanel.onToggleAmmoResupply = (on) => this.commands.setAmmoResupplyEnabled(on);
-    this.stageControlsPanel.onToggleRcsFuelResupply = (on) => this.commands.setRcsFuelResupplyEnabled(on);
-    this.stageControlsPanel.onToggleWaveAttack = (on) => this.commands.setWaveAttackEnabled(on);
-    this.stageControlsPanel.onAddMagazine = () => this.commands.addMagazineToShip();
-    this.stageControlsPanel.onRefillFuel = () => this.commands.refillShipRcsFuel();
-    this.stageControlsPanel.onRefillBaseFuel = () => this.commands.refillBaseFuel();
-    this.stageControlsPanel.onSpawnDistanceChange = (distance) => this.commands.setSpawnDistance(distance);
-    this.stageControlsPanel.onSpawnEnemy = colorValue => this.commands.spawnManualEnemy(colorValue);
   }
 
   // 新しいランのステージを組む。

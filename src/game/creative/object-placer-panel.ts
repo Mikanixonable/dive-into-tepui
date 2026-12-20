@@ -93,8 +93,6 @@ export interface PlacementSection {
 }
 
 export class ObjectPlacerPanel implements OverlayHandle {
-  public onConfirm: ((name: string, form: ObjectPlacerForm) => void) | null = null;
-
   public get isOpen(): boolean { return this.overlayManager.isOverlayOpen(OVERLAY_ID); }
 
   private readonly panel: HTMLElement;
@@ -114,10 +112,11 @@ export class ObjectPlacerPanel implements OverlayHandle {
   private readonly unsubscribeViewport: () => void;
 
   // 物体配置パネルの DOM を組み立てる。要素は開くまで DOM へ挿さず、overlayManager が
-  // window の層へ置く。
+  // window の層へ置く。onConfirm は検証を通った配置の確定を受け取る。
   public constructor(
     celestialSystem: CelestialBodies,
     private readonly overlayManager: OverlayManager,
+    private readonly onConfirm: (name: string, form: ObjectPlacerForm) => void,
   ) {
     this.panel = document.createElement('div');
     this.panel.id = 'hud-object-placer';
@@ -207,7 +206,7 @@ export class ObjectPlacerPanel implements OverlayHandle {
   private confirm(): void {
     const name = this.nameInput.value.trim();
     const form = this.getForm();
-    this.onConfirm?.(name, form);
+    this.onConfirm(name, form);
     this.close();
   }
 
