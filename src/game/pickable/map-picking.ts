@@ -53,7 +53,27 @@ export class MapPicking {
     private readonly controlCommands: ControlSelectionCommands,
     private readonly displayWindowController: Pick<DisplayWindowController, 'current'>,
   ) {
-    this.objectPanel = new OrbitalObjectPanel(hud.mapRoot, hud.panelCollapse, celestialBodies);
+    // パネルからは、マップ上で隠れている対象でも id で操作できる(SPEC/MAP.md「軌道物体パネル」)。
+    // 押しただけでは操作対象を切り替えず、切り替えは onControl だけが行う。
+    this.objectPanel = new OrbitalObjectPanel(hud.mapRoot, hud.panelCollapse, celestialBodies, {
+      onFocus: (id) => {
+        this.focusOnly(id, this.findListPickable(id));
+      },
+      onControl: (id) => {
+        this.focusTarget(id, this.findListPickable(id));
+      },
+      onNavTarget: (id) => {
+        const target = this.findListPickable(id);
+        if (target && this.navTargetPresenter.canTarget(
+          id, this.roster, this.celestialBodies, this.displayWindowController.current.simTime)) {
+          this.navTargetCommands.toggle(id, target.name);
+        }
+      },
+      onSelectRight: (id, clientX, clientY) => {
+        const target = this.findListPickable(id);
+        if (target) this.objectWindows.open(clientX, clientY, target);
+      },
+    });
     this.orbitLineWindows = new OrbitLineWindows(
       hud, linePickables, pickables,
       (id, name) => {
@@ -62,25 +82,6 @@ export class MapPicking {
       },
       (clientX, clientY, target) => this.objectWindows.open(clientX, clientY, target),
     );
-    // パネルからは、マップ上で隠れている対象でも id で操作できる(SPEC/MAP.md「軌道物体パネル」)。
-    // 押しただけでは操作対象を切り替えず、切り替えは onControl だけが行う。
-    this.objectPanel.onFocus = (id) => {
-      this.focusOnly(id, this.findListPickable(id));
-    };
-    this.objectPanel.onControl = (id) => {
-      this.focusTarget(id, this.findListPickable(id));
-    };
-    this.objectPanel.onNavTarget = (id) => {
-      const target = this.findListPickable(id);
-      if (target && this.navTargetPresenter.canTarget(
-        id, this.roster, this.celestialBodies, this.displayWindowController.current.simTime)) {
-        this.navTargetCommands.toggle(id, target.name);
-      }
-    };
-    this.objectPanel.onSelectRight = (id, clientX, clientY) => {
-      const target = this.findListPickable(id);
-      if (target) this.objectWindows.open(clientX, clientY, target);
-    };
   }
 
   // パネルが指す id から被選択物を引く。見つからなければ null。

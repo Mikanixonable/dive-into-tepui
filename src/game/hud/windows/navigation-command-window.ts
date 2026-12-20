@@ -31,12 +31,16 @@ const STYLE = `
 #hud .navigation-command-message { color: var(--text-dim); font-size: var(--font-xs); padding: var(--space-2); }
 `;
 
-export class NavigationCommandWindow {
+// ウィンドウ操作の受け手。
+interface NavigationCommandWindowCallbacks {
   // 候補行が選ばれたときに呼ぶ。
-  public onChoose: ((candidate: TransferCandidate) => void) | null = null;
+  readonly onChoose: (candidate: TransferCandidate) => void;
   // Δv 上限の確定または「再求解」で呼ぶ。null は上限なし。
-  public onSolve: ((maxDeltaV: number | null) => void) | null = null;
-  public onClose: (() => void) | null = null;
+  readonly onSolve: (maxDeltaV: number | null) => void;
+  readonly onClose: () => void;
+}
+
+export class NavigationCommandWindow {
 
   private readonly win: DraggableWindow;
   private readonly deltaVInput: ValueInput;
@@ -47,6 +51,7 @@ export class NavigationCommandWindow {
   public constructor(
     overlayManager: OverlayManager,
     targetName: string, shipName: string, maxDeltaV: number | null,
+    private readonly callbacks: NavigationCommandWindowCallbacks,
   ) {
     injectOnce('navigation-command-window', STYLE);
     this.win = new DraggableWindow(
@@ -58,7 +63,7 @@ export class NavigationCommandWindow {
       overlayManager,
     );
     this.win.element.classList.add('navigation-command');
-    this.win.onClose = () => this.onClose?.();
+    this.win.onClose = callbacks.onClose;
 
     const body = document.createElement('div');
     body.className = 'navigation-command-body';
@@ -70,11 +75,11 @@ export class NavigationCommandWindow {
     constraint.appendChild(label);
     this.deltaVInput = new ValueInput(
       { type: 'number', min: 0, step: 10, placeholder: '無制限' },
-      () => this.onSolve?.(this.deltaVLimit()),
+      () => this.callbacks.onSolve(this.deltaVLimit()),
     );
     this.deltaVInput.setValue(maxDeltaV === null ? '' : String(Math.round(maxDeltaV)));
     constraint.appendChild(this.deltaVInput.element);
-    const resolveButton = new Button('再求解', () => this.onSolve?.(this.deltaVLimit()), undefined, ['dense', 'secondary']);
+    const resolveButton = new Button('再求解', () => this.callbacks.onSolve(this.deltaVLimit()), undefined, ['dense', 'secondary']);
     constraint.appendChild(resolveButton.element);
     body.appendChild(constraint);
 
@@ -116,7 +121,7 @@ export class NavigationCommandWindow {
       dv.className = 'navcmd-dv';
       dv.textContent = `Δv ${fmtSpeed(candidate.deltaV)} · 燃焼${candidate.nodes.length}回`;
       row.append(method, times, dv);
-      row.addEventListener('click', () => this.onChoose?.(candidate));
+      row.addEventListener('click', () => this.callbacks.onChoose(candidate));
       this.list.appendChild(row);
     }
   }

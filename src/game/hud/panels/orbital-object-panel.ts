@@ -39,15 +39,19 @@ interface StationView {
   readonly name: HTMLElement;
 }
 
-export class OrbitalObjectPanel {
+// パネル操作の受け手。対象は id で指す。
+interface OrbitalObjectPanelCallbacks {
   // id の対象へマップ視点のフォーカスを移す。
-  public onFocus: ((id: string) => void) | null = null;
+  readonly onFocus: (id: string) => void;
   // id の自艦へフォーカスを移し、操作対象にする。
-  public onControl: ((id: string) => void) | null = null;
+  readonly onControl: (id: string) => void;
   // id の対象をターゲットに設定/解除する。
-  public onNavTarget: ((id: string) => void) | null = null;
+  readonly onNavTarget: (id: string) => void;
   // id の対象のプロパティウィンドウを画面座標 (clientX, clientY) に開く。
-  public onSelectRight: ((id: string, clientX: number, clientY: number) => void) | null = null;
+  readonly onSelectRight: (id: string, clientX: number, clientY: number) => void;
+}
+
+export class OrbitalObjectPanel {
 
   private readonly panel: HTMLElement;
   private readonly body: HTMLElement;
@@ -74,7 +78,10 @@ export class OrbitalObjectPanel {
   private lastFocusId: string | null = null;
 
   // 見出し・路線図・軌道図・札・検索面を組んで root の右レールへ置く。隠した状態で始まる。
-  public constructor(root: HTMLElement, collapse: PanelCollapse, private readonly bodies: CelestialBodies) {
+  public constructor(
+    root: HTMLElement, collapse: PanelCollapse, private readonly bodies: CelestialBodies,
+    private readonly callbacks: OrbitalObjectPanelCallbacks,
+  ) {
     injectOnce('orbital-object-panel', ORBITAL_OBJECT_PANEL_STYLE);
     this.panel = document.createElement('div');
     this.panel.id = 'hud-orbital-objects';
@@ -137,9 +144,9 @@ export class OrbitalObjectPanel {
     this.diagram.append(this.rings, this.center.element, this.centerName);
 
     this.card = new OrbitalObjectCard(this.actions, {
-      target: (id) => this.onNavTarget?.(id),
-      control: (id) => this.onControl?.(id),
-      detail: (id, x, y) => this.onSelectRight?.(id, x, y),
+      target: (id) => this.callbacks.onNavTarget(id),
+      control: (id) => this.callbacks.onControl(id),
+      detail: (id, x, y) => this.callbacks.onSelectRight(id, x, y),
       closeBundle: () => { this.openBundleId = null; },
     });
     this.chartView.append(this.strip, kinds, this.diagram, this.card.element);
@@ -207,9 +214,9 @@ export class OrbitalObjectPanel {
 
   private readonly handlers: ObjectKeyHandlers = {
     focus: (id) => this.pick(id),
-    target: (id) => this.onNavTarget?.(id),
-    detail: (id, x, y) => this.onSelectRight?.(id, x, y),
-    control: (id) => this.onControl?.(id),
+    target: (id) => this.callbacks.onNavTarget(id),
+    detail: (id, x, y) => this.callbacks.onSelectRight(id, x, y),
+    control: (id) => this.callbacks.onControl(id),
   };
 
   // 中心天体の記号は系が変わっても同じ要素を使うので、操作する id はその時点の中心を引く。
@@ -219,7 +226,7 @@ export class OrbitalObjectPanel {
 
   // id の対象へフォーカスを移す。検索中なら図へ戻る。
   private pick(id: string): void {
-    this.onFocus?.(id);
+    this.callbacks.onFocus(id);
     if (this.search.isOpen) this.closeSearch();
   }
 

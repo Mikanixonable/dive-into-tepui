@@ -82,6 +82,7 @@ function createConstruction(
     queue,
     {
       element: { contains: () => false },
+      bindCallbacks: () => {},
       selectCatalogCategory: () => {},
       sync: (model: ShipConstructionPanelModel) => { lastModel = model; },
     } as unknown as ShipConstructionPanelPort,
@@ -574,6 +575,7 @@ export function register(): void {
       new CommandQueue(),
       {
         element: { contains: () => false },
+        bindCallbacks: () => {},
         selectCatalogCategory: () => {},
         sync: () => {},
       } as unknown as ShipConstructionPanelPort,

@@ -163,6 +163,32 @@ export interface ConstructionConfirmationPort {
   close(): void;
 }
 
+// 建造パネルの操作の受け手。パネルはランを跨いで残り、受け手はランごとに
+// 差し替わるため、束ごと付け外しする。
+export interface ShipConstructionPanelCallbacks {
+  readonly onSelectionChange: (definitionId: string) => void;
+  readonly onBlueprintHold: (blueprintId: string) => void;
+  readonly onCardDrag: (event: ConstructionCardDragEvent) => void;
+  readonly onBlueprintRename: (id: string, name: string) => void;
+  readonly onBlueprintDelete: (id: string) => void;
+  readonly onSlotChange: (slotId: string) => void;
+  readonly onPlace: () => void;
+  readonly onRemove: () => void;
+  readonly onDuplicate: () => void;
+  // 「付け替える」。選択中の先端部を手持ちにする。
+  readonly onReattach: () => void;
+  readonly onRelease: () => void;
+  readonly onRotate: (delta: 1 | -1) => void;
+  readonly onSwapEnds: () => void;
+  readonly onCycleSymmetry: () => void;
+  readonly onFocus: () => void;
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
+  readonly onJumpHistory: (index: number) => void;
+  readonly onFinish: () => void;
+  readonly onDiscard: () => void;
+}
+
 // 閉じた建造パネルへ同期する、何も持たない表示モデル。
 export function hiddenShipConstructionModel(): ShipConstructionPanelModel {
   return {

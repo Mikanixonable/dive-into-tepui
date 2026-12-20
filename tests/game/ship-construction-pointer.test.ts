@@ -340,6 +340,7 @@ export function register(): void {
       queue,
       {
         element: { contains: () => false },
+        bindCallbacks: () => {},
         selectCatalogCategory: () => {},
         sync: () => {},
       } as unknown as ShipConstructionPanelPort,

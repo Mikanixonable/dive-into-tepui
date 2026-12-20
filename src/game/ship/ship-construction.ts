@@ -30,7 +30,8 @@ import {
   type ConstructionCardDrag, type ConstructionCardDragEvent,
   type ConstructionConfirmationPort, type ConstructionDeniedRecord,
   type ConstructionHeld, type ConstructionHistoryView, type ConstructionOperationRecord,
-  type ConstructionSymmetry, type ShipConstructionPanelModel,
+  type ConstructionSymmetry, type ShipConstructionPanelCallbacks,
+  type ShipConstructionPanelModel,
 } from './ship-construction-types';
 import type { ShipBlueprintShelf } from './ship-blueprint';
 import {
@@ -59,27 +60,8 @@ interface ConstructionSession {
 
 export interface ShipConstructionPanelPort {
   readonly element: { contains(target: Node): boolean };
-  onSelectionChange: ((definitionId: string) => void) | null;
-  onBlueprintHold: ((blueprintId: string) => void) | null;
-  onCardDrag: ((event: ConstructionCardDragEvent) => void) | null;
-  onBlueprintRename: ((id: string, name: string) => void) | null;
-  onBlueprintDelete: ((id: string) => void) | null;
-  onSlotChange: ((slotId: string) => void) | null;
-  onPlace: (() => void) | null;
-  onRemove: (() => void) | null;
-  onDuplicate: (() => void) | null;
-  // 「付け替える」。選択中の先端部を手持ちにする。
-  onReattach: (() => void) | null;
-  onRelease: (() => void) | null;
-  onRotate: ((delta: 1 | -1) => void) | null;
-  onSwapEnds: (() => void) | null;
-  onCycleSymmetry: (() => void) | null;
-  onFocus: (() => void) | null;
-  onUndo: (() => void) | null;
-  onRedo: (() => void) | null;
-  onJumpHistory: ((index: number) => void) | null;
-  onFinish: (() => void) | null;
-  onDiscard: (() => void) | null;
+  // 操作の受け手を付け替える。null で外す。
+  bindCallbacks(callbacks: ShipConstructionPanelCallbacks | null): void;
   // カタログの表示カテゴリをタブの並び順の index で選ぶ。
   selectCatalogCategory(index: number): void;
   sync(model: ShipConstructionPanelModel): void;
@@ -133,49 +115,51 @@ export class ShipConstruction implements OverlayHandle {
     this.commandOps = new ShipConstructionCommands(commands, notifier, confirmation, this);
     this.blueprintOps = new ShipConstructionBlueprints(blueprints, events, confirmation, this.commandOps, this);
     // パネルの操作を建造の各操作へ繋ぐ。
-    panel.onSelectionChange = (definitionId) => {
-      if (this.heldValue?.kind === 'catalog' && this.heldValue.definitionId === definitionId) {
-        this.release();
-      } else {
-        this.hold({ kind: 'catalog', definitionId });
-      }
-      this.syncPanel();
-    };
-    panel.onBlueprintHold = (blueprintId) => {
-      if (this.blueprintOps.heldBlueprintId === blueprintId && this.heldValue !== null) {
-        this.release();
-      } else {
-        this.holdBlueprint(blueprintId);
-      }
-    };
-    panel.onCardDrag = (event) => this.noteCardDrag(event);
-    panel.onBlueprintRename = (id, name) => this.renameBlueprint(id, name);
-    panel.onBlueprintDelete = (id) => this.deleteBlueprint(id);
-    panel.onSlotChange = (slotId) => {
-      this.setPointedTarget(slotId);
-      this.syncPanel();
-    };
-    panel.onPlace = () => {
-      // 手持ちが無く選択中のモジュールがあるとき、配置は付け替えとして働く。
-      if (this.heldValue !== null) this.placeAt();
-      else if (this.selectedId !== null && this.pointedId !== null) {
-        this.moveSelectedTo(this.pointedId);
-      }
-      this.syncPanel();
-    };
-    panel.onRemove = () => this.removeSelected();
-    panel.onDuplicate = () => this.duplicateSelected();
-    panel.onReattach = () => this.holdSelectedPiece();
-    panel.onRelease = () => this.release();
-    panel.onRotate = (delta) => this.rotate(delta);
-    panel.onSwapEnds = () => this.swapEnds();
-    panel.onCycleSymmetry = () => this.cycleSymmetry();
-    panel.onFocus = () => this.focus();
-    panel.onUndo = () => this.undo();
-    panel.onRedo = () => this.redo();
-    panel.onJumpHistory = (index) => this.jumpToHistory(index);
-    panel.onFinish = () => this.close();
-    panel.onDiscard = () => this.revertAll();
+    panel.bindCallbacks({
+      onSelectionChange: (definitionId) => {
+        if (this.heldValue?.kind === 'catalog' && this.heldValue.definitionId === definitionId) {
+          this.release();
+        } else {
+          this.hold({ kind: 'catalog', definitionId });
+        }
+        this.syncPanel();
+      },
+      onBlueprintHold: (blueprintId) => {
+        if (this.blueprintOps.heldBlueprintId === blueprintId && this.heldValue !== null) {
+          this.release();
+        } else {
+          this.holdBlueprint(blueprintId);
+        }
+      },
+      onCardDrag: (event) => this.noteCardDrag(event),
+      onBlueprintRename: (id, name) => this.renameBlueprint(id, name),
+      onBlueprintDelete: (id) => this.deleteBlueprint(id),
+      onSlotChange: (slotId) => {
+        this.setPointedTarget(slotId);
+        this.syncPanel();
+      },
+      onPlace: () => {
+        // 手持ちが無く選択中のモジュールがあるとき、配置は付け替えとして働く。
+        if (this.heldValue !== null) this.placeAt();
+        else if (this.selectedId !== null && this.pointedId !== null) {
+          this.moveSelectedTo(this.pointedId);
+        }
+        this.syncPanel();
+      },
+      onRemove: () => this.removeSelected(),
+      onDuplicate: () => this.duplicateSelected(),
+      onReattach: () => this.holdSelectedPiece(),
+      onRelease: () => this.release(),
+      onRotate: (delta) => this.rotate(delta),
+      onSwapEnds: () => this.swapEnds(),
+      onCycleSymmetry: () => this.cycleSymmetry(),
+      onFocus: () => this.focus(),
+      onUndo: () => this.undo(),
+      onRedo: () => this.redo(),
+      onJumpHistory: (index) => this.jumpToHistory(index),
+      onFinish: () => this.close(),
+      onDiscard: () => this.revertAll(),
+    });
   }
 
   public get active(): boolean { return this.current !== null; }
@@ -745,27 +729,8 @@ export class ShipConstruction implements OverlayHandle {
   // ランを畳むための終了なので、建造費の支払いや組立時間の経過はしない。
   public dispose(): void {
     this.teardownSession();
-    // パネルがセッションの callback を握り続けないよう、すべて外す。
-    this.panel.onSelectionChange = null;
-    this.panel.onBlueprintHold = null;
-    this.panel.onCardDrag = null;
-    this.panel.onBlueprintRename = null;
-    this.panel.onBlueprintDelete = null;
-    this.panel.onSlotChange = null;
-    this.panel.onPlace = null;
-    this.panel.onRemove = null;
-    this.panel.onDuplicate = null;
-    this.panel.onReattach = null;
-    this.panel.onRelease = null;
-    this.panel.onRotate = null;
-    this.panel.onSwapEnds = null;
-    this.panel.onCycleSymmetry = null;
-    this.panel.onFocus = null;
-    this.panel.onUndo = null;
-    this.panel.onRedo = null;
-    this.panel.onJumpHistory = null;
-    this.panel.onFinish = null;
-    this.panel.onDiscard = null;
+    // パネルがセッションの callback を握り続けないよう、外す。
+    this.panel.bindCallbacks(null);
   }
 
   // ---- 内部の導出 ----

@@ -109,13 +109,15 @@ export class NavigationCommand {
     this.deltaVLimit = goal.maxDeltaV;
     this.window = new NavigationCommandWindow(
       this.overlayManager, targetName, ship.name, inputValue,
+      {
+        onSolve: (maxDeltaV) => {
+          this.deltaVLimit = maxDeltaV;
+          this.solve();
+        },
+        onChoose: (candidate) => this.apply(candidate),
+        onClose: () => this.clear(),
+      },
     );
-    this.window.onSolve = (maxDeltaV) => {
-      this.deltaVLimit = maxDeltaV;
-      this.solve();
-    };
-    this.window.onChoose = (candidate) => this.apply(candidate);
-    this.window.onClose = () => this.clear();
     this.solve();
   }
 

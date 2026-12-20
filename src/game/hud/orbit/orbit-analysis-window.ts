@@ -43,12 +43,11 @@ export class OrbitAnalysisWindow {
   // 直前に描いた操作対象。切り替わったフレームでタブの表示範囲を開き直す。
   private drawnEntity: DynamicEntity | null = null;
 
-  // ESC・外側クリック・✕ ボタンのどの経路で閉じても発火する。
-  public onClose: (() => void) | null = null;
-
   // (clientX, clientY) にウィンドウを開き、高度タブを選んだ状態にする。
+  // onClose は ESC・外側クリック・✕ ボタンのどの経路で閉じても発火する。
   public constructor(
     clientX: number, clientY: number, overlayManager: OverlayManager,
+    onClose: () => void,
   ) {
     // ウィンドウの器。
     injectOnce('orbit-analysis-window', STYLE);
@@ -57,7 +56,7 @@ export class OrbitAnalysisWindow {
       { title: '軌道分析', initiallyClipped: true, unclippedWindowGroup: UNCLIPPED_WINDOW_GROUP }, overlayManager,
     );
     this.win.element.classList.add('orbit-analysis');
-    this.win.onClose = () => this.onClose?.();
+    this.win.onClose = onClose;
 
     // 3タブを積み、選択中の1つだけが見える状態にする。
     this.tabs = [this.altitudeTab, new ApproachTab(), new ProjectionTab()];

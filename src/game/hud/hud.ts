@@ -124,8 +124,8 @@ export class Hud implements HudLayers, Notifier {
     }
     const win = new OrbitAnalysisWindow(
       ANALYSIS_WINDOW_OPEN_X, ANALYSIS_WINDOW_OPEN_Y, this.overlayManager,
+      () => { this.orbitAnalysisWindow = null; },
     );
-    win.onClose = () => { this.orbitAnalysisWindow = null; };
     this.orbitAnalysisWindow = win;
   }
 

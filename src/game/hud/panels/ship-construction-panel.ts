@@ -11,7 +11,7 @@ import {
 } from './ship-construction-format';
 import { hiddenShipConstructionModel } from '../../ship/ship-construction-types';
 import type {
-  ConstructionCardDragEvent, ConstructionRole, ShipConstructionPanelModel,
+  ConstructionRole, ShipConstructionPanelCallbacks, ShipConstructionPanelModel,
 } from '../../ship/ship-construction-types';
 import type { HudEls, HudElId } from '../hud-els';
 import type { ConstructionMetricUnit } from './ship-construction-format';
@@ -43,26 +43,13 @@ const STATE_PANE_ITEMS: readonly (readonly [StatePane, string])[] = [
 
 export class ShipConstructionPanel {
   public get element(): HTMLElement { return this.panel; }
-  public onSelectionChange: ((definitionId: string) => void) | null = null;
-  public onBlueprintHold: ((blueprintId: string) => void) | null = null;
-  public onCardDrag: ((event: ConstructionCardDragEvent) => void) | null = null;
-  public onBlueprintRename: ((id: string, name: string) => void) | null = null;
-  public onBlueprintDelete: ((id: string) => void) | null = null;
-  public onSlotChange: ((slotId: string) => void) | null = null;
-  public onPlace: (() => void) | null = null;
-  public onRemove: (() => void) | null = null;
-  public onDuplicate: (() => void) | null = null;
-  public onReattach: (() => void) | null = null;
-  public onRelease: (() => void) | null = null;
-  public onRotate: ((delta: 1 | -1) => void) | null = null;
-  public onSwapEnds: (() => void) | null = null;
-  public onCycleSymmetry: (() => void) | null = null;
-  public onFocus: (() => void) | null = null;
-  public onUndo: (() => void) | null = null;
-  public onRedo: (() => void) | null = null;
-  public onJumpHistory: ((index: number) => void) | null = null;
-  public onFinish: (() => void) | null = null;
-  public onDiscard: (() => void) | null = null;
+  // 操作の受け手。ランごとに差し替わり、ランが無い間は null。
+  private callbacks: ShipConstructionPanelCallbacks | null = null;
+
+  // 操作の受け手を付け替える。null で外す。
+  public bindCallbacks(callbacks: ShipConstructionPanelCallbacks | null): void {
+    this.callbacks = callbacks;
+  }
 
   private readonly panel: HTMLElement;
   private readonly shipName: HTMLElement;
@@ -134,11 +121,11 @@ export class ShipConstructionPanel {
       els.get('construction-category-tabs'),
       els.get('construction-module-cards'),
       {
-        onSelectModule: (definitionId) => this.onSelectionChange?.(definitionId),
-        onSelectBlueprint: (blueprintId) => this.onBlueprintHold?.(blueprintId),
-        onRenameBlueprint: (id, name) => this.onBlueprintRename?.(id, name),
-        onDeleteBlueprint: (id) => this.onBlueprintDelete?.(id),
-        onCardDrag: (event) => this.onCardDrag?.(event),
+        onSelectModule: (definitionId) => this.callbacks?.onSelectionChange(definitionId),
+        onSelectBlueprint: (blueprintId) => this.callbacks?.onBlueprintHold(blueprintId),
+        onRenameBlueprint: (id, name) => this.callbacks?.onBlueprintRename(id, name),
+        onDeleteBlueprint: (id) => this.callbacks?.onBlueprintDelete(id),
+        onCardDrag: (event) => this.callbacks?.onCardDrag(event),
       },
     );
 
@@ -151,23 +138,23 @@ export class ShipConstructionPanel {
 
     // 3D の下の手元バー。状態の言い切りと、手持ちの間に効く操作と視点操作を持つ。
     this.hand = new ShipConstructionHand(els, {
-      onPlace: () => this.onPlace?.(),
-      onRelease: () => this.onRelease?.(),
-      onRotate: (delta) => this.onRotate?.(delta),
-      onSwapEnds: () => this.onSwapEnds?.(),
-      onCycleSymmetry: () => this.onCycleSymmetry?.(),
-      onFocus: () => this.onFocus?.(),
+      onPlace: () => this.callbacks?.onPlace(),
+      onRelease: () => this.callbacks?.onRelease(),
+      onRotate: (delta) => this.callbacks?.onRotate(delta),
+      onSwapEnds: () => this.callbacks?.onSwapEnds(),
+      onCycleSymmetry: () => this.callbacks?.onCycleSymmetry(),
+      onFocus: () => this.callbacks?.onFocus(),
     });
 
     // 選んだモジュールの脇へ追従する操作メニュー。marker レイヤの子として組む。
     const menuLayer = this.panel.closest('#hud')?.querySelector<HTMLElement>('#hud-layer-marker')
       ?? this.panel;
     this.selectionMenu = new ShipConstructionSelectionMenu(menuLayer, {
-      onRotate: (delta) => this.onRotate?.(delta),
-      onSwapEnds: () => this.onSwapEnds?.(),
-      onReattach: () => this.onReattach?.(),
-      onRemove: () => this.onRemove?.(),
-      onDuplicate: () => this.onDuplicate?.(),
+      onRotate: (delta) => this.callbacks?.onRotate(delta),
+      onSwapEnds: () => this.callbacks?.onSwapEnds(),
+      onReattach: () => this.callbacks?.onReattach(),
+      onRemove: () => this.callbacks?.onRemove(),
+      onDuplicate: () => this.callbacks?.onDuplicate(),
     });
 
     // 右ペインの表示切替タブとその本文。
@@ -182,14 +169,14 @@ export class ShipConstructionPanel {
 
     // 履歴の取り消し・やり直し。
     const historyActions = els.get('construction-history-actions');
-    this.undo = new Button('取り消し', () => this.onUndo?.(), undefined, 'secondary', K.constructionUndo.label);
-    this.redo = new Button('やり直し', () => this.onRedo?.(), undefined, 'secondary', K.constructionRedo.label);
+    this.undo = new Button('取り消し', () => this.callbacks?.onUndo(), undefined, 'secondary', K.constructionUndo.label);
+    this.redo = new Button('やり直し', () => this.callbacks?.onRedo(), undefined, 'secondary', K.constructionRedo.label);
     historyActions.append(this.undo.element, this.redo.element);
 
     // 建造の締めくくり。タブによらず下端に常に見える。
     const closeActions = els.get('construction-close-actions');
-    this.finish = new Button('建造終了', () => this.onFinish?.(), undefined, 'primary', K.pauseMenu.label);
-    this.discard = new Button('変更をすべて取り消す', () => this.onDiscard?.(), undefined, 'secondary');
+    this.finish = new Button('建造終了', () => this.callbacks?.onFinish(), undefined, 'primary', K.pauseMenu.label);
+    this.discard = new Button('変更をすべて取り消す', () => this.callbacks?.onDiscard(), undefined, 'secondary');
     const destructive = document.createElement('div');
     destructive.className = 'construction-destructive-actions';
     destructive.appendChild(this.discard.element);
@@ -284,7 +271,7 @@ export class ShipConstructionPanel {
       this.slotList.replaceChildren();
       this.slotButtons.clear();
       for (const slot of model.targets) {
-        const button = new Button(slot.label, () => this.onSlotChange?.(slot.id), undefined, 'dense');
+        const button = new Button(slot.label, () => this.callbacks?.onSlotChange(slot.id), undefined, 'dense');
         button.element.classList.add('construction-slot-button');
         button.element.dataset['valid'] = String(slot.valid);
         button.element.title = slot.reason ?? 'この取り付け先を選ぶ';
@@ -314,7 +301,7 @@ export class ShipConstructionPanel {
       // 新しい操作が先頭に来るよう逆順で並べる。
       for (let index = model.history.names.length - 1; index >= 0; index--) {
         const position = index;
-        const button = new Button(model.history.names[index] ?? '', () => this.onJumpHistory?.(position), undefined, 'dense');
+        const button = new Button(model.history.names[index] ?? '', () => this.callbacks?.onJumpHistory(position), undefined, 'dense');
         button.element.classList.add('construction-history-item');
         this.historyList.appendChild(button.element);
         this.historyButtons.push(button);
