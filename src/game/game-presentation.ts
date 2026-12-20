@@ -19,7 +19,7 @@ import { nextNavigationCommandArrival } from './navigation/navigation-command-ar
 import { Targeter } from './targeter';
 import { PlanDisplay } from './plan/plan-display';
 import { PlanGuide } from './plan/plan-guide';
-import { DisplayWindowController, timeLabelSettingOf } from './display-window-controller';
+import { DisplayWindowController, timeLabelSettingOf, trajectoryDemandOf } from './display-window-controller';
 import { RunEventPresenter, worldSoundCues } from './run-event-presenter';
 import { FlashPresenter } from './flash-presenter';
 import { FlashEffectsView } from '../render/vfx/flash-effects-view';
@@ -437,11 +437,11 @@ export class GamePresentation {
   public resolveFrame(): void { this.displayPhase.resolveFrame(); }
 
   // 座標系の錨が天体を引く時刻 time [s] を差し込む。以降の座標系の変換はすべてこの錨を通す。
-  public anchorFrameAt(time: number): void { this.displayPhase.anchorFrameAt(time); }
+  public anchorFrameAt(time: number): void { this.frameAnchors.update(time); }
 
   // 錨を合わせた時刻での、視点の追従の材料。
   public cameraSamples(): CameraFrameSamples {
-    return this.displayPhase.cameraSamples();
+    return this.cameraSystem.sampleProgress(this.frameAnchors.bodiesPivot, this.frameAnchors);
   }
 
   // 一時エフェクト・的通過マーク・計画表示を、進行が記録した出来事と計画から表示時刻で組み直す(R5)。
@@ -459,7 +459,9 @@ export class GamePresentation {
   }
 
   // 予測と履歴をどこまで計算してほしいかの需要(R4)。
-  public trajectoryDemand(): TrajectoryDemand { return this.displayPhase.trajectoryDemand(); }
+  public trajectoryDemand(): TrajectoryDemand {
+    return trajectoryDemandOf(this.displayWindowController.current, this.planDisplay.growableArcs());
+  }
 
   // 予測を伸ばした後の導出: 赤道交点、カメラ、選択候補をこの順に同じ時刻の状態へ更新する。
   // nowMs [ms] はフレームの実時刻。

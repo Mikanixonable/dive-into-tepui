@@ -2,15 +2,13 @@
 // 行い、同期先の DOM・GPU 資源やゲーム進行の正本は所有しない。
 import type { EquatorNodeManager } from './marker/equator-node-manager';
 import type { CameraSystem } from './camera/camera-system';
-import { type DisplayWindowController, trajectoryDemandOf } from './display-window-controller';
+import type { DisplayWindowController } from './display-window-controller';
 import type { FlashPresenter } from './flash-presenter';
 import type { FrameAnchors } from './frame-anchors';
 import type { PlanDisplay } from './plan/plan-display';
 import type { Targeter } from './targeter';
 import type { ViewManager } from './view/view-manager';
 import { SECTION, type FrameSections } from './frame-sections';
-import type { CameraFrameSamples } from './viewer/camera-selection';
-import type { TrajectoryDemand } from './dynamic/predictor';
 import type { Viewport } from '../render/viewport';
 import type { CelestialBodies } from './celestial/celestial-bodies';
 import type { Controllable } from './dynamic/entity/controllable';
@@ -45,17 +43,7 @@ export class DisplayPhase {
     const displayWindow = this.displayWindowController.resolve(
       this.source.simTime, this.source.activeControllable, this.viewManager.current !== 'map',
     );
-    this.anchorFrameAt(displayWindow.displayTime);
-  }
-
-  // 座標系の錨が天体を引く時刻 time [s] を差し込む。以降の座標系の変換はすべてこの錨を通す。
-  public anchorFrameAt(time: number): void {
-    this.frameAnchors.update(time);
-  }
-
-  // 錨を合わせた時刻での、視点の追従の材料。
-  public cameraSamples(): CameraFrameSamples {
-    return this.cameraSystem.sampleProgress(this.frameAnchors.bodiesPivot, this.frameAnchors);
+    this.frameAnchors.update(displayWindow.displayTime);
   }
 
   // 一時エフェクト・的通過マーク・計画表示を、進行が記録した出来事と計画から表示時刻で組み直す(R5)。
@@ -69,11 +57,6 @@ export class DisplayPhase {
     this.sections.enter(SECTION.plan);
     this.planDisplay.update(displayWindow, this.frameAnchors, this.viewManager.current);
     this.sections.exit(SECTION.plan);
-  }
-
-  // 予測と履歴をどこまで計算してほしいかの需要(R4)。
-  public trajectoryDemand(): TrajectoryDemand {
-    return trajectoryDemandOf(this.displayWindowController.current, this.planDisplay.growableArcs());
   }
 
   // 予測を伸ばした後の導出: 赤道交点、カメラ、選択候補をこの順に同じ時刻の状態へ更新する。
