@@ -86,19 +86,18 @@ export class SaveBrowser implements OverlayHandle {
   private readonly confirmDialog: ConfirmationOverlay;
   private readonly textPrompt: TextPromptOverlay;
 
-  // アクティブスロットを切り替えて自分を閉じた後に呼ぶ。
-  public onSlotSwitched: (() => void) | null = null;
-  // 復元する手動セーブが選ばれ、自分を閉じた後に呼ぶ。
-  public onLoadSnapshot: ((snapshotId: string) => void) | null = null;
-
   public get visible(): boolean { return this.overlayManager.isOverlayOpen(OVERLAY_ID); }
 
   // モーダルの DOM 骨格を組む。要素は open されるまで DOM へ挿さず、overlayManager が置く。
+  // onSlotSwitched はアクティブスロットを切り替えて自分を閉じた後に、onLoadSnapshot は
+  // 復元する手動セーブが選ばれ、自分を閉じた後に呼ぶ。
   public constructor(
     private readonly slots: SaveSlots,
     private readonly service: SnapshotService,
     private readonly gameSource: CurrentGameSource,
     private readonly overlayManager: OverlayManager,
+    private readonly onSlotSwitched: () => void,
+    private readonly onLoadSnapshot: (snapshotId: string) => void,
   ) {
     injectCommonUiStyle();
     injectOnce('save-browser', STYLE);
@@ -275,7 +274,7 @@ export class SaveBrowser implements OverlayHandle {
   private handlePlaySlot(id: string): void {
     this.slots.setActiveSlot(id);
     this.close();
-    this.onSlotSwitched?.();
+    this.onSlotSwitched();
   }
 
   // 名前を入力モーダルで尋ねて空のスロットを作り、アクティブにして遊び始める。キャンセル・空文字なら何もしない。
@@ -285,7 +284,7 @@ export class SaveBrowser implements OverlayHandle {
       const slot = this.slots.createSlot(name);
       this.slots.setActiveSlot(slot.id);
       this.close();
-      this.onSlotSwitched?.();
+      this.onSlotSwitched();
     });
   }
 
@@ -325,7 +324,7 @@ export class SaveBrowser implements OverlayHandle {
       return;
     }
     this.close();
-    this.onLoadSnapshot?.(snapId);
+    this.onLoadSnapshot(snapId);
   }
 
   // クリップの印を付け外しする。付けるときは、任意で名前を付けて区別できるようにする。

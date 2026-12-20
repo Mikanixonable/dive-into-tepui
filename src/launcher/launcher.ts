@@ -19,7 +19,7 @@ import type { ThemePalette } from '../theme';
 import type { CurrentGameSource } from './save-browser/save-browser';
 import type { HudShell } from '../hud-kit/hud-shell';
 import type { Stage } from '../game/stages/stage';
-import type { GamePhase, RunOptions, RunStats, StageClass, StageResult } from '../game/stages/stage-types';
+import type { GamePhase, RunOptions, StageClass, StageResult } from '../game/stages/stage-types';
 import { BODY_REVEAL_BASE } from '../game/stages/body-reveal';
 import { StageRecords, FORECAST_LOSS_STREAK, bestDetailHtml, type BestComparison } from './stage-records';
 import type { UnlockManager } from './unlock-manager';
@@ -241,15 +241,10 @@ export class Launcher implements RunTransitions, CurrentGameSource {
       }
     }
     const stats = stage.result?.stats ?? null;
-    const comparison = stats === null ? null : this.noteOutcome(stage, stats);
+    // 決着した成績は、ベストと比べてから記録する。
+    const comparison = stats === null ? null : this.stageRecords.compare(stage.id, stats);
+    if (stats !== null) this.stageRecords.record(stage.id, stage.phase, stats);
     this.showResult(stage, comparison);
-  }
-
-  // 決着した成績を、ベストと比べてから記録する。比べた結果を返す。
-  private noteOutcome(stage: Stage, stats: RunStats): BestComparison {
-    const comparison = this.stageRecords.compare(stage.id, stats);
-    this.stageRecords.record(stage.id, stage.phase, stats);
-    return comparison;
   }
 
   // 直近の進行が発見した遺物を、遊んでいるセーブ枠へ記録する。発見は枠に残り、次のランから軌道標識として置かれる。
