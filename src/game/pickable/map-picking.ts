@@ -55,7 +55,11 @@ export class MapPicking {
   ) {
     this.objectPanel = new OrbitalObjectPanel(hud.mapRoot, hud.panelCollapse, celestialBodies);
     this.orbitLineWindows = new OrbitLineWindows(
-      hud, linePickables, pickables, (id, name) => this.focusOwner(id, name),
+      hud, linePickables, pickables,
+      (id, name) => {
+        this.mapFocusCommands.setFocus({ kind: 'object', id });
+        this.hud.hint(`${name} にフォーカス`, undefined, 'nav');
+      },
       (clientX, clientY, target) => this.objectWindows.open(clientX, clientY, target),
     );
     // パネルからは、マップ上で隠れている対象でも id で操作できる(SPEC/MAP.md「軌道物体パネル」)。
@@ -164,12 +168,6 @@ export class MapPicking {
       this.objectWindows.openEmptySpaceMenu(p.x, p.y);
       return true;
     });
-  }
-
-  // 軌道線ウィンドウの「所属」欄から、その持ち主へ注視を移す。
-  private focusOwner(id: string, name: string): void {
-    this.mapFocusCommands.setFocus({ kind: 'object', id });
-    this.hud.hint(`${name} にフォーカス`, undefined, 'nav');
   }
 
   // マップ視点のフォーカスを id の対象へ移す。対象が自艦なら操作対象にもなる(SPEC/MAP.md「クリックとピック」)。

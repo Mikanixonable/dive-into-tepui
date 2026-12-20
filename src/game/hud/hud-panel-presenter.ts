@@ -113,13 +113,7 @@ export class HudPanelPresenter {
     view: ViewMode, displayWindow: PresentationDisplayWindow, orbitRef: OrbitReference | null, palette: ThemePalette,
     camera: CameraFrame, alarms: ShipAlarms, nowMs: number,
   ): void {
-    this.hud.syncPanels(view, this.viewModels(view, displayWindow, orbitRef, palette), alarms, camera, nowMs);
-  }
-
-  // 常設パネルの値を束ねる。表に出ているビューのパネルのぶんだけを組む。
-  private viewModels(
-    view: ViewMode, displayWindow: PresentationDisplayWindow, orbitRef: OrbitReference | null, palette: ThemePalette,
-  ): HudPanelViewModels {
+    // 常設パネルの値を束ねる。表に出ているビューのパネルのぶんだけを組む。
     const controlled = this.controlSelection.current;
     // 戦闘ビューにしか出ないパネルは、マップでは値を組まない。
     const combatControlled = view === 'map' ? null : controlled;
@@ -127,7 +121,7 @@ export class HudPanelPresenter {
     // 武装の帯は、機関砲を積んでいない操作対象では出さない。
     const ammo = combatControlled === null ? null : this.ammoViewModel(combatControlled);
     // 操作対象が要るパネルは、対象が無い間 null で畳む。
-    return {
+    const panels: HudPanelViewModels = {
       topBar: {
         epochUnixSec: displayWindow.epochUnixSec,
         simTime,
@@ -168,6 +162,7 @@ export class HudPanelPresenter {
         ? null
         : { entity: controlled, reference: orbitRef, target: this.approachTarget() },
     };
+    this.hud.syncPanels(view, panels, alarms, camera, nowMs);
   }
 
   // 操作対象の装備・燃料・姿勢の状態と、建造の入口・代替操作用のコールバック。

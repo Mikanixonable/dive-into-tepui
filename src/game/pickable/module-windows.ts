@@ -84,7 +84,7 @@ export class ModuleWindows implements ModuleWindowOpener {
           this.submit(entry, 'decoupleModule');
         });
       } else if (act === 'dockModule') {
-        if (entry.candidates === null) this.showDockCandidates(entry);
+        if (entry.candidates === null) entry.candidates = this.dockingCandidates(ship, moduleId);
         else entry.candidates = null;
         this.syncEntry(entry);
       } else if (act === 'cancelDockCandidates') {
@@ -126,13 +126,6 @@ export class ModuleWindows implements ModuleWindowOpener {
     this.open(ship, moduleId, x, y);
   }
 
-  // その艦のモジュールウィンドウをすべて畳む。
-  public closeFor(shipId: string): void {
-    for (const entry of [...this.windows.values()]) {
-      if (entry.ship.id === shipId) entry.win.close();
-    }
-  }
-
   // 開いている各ウィンドウの値を最新化する。操作対象から外れた艦・失われたモジュールは閉じる。
   public sync(): void {
     this.syncCompletions();
@@ -155,11 +148,6 @@ export class ModuleWindows implements ModuleWindowOpener {
   // 開いているウィンドウをすべて畳む。
   public close(): void {
     this.windows.closeAll();
-  }
-
-  // 接舷候補を再評価し、選択中の窓へ保持する。
-  private showDockCandidates(entry: ModuleWindowEntry): void {
-    entry.candidates = this.dockingCandidates(entry.ship, entry.moduleId);
   }
 
   // 生存する別船体の接舷部を、接舷可否と距離順で列挙する。
@@ -245,7 +233,7 @@ export class ModuleWindows implements ModuleWindowOpener {
       const { entry } = pending;
       if (pending.action === 'dockCandidate' && error instanceof DockingEligibilityError
         && this.windows.get(`${entry.ship.id}:${entry.moduleId}`) === entry) {
-        this.showDockCandidates(entry);
+        entry.candidates = this.dockingCandidates(entry.ship, entry.moduleId);
       }
     }
   }

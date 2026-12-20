@@ -3,7 +3,7 @@
 import { PropertyWindow } from '../../hud-kit/windows/property-window';
 import { WindowLedger } from '../../hud-kit/windows/window-ledger';
 import type { InspectedObject } from './inspected-object';
-import type { PropertyWindowContent, PropertyWindowRelatedItem } from '../../hud-kit/windows/property-window-content';
+import type { PropertyWindowRelatedItem } from '../../hud-kit/windows/property-window-content';
 import type { MenuAction } from '../menu-actions';
 import type { HudLayers } from '../hud/hud-layers';
 import type { LinePickable } from './line-pickable';
@@ -34,9 +34,18 @@ export class OrbitLineWindows {
   // 軌道線のウィンドウを開く。既に開いていれば、それをクリック位置へ動かして最前面に出す。
   public open(clientX: number, clientY: number, orbit: LinePickable): void {
     this.windows.open(orbit.key, clientX, clientY, () => ({
-      win: new PropertyWindow<MenuAction>(
-        clientX, clientY, this.content(orbit), this.hud.overlayManager,
-      ),
+      win: new PropertyWindow<MenuAction>(clientX, clientY, {
+        title: KIND_LABEL[orbit.kind],
+        kindCode: 'ORB',
+        kindLabel: 'TRAJECTORY',
+        monitorWhenClipped: true,
+        rows: [{
+          key: 'method', label: '計算方法', value: CALC_METHOD_LABEL[orbit.method], presentation: 'hero',
+        }],
+        items: [],
+        relatedItems: this.relatedItems(orbit),
+        relatedTitle: '所属',
+      }, this.hud.overlayManager),
     }));
   }
 
@@ -52,22 +61,6 @@ export class OrbitLineWindows {
   // 開いているウィンドウをすべて畳む。
   public close(): void {
     this.windows.closeAll();
-  }
-
-  // ウィンドウ1枚ぶんの見出し・行・所属欄。
-  private content(orbit: LinePickable): PropertyWindowContent<MenuAction> {
-    return {
-      title: KIND_LABEL[orbit.kind],
-      kindCode: 'ORB',
-      kindLabel: 'TRAJECTORY',
-      monitorWhenClipped: true,
-      rows: [{
-        key: 'method', label: '計算方法', value: CALC_METHOD_LABEL[orbit.method], presentation: 'hero',
-      }],
-      items: [],
-      relatedItems: this.relatedItems(orbit),
-      relatedTitle: '所属',
-    };
   }
 
   // 軌道の所属先(周回天体・船自身・ラグランジュ点/主星/副星)を候補列から引き直す。

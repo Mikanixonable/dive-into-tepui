@@ -3,7 +3,6 @@
 import type { SaveSlots } from '../save/save-slots';
 import type { SnapshotService, SnapshotSource } from '../save/snapshot-service';
 import { exportSlotToFile, pickAndImportSlot } from '../save/save-transfer';
-import type { SaveSlotMeta } from '../save/slot-data';
 import { SYSTEM_MODAL_GROUP } from '../../hud-kit/overlay-manager';
 import type { OverlayHandle, OverlayManager } from '../../hud-kit/overlay-manager';
 import { ConfirmationOverlay } from '../../hud-kit/windows/confirmation-overlay';
@@ -152,11 +151,6 @@ export class SaveBrowser implements OverlayHandle {
     return game !== null && this.viewedSlotId === this.slots.activeSlotId && game.isPlaying;
   }
 
-  // 表示しているスロット。一覧に無ければ null。
-  private viewedSlot(): SaveSlotMeta | null {
-    return this.slots.slots.find((s) => s.id === this.viewedSlotId) ?? null;
-  }
-
   // 現在のスロット一覧・手動セーブの一覧を組み直して DOM に反映する。
   private rebuild(): void {
     this.el.innerHTML = '';
@@ -210,7 +204,7 @@ export class SaveBrowser implements OverlayHandle {
     snapPane.classList.toggle('sb-pane-mobile-active', this.mobilePane === 'snapshots');
     const game = this.gameSource.current;
     snapPane.appendChild(buildSnapshotPane(
-      this.viewedSlot(), this.viewedStageId, this.slots.activeSlotId, game?.stageId ?? null, this.canSaveNow(), {
+      this.slots.slots.find((s) => s.id === this.viewedSlotId) ?? null, this.viewedStageId, this.slots.activeSlotId, game?.stageId ?? null, this.canSaveNow(), {
         onSaveNow: () => this.handleSaveNow(),
         onSelectStage: (id) => { this.viewedStageId = id; this.rebuild(); },
         onLoadSnapshot: (id, refusal) => this.handleLoadSnapshot(id, refusal),
