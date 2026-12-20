@@ -7,22 +7,25 @@ import { TabBar } from '../widgets';
 
 type SettingsTab = 'theme' | 'graphics' | 'bgm';
 
+// 設定の変更の受け口。配色・描画品質・BGM 音量のどれが変わっても、設定の正本へ戻すのは配線側。
+export interface SettingsViewCallbacks {
+  readonly onThemeIdChange: (id: string) => void;
+  readonly onGraphicsChange: (selection: GraphicsSelection) => void;
+  readonly onBgmVolumeChange: (volume: number) => void;
+}
+
 // 描画・BGM・配色の詳細設定ビュー。左の縦の内側タブで3つのパネルを切り替え、各設定の変更をコールバックで外部へ通知する。
 export class SettingsView {
   public readonly element: HTMLElement;
   private readonly bgmPanel: BgmSettingsPanel;
   private active = false;
 
-  // 配色が選ばれたときに呼ばれる。
-  public onThemeIdChange: ((id: string) => void) | null = null;
-  // 描画品質の選び方が変わったときに呼ばれる。
-  public onGraphicsChange: ((selection: GraphicsSelection) => void) | null = null;
-  // BGM の音量が変わったときに呼ばれる。
-  public onBgmVolumeChange: ((volume: number) => void) | null = null;
-
   // ヘッダー・タブバーおよび描画/BGM/配色の各パネルを構築する。graphics・bgmVolume・themeId は
   // 組み立て時の設定値。
-  public constructor(graphics: GraphicsSelection, bgmVolume: number, themeId: string) {
+  public constructor(
+    graphics: GraphicsSelection, bgmVolume: number, themeId: string,
+    callbacks: SettingsViewCallbacks,
+  ) {
     this.element = document.createElement('section');
     this.element.className = 'pm-settings-view';
 
@@ -54,20 +57,17 @@ export class SettingsView {
       return section;
     };
 
-    // 各パネルのイベントハンドラを、自身の通知コールバックへ中継する。
+    // 各パネルへ、変更の受け口をそのまま渡す。
     const graphicsSectionBody = addTabPanel('graphics', '描画');
-    const graphicsPanel = new GraphicsPanel(graphics);
-    graphicsPanel.onChange = (changed) => this.onGraphicsChange?.(changed);
+    const graphicsPanel = new GraphicsPanel(graphics, callbacks.onGraphicsChange);
     graphicsSectionBody.appendChild(graphicsPanel.element);
 
     const bgmSectionBody = addTabPanel('bgm', 'BGM');
-    this.bgmPanel = new BgmSettingsPanel(bgmVolume);
-    this.bgmPanel.onVolumeChange = (volume) => this.onBgmVolumeChange?.(volume);
+    this.bgmPanel = new BgmSettingsPanel(bgmVolume, callbacks.onBgmVolumeChange);
     bgmSectionBody.appendChild(this.bgmPanel.element);
 
     const themeSectionBody = addTabPanel('theme', '配色');
-    const themePanel = new ThemePanel(themeId);
-    themePanel.onSelect = (id) => this.onThemeIdChange?.(id);
+    const themePanel = new ThemePanel(themeId, callbacks.onThemeIdChange);
     themeSectionBody.appendChild(themePanel.element);
 
     for (const section of tabPanels.values()) panes.appendChild(section);

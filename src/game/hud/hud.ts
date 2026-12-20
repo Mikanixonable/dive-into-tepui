@@ -58,9 +58,9 @@ export class Hud implements HudLayers, Notifier {
   public get overlayManager(): OverlayManager { return this.shell.overlayManager; }
   public readonly combatRoot: HTMLElement;
   public readonly mapRoot: HTMLElement;
-  // ⚙バッジ(ESC メニューの代替操作ボタン)が押されたときに呼ばれる受け口。配線側が
-  // 物理 Esc と同じ仮想キーの経路へつなぐ。
-  public onPauseBadge: (() => void) | null = null;
+  // ⚙バッジ(ESC メニューの代替操作ボタン)が押されたときの受け口。Hud はランを跨いで残り、
+  // 受け手の入力はランごとに替わるため、bindPauseBadge で付け外しする。
+  private onPauseBadge: (() => void) | null = null;
   private readonly helpPanel: HelpPanel;
   private readonly topBar: TopBar;
   private readonly alarmBand: AlarmBand;
@@ -114,6 +114,12 @@ export class Hud implements HudLayers, Notifier {
     this.burnManagementPanel.sync(null);
     this.applyView('combat');
     this.applyHudProfile('combat', false);
+  }
+
+  // ⚙バッジの受け口を付け替える。配線側が物理 Esc と同じ仮想キーの経路へつなぐ。
+  // null の間(ランが無い間)バッジを押しても何も起きない。
+  public bindPauseBadge(handler: (() => void) | null): void {
+    this.onPauseBadge = handler;
   }
 
   // 軌道分析ウィンドウを開く。既に開いていれば、その1枚を最前面へ持ち上げる。

@@ -14,7 +14,7 @@ import {
   Slider, syncCollapseToggle, TabBar, type CollapseToggleLabels,
 } from '../widgets';
 import { wireHeaderDrag } from '../window-drag';
-import { SettingsView } from '../panels/settings-view';
+import { SettingsView, type SettingsViewCallbacks } from '../panels/settings-view';
 
 type PauseMenuTab = 'pause' | 'settings';
 
@@ -23,6 +23,22 @@ export interface PauseMenuSession {
   readonly stageLabel: string;
   // 経過時間 T+ の表示文字列。
   readonly elapsed: string;
+}
+
+// 設定まわりの操作の受け口。設定の正本だけに触るので、組み立て時に渡せる。
+// onBgmVolumeChange は一時停止タブと設定タブの両方の音量操作を受ける。
+export interface PauseMenuSettingsCallbacks extends SettingsViewCallbacks {
+  // 消音ボタンが押されたときに、要求された消音の有無を渡して呼ばれる。
+  readonly onBgmMutedChange: (muted: boolean) => void;
+}
+
+// 周回の遷移に触る操作の受け口。受け手(ランチャー・セーブ一覧など)はメニューより後に組まれるため、
+// bindCallbacks で後から渡す。渡されるまでの間、該当の操作は何もしない。
+export interface PauseMenuCallbacks {
+  readonly onQuitToTitle: () => void;
+  readonly onSave: () => void;
+  readonly onOpenSaveBrowser: () => void;
+  readonly onOpenDebugInfoWindow: () => void;
 }
 
 // 状態の帯の要素と、書き換える値の欄。
@@ -58,13 +74,8 @@ export class PauseMenu implements OverlayHandle {
   private hasCustomPosition = false;
   private activeTab: PauseMenuTab = 'pause';
 
-  public onQuitToTitle: (() => void) | null = null;
-  public onBgmVolumeChange: ((vol: number) => void) | null = null;
-  // 消音ボタンが押されたときに、要求された消音の有無を渡して呼ばれる。
-  public onBgmMutedChange: ((muted: boolean) => void) | null = null;
-  public onSave: (() => void) | null = null;
-  public onOpenSaveBrowser: (() => void) | null = null;
-  public onOpenDebugInfoWindow: (() => void) | null = null;
+  private readonly settingsCallbacks: PauseMenuSettingsCallbacks;
+  private callbacks: PauseMenuCallbacks | null = null;
 
   private readonly overlayManager: OverlayManager;
   private readonly resizeObserver: ResizeObserver;
@@ -74,17 +85,19 @@ export class PauseMenu implements OverlayHandle {
 
   // パネル DOM を組み立てる。要素は開くまで DOM へ挿さず、overlayManager が modal の層へ置く。
   // graphics・themeId は組み立て時の設定値、bgmVolume は消音を織り込んだ組み立て時の音量。
-  // 各操作のコールバックは onXxx フィールドへ後から代入する。
+  // 周回の遷移に触る操作の受け口は bindCallbacks で後から渡す。
   public constructor(
     overlayManager: OverlayManager,
     graphics: GraphicsSelection, bgmVolume: number, themeId: string,
+    settingsCallbacks: PauseMenuSettingsCallbacks,
   ) {
     injectCommonUiStyle();
     injectTitleLogotypeStyle();
     injectOnce('pause-menu', PAUSE_MENU_STYLE);
     injectOnce('settings-view', SETTINGS_VIEW_STYLE);
     this.overlayManager = overlayManager;
-    this._settingsView = new SettingsView(graphics, bgmVolume, themeId);
+    this.settingsCallbacks = settingsCallbacks;
+    this._settingsView = new SettingsView(graphics, bgmVolume, themeId, settingsCallbacks);
     this.panel = document.createElement('div');
     this.panel.id = 'hud-pause-menu';
     this.panel.className = 'panel ui-surface-focus editorial-workspace';
@@ -149,7 +162,7 @@ export class PauseMenu implements OverlayHandle {
     // 一時停止タブ: 操作のタイルと、BGM 音量・タイトルへ戻るの下段。
     this.bgmSlider = new Slider({ min: 0, max: 1, step: 0.05 }, (vol) => {
       this.updateMuteState(vol);
-      this.onBgmVolumeChange?.(vol);
+      this.settingsCallbacks.onBgmVolumeChange(vol);
     });
     this.bgmMute = new Button('消音', () => this.toggleMute());
     this.pauseTabPanel.appendChild(this.buildActionTiles());
@@ -161,6 +174,11 @@ export class PauseMenu implements OverlayHandle {
     onViewportChange(() => this.reclamp());
     this.resizeObserver = new ResizeObserver(() => this.reclamp());
     this.resizeObserver.observe(this.panel);
+  }
+
+  // 周回の遷移に触る操作の受け口を渡す。受け手が組まれた後に一度だけ呼ぶ。
+  public bindCallbacks(callbacks: PauseMenuCallbacks): void {
+    this.callbacks = callbacks;
   }
 
   // 開いているかどうか。台帳への登録の有無が正本。
@@ -224,9 +242,9 @@ export class PauseMenu implements OverlayHandle {
       tiles.appendChild(btn.element);
     };
     addTile('ゲームに戻る', '止めた時点から再開する', () => this.toggle(false), K.pauseMenu.label, true);
-    addTile('セーブ', 'いまの時点を記録する', () => this.onSave?.());
-    addTile('セーブデータの管理', 'セーブ枠と記録した時点を選ぶ', () => this.onOpenSaveBrowser?.());
-    addTile('負荷表示', '描画と計算の負荷を表示する', () => this.onOpenDebugInfoWindow?.(), K.toggleDebugInfoWindow.label);
+    addTile('セーブ', 'いまの時点を記録する', () => this.callbacks?.onSave());
+    addTile('セーブデータの管理', 'セーブ枠と記録した時点を選ぶ', () => this.callbacks?.onOpenSaveBrowser());
+    addTile('負荷表示', '描画と計算の負荷を表示する', () => this.callbacks?.onOpenDebugInfoWindow(), K.toggleDebugInfoWindow.label);
     return tiles;
   }
 
@@ -240,7 +258,7 @@ export class PauseMenu implements OverlayHandle {
     bgmLabel.className = 'k';
     bgmLabel.textContent = 'BGM 音量';
     bgmRow.append(bgmLabel, this.bgmSlider.element, this.bgmMute.element);
-    const quitBtn = new Button('タイトル画面に戻る', () => this.onQuitToTitle?.());
+    const quitBtn = new Button('タイトル画面に戻る', () => this.callbacks?.onQuitToTitle());
     quitBtn.element.classList.add('pm-quit');
     footer.append(bgmRow, quitBtn.element);
     return footer;
@@ -248,7 +266,7 @@ export class PauseMenu implements OverlayHandle {
 
   // 鳴っていれば消音を、無音なら復帰を求める。
   private toggleMute(): void {
-    this.onBgmMutedChange?.(this.bgmSlider.getValue() > 0);
+    this.settingsCallbacks.onBgmMutedChange(this.bgmSlider.getValue() > 0);
   }
 
   // 消音ボタンの点灯を音量から合わせる。

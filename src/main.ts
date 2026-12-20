@@ -74,6 +74,16 @@ function initHud(settings: UserSettings): {
   const pauseMenu = new PauseMenu(
     shell.overlayManager,
     settings.graphics.current, settings.audibleBgmVolume, settings.themePalette.current.id,
+    {
+      onBgmVolumeChange: (volume) => settings.setBgmVolume(volume),
+      onBgmMutedChange: (muted) => settings.setBgmMuted(muted),
+      onGraphicsChange: (selection) => settings.graphics.set(selection),
+      // 配色はプリセットに在るものだけを選択として残す。
+      onThemeIdChange: (id) => {
+        const palette = themePresetOf(id);
+        if (palette !== null) settings.themePalette.set(palette);
+      },
+    },
   );
   return { shell, hud, markers, audioEngine, bgm, pauseMenu };
 }
@@ -83,7 +93,6 @@ function bindSettings(
   settings: UserSettings, hud: Hud, pauseMenu: PauseMenu, debugInfo: DebugInfoWindow,
 ): void {
   const settingsView = pauseMenu.settingsView;
-  settingsView.onGraphicsChange = (selection) => settings.graphics.set(selection);
 
   settings.renderStyle.subscribe((style) => {
     debugInfo.syncRenderStyle(style);
@@ -98,15 +107,6 @@ function bindSettings(
   };
   settings.bgmVolume.subscribe(syncBgmVolume);
   settings.bgmMuted.subscribe(syncBgmVolume);
-  pauseMenu.onBgmVolumeChange = (volume) => settings.setBgmVolume(volume);
-  settingsView.onBgmVolumeChange = (volume) => settings.setBgmVolume(volume);
-  pauseMenu.onBgmMutedChange = (muted) => settings.setBgmMuted(muted);
-
-  // 配色はプリセットに在るものだけを選択として残す。
-  settingsView.onThemeIdChange = (id) => {
-    const palette = themePresetOf(id);
-    if (palette !== null) settings.themePalette.set(palette);
-  };
 }
 
 // 表示パネルが読み書きする設定を、読み取り専用プロパティと更新コールバックに分けて束ねる。
@@ -199,27 +199,29 @@ async function main() {
   window.addEventListener('beforeunload', flushStockpileBeforeUnload);
   window.addEventListener('pagehide', flushStockpileBeforeUnload);
 
-  pauseMenu.onQuitToTitle = () => launcher.returnToTitle();
-
   const saveBrowser = new SaveBrowser(
     slots, snapshotService, launcher, shell.overlayManager,
     () => launcher.switchSlot(), (id) => launcher.loadSnapshot(id),
   );
-  // 設定メニューと一覧は同じシステム窓の帯にいるので、片方を開くときもう片方は閉じる。
-  pauseMenu.onOpenSaveBrowser = () => {
-    pauseMenu.toggle(false);
-    saveBrowser.open();
-  };
 
-  // 設定とデバッグ情報ウィンドウの配線。
+  // 設定の変更の伝播。
   bindSettings(settings, hud, pauseMenu, debugInfo);
-  pauseMenu.onOpenDebugInfoWindow = () => {
-    pauseMenu.toggle(false);
-    debugInfo.open();
-  };
 
   const snapshotControls = new SnapshotControls(hud, pauseMenu, saveBrowser, snapshotService);
-  pauseMenu.onSave = () => snapshotControls.saveManually(launcher.current);
+  // 周回の遷移に触る操作の受け口は、受け手が揃ってから一度に渡す。
+  // 設定メニューと一覧は同じシステム窓の帯にいるので、片方を開くときもう片方は閉じる。
+  pauseMenu.bindCallbacks({
+    onQuitToTitle: () => launcher.returnToTitle(),
+    onSave: () => snapshotControls.saveManually(launcher.current),
+    onOpenSaveBrowser: () => {
+      pauseMenu.toggle(false);
+      saveBrowser.open();
+    },
+    onOpenDebugInfoWindow: () => {
+      pauseMenu.toggle(false);
+      debugInfo.open();
+    },
+  });
 
   // 最初のタイトル画面でも設定面と BGM を引き直すため、周回を起こす前からフレームを回す。
   if (process.env.NODE_ENV !== 'production') {

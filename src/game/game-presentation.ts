@@ -221,7 +221,7 @@ export class GamePresentation {
     this.confirmation = new ConfirmationOverlay(hud.overlayManager);
     this.input = new Input(scene.renderer.domElement);
     // ⚙バッジの押下は、物理 Esc と同じ仮想キーの経路でポーズのポートへ届ける。
-    hud.onPauseBadge = () => this.input.tapKey(K.pauseMenu);
+    hud.bindPauseBadge(() => this.input.tapKey(K.pauseMenu));
     this.shipConstruction = new ShipConstruction(
       this.input, commands, hud.shipConstructionPanel, hud.overlayManager, this.displayWindowController,
       hud, hud.constructionConfirm, blueprints, game.events,
@@ -379,6 +379,7 @@ export class GamePresentation {
   // 参照する。
   public dispose(): void {
     // Hud はこのランより長生きするので、操作対象も操作ハンドラも無い状態を1度宣言してから破棄する。
+    this.devices.hud.bindPauseBadge(null);
     this.devices.hud.clearRunPanels();
     this.hudPanels.dispose();
     this.navigationCommand.dispose();

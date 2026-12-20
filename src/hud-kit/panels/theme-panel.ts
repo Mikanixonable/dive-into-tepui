@@ -6,11 +6,9 @@ import { Button } from '../widgets';
 export class ThemePanel {
   public readonly element: HTMLElement;
 
-  // 配色が選ばれたときに呼ばれる。
-  public onSelect: ((id: string) => void) | null = null;
-
   // プリセットの一覧をボタン化して並べ、activeId のボタンを点灯させておく。
-  public constructor(activeId: string) {
+  // onSelect は配色が選ばれたときの受け口。
+  public constructor(activeId: string, private readonly onSelect: (id: string) => void) {
     this.element = document.createElement('div');
     this.element.className = 'sv-theme-options';
 
@@ -29,7 +27,7 @@ export class ThemePanel {
         palette.name,
         () => {
           lightOnly(palette.id);
-          this.onSelect?.(palette.id);
+          this.onSelect(palette.id);
         },
         `<span class="sv-theme-icon">${preview}</span>`,
       );

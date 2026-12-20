@@ -149,19 +149,18 @@ function buildControl(
 export class GraphicsPanel {
   public readonly element: HTMLElement;
 
-  // 操作で新しい選び方ができたときに呼ばれる。
-  public onChange: ((selection: GraphicsSelection) => void) | null = null;
-
   private readonly overall: SegmentedControl<OverallChoice>;
   // 分野の行と表示する要素の器。全体がカスタムのときだけ見せる。
   private readonly custom: HTMLElement;
   private readonly fieldRows: FieldRow[] = [];
   private readonly controls: ValueControl[] = [];
 
-  // selection は組み立て時に点灯させる選び方。hidden は伏せる項目(この置き場では切り替えても効かないもの)で、
-  // 伏せた項目は並べず、項目の無くなった群は見出しごと消える。
+  // selection は組み立て時に点灯させる選び方、onChange は操作で新しい選び方ができたときの受け口。
+  // hidden は伏せる項目(この置き場では切り替えても効かないもの)で、伏せた項目は並べず、
+  // 項目の無くなった群は見出しごと消える。
   public constructor(
     private selection: GraphicsSelection,
+    private readonly onChange: (selection: GraphicsSelection) => void,
     hidden: ReadonlySet<GraphicsKey> = NO_HIDDEN_KEYS,
   ) {
     injectOnce('graphics-panel', STYLE);
@@ -263,6 +262,6 @@ export class GraphicsPanel {
   // 選ばれた選び方へ移る。自分の点灯を引き直してから外へ返す。
   private select(selection: GraphicsSelection): void {
     this.sync(selection);
-    this.onChange?.(selection);
+    this.onChange(selection);
   }
 }

@@ -15,9 +15,6 @@ function formatSeekTime(sec: number): string {
 export class BgmSettingsPanel {
   public readonly element: HTMLElement;
 
-  // 音量スライダーが動いたときに呼ばれる。
-  public onVolumeChange: ((volume: number) => void) | null = null;
-
   private readonly stopButton: Button;
   private readonly trackButtons: Button[] = [];
   private readonly volumeSlider: Slider;
@@ -35,8 +32,9 @@ export class BgmSettingsPanel {
   // 経過の表示の起点になった実時刻 [ms]。選曲・シークの後の最初の sync で入れる。
   private positionAnchorMs: number | null = null;
 
-  // 音量・再生位置・曲一覧・停止ボタンの4ブロックを縦に並べる。volume は組み立て時のユーザー音量。
-  public constructor(volume: number) {
+  // 音量・再生位置・曲一覧・停止ボタンの4ブロックを縦に並べる。volume は組み立て時のユーザー音量、
+  // onVolumeChange は音量スライダーが動いたときの受け口。
+  public constructor(volume: number, private readonly onVolumeChange: (volume: number) => void) {
     this.element = document.createElement('div');
 
     // 音量: ゲーム中BGMそのものの音量。試聴の音量もこれに従う。
@@ -50,7 +48,7 @@ export class BgmSettingsPanel {
     this.volumeValue.className = 'sv-volume-value';
     this.volumeSlider = new Slider({ min: 0, max: 1, step: 0.05 }, (value) => {
       this.showVolume(value);
-      this.onVolumeChange?.(value);
+      this.onVolumeChange(value);
     });
     this.syncVolume(volume);
     volumeRow.appendChild(this.volumeSlider.element);

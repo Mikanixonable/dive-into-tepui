@@ -379,9 +379,10 @@ async function init(): Promise<void> {
   document.getElementById('modes')!.append(styles.element, targets.element);
 
   // 描画品質設定のパネル。パネルの操作を設定へ流し、設定の現在値をパネルへ映す。
-  const panel = new GraphicsPanel(settings.graphics.current, HIDDEN_GRAPHICS_KEYS);
+  const panel = new GraphicsPanel(
+    settings.graphics.current, (selection) => settings.graphics.set(selection), HIDDEN_GRAPHICS_KEYS,
+  );
   document.getElementById('graphics')!.appendChild(panel.element);
-  panel.onChange = (selection) => settings.graphics.set(selection);
   settings.graphics.subscribe((selection) => {
     panel.sync(selection);
     playback.refreshStatus();
