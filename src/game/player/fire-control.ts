@@ -123,13 +123,13 @@ export class FireControl {
   // 補給の mags 本を健全な砲へ配る。
   public onPickup(mags: number): void {
     const guns = this.guns;
-    supplyMagazines(guns, mags);
-    for (const gun of guns) this.player.capabilities.assembly.setAmmo(gun.id, gun);
+    const supplied = supplyMagazines(guns, mags);
+    guns.forEach((gun, i) => this.player.capabilities.assembly.setAmmo(gun.id, supplied[i]!));
   }
 
   // 健全な各砲の弾薬を load で置き換える。
   public loadAll(load: AmmoLoad): void {
-    for (const gun of this.guns) this.changeAmmo(gun.id, (ammo) => loadAmmo(ammo, load));
+    for (const gun of this.guns) this.player.capabilities.assembly.setAmmo(gun.id, loadAmmo(load));
   }
 
   // トリガーを離した状態にし、各砲の連射をやめる。次に引いたときは起動遅延から始まる。
@@ -179,7 +179,9 @@ export class FireControl {
     // 砲ごとに替え、替えた砲だけがリロードの時間に入る。
     let reloaded = false;
     for (const gun of this.armedGuns()) {
-      if (gun.cycle.reloading(now) || !this.changeAmmo(gun.id, swapMagazine)) continue;
+      const swapped = gun.cycle.reloading(now) ? null : swapMagazine(this.ammoOf(gun.id));
+      if (swapped === null) continue;
+      this.player.capabilities.assembly.setAmmo(gun.id, swapped);
       gun.cycle.beginReload(now, RELOAD_TIME);
       this.spawnEjectedMagazineFrame(gun.ports);
       reloaded = true;
@@ -257,14 +259,6 @@ export class FireControl {
     return gun?.kind === 'weapon' ? { rounds: gun.rounds, mags: gun.mags } : { rounds: 0, mags: 0 };
   }
 
-  // 砲 id の弾薬を change で変え、艦の構成へ書き戻す。change の戻り値を返す。
-  private changeAmmo<T>(id: string, change: (ammo: GunAmmo) => T): T {
-    const ammo = this.ammoOf(id);
-    const result = change(ammo);
-    this.player.capabilities.assembly.setAmmo(id, ammo);
-    return result;
-  }
-
   // ---------------------------------------------------------------- 発射
 
   // 砲 gun の1発を時刻 at [sim s] に撃ち、弾・薬莢・反動・熱・出来事・射撃記録を残す。艦の状態は区間の
@@ -275,7 +269,8 @@ export class FireControl {
   ): void {
     const ship = this.player.motion;
     const muzzleIndex = gun.cycle.takeMuzzle(gun.ports.muzzles.length);
-    const consumption = this.changeAmmo(gun.id, consumeRound);
+    const consumed = consumeRound(this.ammoOf(gun.id));
+    if (consumed !== null) this.player.capabilities.assembly.setAmmo(gun.id, consumed.ammo);
     // 弾はモジュールの前方へ出す。
     const fwd = this.worldDir(gun.ports.rotation, LOCAL_FORWARD);
     const muzzleNow = ship.assemblyToEci(gun.ports.muzzles[muzzleIndex]!);
@@ -295,7 +290,7 @@ export class FireControl {
       cycleDuration: gun.interval * gun.ports.muzzles.length,
     });
     // マガジンを撃ち尽くして次を装填したら、空の外枠を排出する。
-    if (consumption === 'mag-reload') {
+    if (consumed?.consumption === 'mag-reload') {
       this.spawnEjectedMagazineFrame(gun.ports);
       this.registry.events.record({ kind: 'gunMagazineFed' });
     }

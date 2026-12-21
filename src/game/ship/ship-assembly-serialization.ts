@@ -123,12 +123,30 @@ function moduleState(serialized: SerializedShipModule): ShipModuleInstance {
   return createShipModuleInstance(definition, serialized.id, serialized);
 }
 
+// module 1基の状態を直列化形へ写す。kind ごとの可変欄だけを載せる。
+function serializedModule(module: ShipModuleInstance): SerializedShipModule {
+  const base = {
+    id: module.id, definitionId: module.definitionId, kind: module.kind,
+    hp: module.hp, temperature: module.temperature,
+  };
+  switch (module.kind) {
+    case 'tank': return { ...base, kind: module.kind, fuelKind: module.fuelKind, fuel: module.fuel };
+    case 'weapon': return { ...base, kind: module.kind, rounds: module.rounds, mags: module.mags };
+    case 'radiator': case 'solar_panel':
+      return { ...base, kind: module.kind, deployed: module.deployed };
+    case 'booster': return { ...base, kind: module.kind, fuel: module.fuel, ignited: module.ignited };
+    case 'cockpit': case 'thruster': case 'rcs': case 'armor':
+    case 'docking_port': case 'dock': case 'decoupler':
+      return { ...base, kind: module.kind };
+  }
+}
+
 // assembly の module state と接続木を v4 の平坦な直列化形へ畳む。
 export function serializeShipAssembly(assembly: ShipAssembly): SerializedShipAssembly {
   return {
     playerOwned: assembly.playerOwned,
     explicitTransforms: true,
-    modules: assembly.modules.map(module => ({ ...module })),
+    modules: assembly.modules.map(serializedModule),
     // 接続は変換を分解して素の値へ畳む。任意項目は値があるときだけ載せる。
     connections: assembly.graph.map(connection => ({
       id: connection.id,

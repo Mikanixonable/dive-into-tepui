@@ -1,9 +1,1 @@
-{
-  "モデル層の可変な公開欄の禁止": {
-    "src/game/ship/ship-module-instance.ts": [
-      "TankInstance.fuel",
-      "WeaponInstance.mags",
-      "WeaponInstance.rounds"
-    ]
-  }
-}
+{}

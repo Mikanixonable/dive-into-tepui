@@ -4,7 +4,6 @@ import {
   finiteQuat, LOCAL_UP, Q_IDENTITY, qFromAxisAngle, qMul,
 } from '../../math/quat';
 import { finiteVec, v3 } from '../../math/vec3';
-import { clamp, clamp01 } from '../../math/scalar';
 import {
   SHIP_MODULE_CATALOG, type ShipModuleCatalog,
 } from './ship-module-catalog';
@@ -12,7 +11,6 @@ import type { ShipModuleDefinition } from './ship-module-definition';
 import {
   cloneShipModuleInstance, createShipModuleInstance, type ShipModuleInstance, type ShipModuleState,
 } from './ship-module-instance';
-import { MAG_ROUNDS } from '../player/ammo-spec';
 import {
   isDockingModule, type ConnectionKind, type DockingMergeResult, type ModuleTransform,
   type ShipAssemblyNode, type ShipAssemblyTotals, type ShipAssemblyValidation, type ShipConnection,
@@ -219,7 +217,7 @@ export class ShipAssembly {
     const rerooted = rerootedAssembly(other.nodes, other.connections, otherPortId);
     const sourcePort = other.module(otherPortId);
     if (sourcePort === null) throw new Error(`missing docked module: ${otherPortId}`);
-    merged.addModule({ ...sourcePort, id: mappedOtherPortId } as ShipModuleInstance, localPortId, {
+    merged.addModule(sourcePort.cloneWithId(mappedOtherPortId), localPortId, {
       position: v3(0, 0, (localDefinition.length + otherDefinition.length) / 2),
       rotation: dockRotation,
     }, 'docking', dockingConnectionId);
@@ -236,7 +234,7 @@ export class ShipAssembly {
       const edgeId = merged.uniqueConnectionId(edge.id);
       connectionIds.set(edge.id, edgeId);
       merged.addModule(
-        { ...sourceInstance, id: mappedId } as ShipModuleInstance,
+        sourceInstance.cloneWithId(mappedId),
         mappedParentId, edge.childTransform, edge.kind, edgeId, edge.sideSlot, edge.sideReversed,
       );
       grafted.add(edge.childId);
@@ -332,9 +330,7 @@ export class ShipAssembly {
     for (const node of this.nodes.values()) {
       if (remaining <= 0 || node.instance.hp <= 0) continue;
       if (node.instance.kind === 'tank' && node.instance.fuelKind === kind) {
-        const used = Math.min(node.instance.fuel, remaining);
-        node.instance.fuel -= used;
-        remaining -= used;
+        remaining -= node.instance.consumeFuel(remaining);
       }
     }
     return amount - remaining;
@@ -350,9 +346,7 @@ export class ShipAssembly {
       const definition = this.catalog.require(node.instance.definitionId);
       const capacity = definition.abilities.fuelCapacity ?? 0;
       if (node.instance.kind === 'tank' && node.instance.fuelKind === kind) {
-        const added = Math.min(capacity - node.instance.fuel, remaining);
-        node.instance.fuel += Math.max(0, added);
-        remaining -= Math.max(0, added);
+        remaining -= node.instance.refuel(capacity, remaining);
       }
     }
     return amount - remaining;
@@ -362,7 +356,7 @@ export class ShipAssembly {
   public setIgnited(id: string, ignited: boolean): void {
     const node = this.nodes.get(id);
     if (node?.instance.kind !== 'booster') throw new Error(`not a booster module: ${id}`);
-    node.instance.ignited = ignited && node.instance.fuel > 0 && node.instance.hp > 0;
+    node.instance.setIgnited(ignited);
   }
 
   // 点火中の booster から fuel を消費し、実際に消費した量を返す。尽きたら消火する。
@@ -370,11 +364,7 @@ export class ShipAssembly {
     if (!Number.isFinite(amount) || amount <= 0) return 0;
     const node = this.nodes.get(id);
     if (node?.instance.kind !== 'booster') throw new Error(`not a booster module: ${id}`);
-    if (node.instance.hp <= 0 || !node.instance.ignited) return 0;
-    const consumed = Math.min(node.instance.fuel, amount);
-    node.instance.fuel -= consumed;
-    if (node.instance.fuel <= 0) node.instance.ignited = false;
-    return consumed;
+    return node.instance.consumeFuel(amount);
   }
 
   // 展開部品(radiator・solar_panel)の展開量を 0..1 で設定する。
@@ -384,7 +374,7 @@ export class ShipAssembly {
       throw new Error(`not a deployable module: ${id}`);
     }
     if (!Number.isFinite(deployed)) throw new Error(`deployment must be finite: ${id}`);
-    node.instance.deployed = clamp01(deployed);
+    node.instance.setDeployment(deployed);
   }
 
   // 機関砲 id の弾薬を ammo へ置き換える。装填中の残弾は装弾数まで、予備は 0 以上の整数へ収める。
@@ -392,8 +382,7 @@ export class ShipAssembly {
     const node = this.nodes.get(id);
     if (node === undefined || node.instance.kind !== 'weapon') throw new Error(`unknown weapon module: ${id}`);
     if (!Number.isFinite(ammo.rounds) || !Number.isFinite(ammo.mags)) throw new Error(`ammo must be finite: ${id}`);
-    node.instance.rounds = clamp(Math.floor(ammo.rounds), 0, MAG_ROUNDS);
-    node.instance.mags = Math.max(0, Math.floor(ammo.mags));
+    node.instance.setAmmo(ammo.rounds, ammo.mags);
   }
 
   // 修理・復元・構造操作が module の耐久値を明示的に揃える入口。
@@ -402,7 +391,7 @@ export class ShipAssembly {
     if (node === undefined) throw new Error(`unknown module: ${id}`);
     if (!Number.isFinite(hp)) throw new Error(`module hp must be finite: ${id}`);
     const maxHp = this.catalog.require(node.instance.definitionId).maxHp;
-    node.instance.hp = clamp(hp, 0, maxHp);
+    node.instance.setHp(hp, maxHp);
   }
 
   // 健全な cockpit が無ければ material、健全な dock があれば base、それ以外は ship。
@@ -444,7 +433,7 @@ export class ShipAssembly {
       if (node.instance.kind !== 'armor' || node.instance.hp <= 0) continue;
       reduction = Math.max(reduction, this.catalog.require(node.instance.definitionId).abilities.armorReduction ?? 0);
     }
-    targetNode.instance.hp = Math.max(0, targetNode.instance.hp - effectiveAmount * (1 - reduction));
+    targetNode.instance.damage(effectiveAmount * (1 - reduction));
     return targetNode.instance.id;
   }
 

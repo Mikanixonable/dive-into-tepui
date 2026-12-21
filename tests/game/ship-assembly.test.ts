@@ -229,7 +229,7 @@ export function register(): void {
     const listedCockpit = listed[0];
     const cockpit = assembly.module('cockpit');
     assert.ok(listedCockpit !== undefined && cockpit !== null);
-    listedCockpit.hp = 0;
+    listedCockpit.setHp(0, 100);
     assert.equal(cockpit.hp, 100);
   });
 

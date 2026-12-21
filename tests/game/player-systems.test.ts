@@ -223,31 +223,31 @@ export function register(): void {
   });
 
   test('gun magazine: 撃ち尽くしたマガジンは予備から継ぎ目なく装填し、予備が無ければ空になる', () => {
-    const gun = { rounds: 1, mags: 1 };
-    assert.equal(consumeRound(gun), 'mag-reload');
-    assert.deepEqual(gun, { rounds: MAG_ROUNDS, mags: 0 });
-    gun.rounds = 1;
-    assert.equal(consumeRound(gun), 'normal');
-    assert.deepEqual(gun, { rounds: 0, mags: 0 });
-    assert.equal(consumeRound(gun), null);
+    const first = consumeRound({ rounds: 1, mags: 1 });
+    assert.equal(first?.consumption, 'mag-reload');
+    assert.deepEqual(first?.ammo, { rounds: MAG_ROUNDS, mags: 0 });
+    const second = consumeRound({ rounds: 1, mags: 0 });
+    assert.equal(second?.consumption, 'normal');
+    assert.deepEqual(second?.ammo, { rounds: 0, mags: 0 });
+    assert.equal(consumeRound({ rounds: 0, mags: 0 }), null);
   });
 
   test('gun magazine: 補給は予備の少ない砲から1本ずつ、残弾 0 の砲へはそのまま装填する', () => {
     const a = { rounds: 10, mags: 2 }, b = { rounds: 0, mags: 0 }, c = { rounds: 5, mags: 0 };
-    supplyMagazines([a, b, c], 4);
     // b(予備0・残弾0)へ装填 → b と c が予備0で並び b が先 → c → b。
-    assert.deepEqual([a, b, c], [{ rounds: 10, mags: 2 }, { rounds: MAG_ROUNDS, mags: 2 }, { rounds: 5, mags: 1 }]);
-    supplyMagazines([a], -1);
-    supplyMagazines([a], Number.NaN);
-    assert.deepEqual(a, { rounds: 10, mags: 2 });
+    assert.deepEqual(
+      supplyMagazines([a, b, c], 4),
+      [{ rounds: 10, mags: 2 }, { rounds: MAG_ROUNDS, mags: 2 }, { rounds: 5, mags: 1 }],
+    );
+    assert.deepEqual(supplyMagazines([a], -1), [{ rounds: 10, mags: 2 }]);
+    assert.deepEqual(supplyMagazines([a], Number.NaN), [{ rounds: 10, mags: 2 }]);
   });
 
   test('gun magazine: マガジン交換は予備があり補充の余地があるときだけ', () => {
     const full = { rounds: MAG_ROUNDS, mags: 2 }, empty = { rounds: 3, mags: 0 }, partial = { rounds: 3, mags: 1 };
-    assert.equal(swapMagazine(full), false);
-    assert.equal(swapMagazine(empty), false);
-    assert.equal(swapMagazine(partial), true);
-    assert.deepEqual(partial, { rounds: MAG_ROUNDS, mags: 0 });
+    assert.equal(swapMagazine(full), null);
+    assert.equal(swapMagazine(empty), null);
+    assert.deepEqual(swapMagazine(partial), { rounds: MAG_ROUNDS, mags: 0 });
     assert.deepEqual(ammoTotals([full, empty]), { rounds: MAG_ROUNDS + 3, mags: 2, capacity: 2 * MAG_ROUNDS });
   });
 
@@ -304,13 +304,14 @@ function fireForFrames(
   const ship = {
     motion,
     capabilities: {
-      modules: () => guns.map((gun) => ({ ...gun })),
+      modules: () => guns.map((gun) => gun.clone()),
       weaponPorts: () => ports,
       assembly: {
         definition: () => definition,
-        module: (id: string) => ({ ...guns.find((gun) => gun.id === id)! }),
+        module: (id: string) => guns.find((gun) => gun.id === id)!.clone(),
         setAmmo: (id: string, ammo: { rounds: number; mags: number }) => {
-          Object.assign(guns.find((gun) => gun.id === id)!, { rounds: ammo.rounds, mags: ammo.mags });
+          const gun = guns.find((candidate) => candidate.id === id)!;
+          if (gun.kind === 'weapon') gun.setAmmo(ammo.rounds, ammo.mags);
         },
       },
     },
