@@ -1,10 +1,10 @@
 // BGM 再生の進行管理。再生トラックの選択・遷移タイミング制御、および先読み発音スケジューリングを行う。
 // トラックごとの個別発音処理は TrackPlayback が担当する。
-import { clamp, positiveModulo } from '../../math/scalar';
+import { clamp } from '../../math/scalar';
 import { BGM_TRACKS } from './tracks/tracks';
 import { createComposer } from './composer-factory';
 import { TrackPlayback } from './track-playback';
-import { stepAtTime, trackCycleDurationSec } from './track-cycle';
+import { stepAtTime } from './track-cycle';
 
 const START_DELAY_SEC = 0.15; // 再生開始から最初のステップまでの余裕
 const FADE_IN_SEC = 4;
@@ -33,14 +33,6 @@ export class Conductor {
   // 現在トラックが再生中かどうかを返す。
   public get isSounding(): boolean {
     return this.playback !== null;
-  }
-
-  // 現在トラックの1サイクル内における経過秒数。周回概念を持たないトラック（antipode）では 0。
-  public get elapsedSec(): number {
-    const duration = trackCycleDurationSec(BGM_TRACKS[this.trackIdx]!);
-    if (duration <= 0) return 0;
-    const elapsed = this.ctx.currentTime - this.trackStartTime;
-    return positiveModulo(elapsed, duration);
   }
 
   // 曲を開いて刻み始める。trackIdx を省くと無作為に選ぶ。

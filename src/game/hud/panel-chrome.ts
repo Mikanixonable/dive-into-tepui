@@ -107,14 +107,13 @@ export class PanelChrome {
   public readonly el: HTMLElement;
   public readonly titleEl: HTMLHeadingElement;
   public readonly body: HTMLElement;
-  // 見出しの補足と、畳んだときの要約。setMeta / setSummary で書く。
+  // 見出しの補足。setMeta で書く。
   private readonly metaEl: HTMLElement;
-  private readonly summaryEl: HTMLElement;
   // 折りたたみ配線の購読解除。dispose で呼ぶ。
   private readonly unsubscribeCollapse: () => void;
 
   // parent の子として id のパネルを組む。見出しは [記号][題名] ……… [補足][開閉] の並びで、code が記号、
-  // title が題名。補足は `${id}-meta`、畳んだときの要約は `${id}-summary` の data-id で引ける。
+  // title が題名。補足は `${id}-meta` の data-id で引ける。
   // 折りたたみ状態は現在のビューでのこの id の保存値、無ければ defaultCollapsed。
   // persistent は見出しと本文のあいだへ置き、畳んでも残る内容(検索・絞り込みなど)。
   public constructor(
@@ -127,7 +126,7 @@ export class PanelChrome {
     this.el.dataset['id'] = id;
     this.el.className = 'panel panel-chrome';
 
-    // 見出し行(記号・題名・補足・畳んだときの要約)と本文を組む。開閉ボタンは配線時に末尾へ足される。
+    // 見出し行(記号・題名・補足)と本文を組む。開閉ボタンは配線時に末尾へ足される。
     const head = document.createElement('div');
     head.className = 'ui-head';
     const codeEl = document.createElement('span');
@@ -139,13 +138,9 @@ export class PanelChrome {
     const metaEl = document.createElement('span');
     metaEl.className = 'ui-head-meta';
     metaEl.dataset['id'] = `${id}-meta`;
-    const summaryEl = document.createElement('span');
-    summaryEl.className = 'ui-head-meta is-summary';
-    summaryEl.dataset['id'] = `${id}-summary`;
-    head.append(codeEl, this.titleEl, metaEl, summaryEl);
+    head.append(codeEl, this.titleEl, metaEl);
     this.el.appendChild(head);
     this.metaEl = metaEl;
-    this.summaryEl = summaryEl;
 
     if (persistent !== undefined) this.el.appendChild(persistent);
 
@@ -188,14 +183,9 @@ export class PanelChrome {
     this.el.classList.toggle('hidden', hidden);
   }
 
-  // 見出しの補足へ text を書く。畳んだときは補足が隠れ、要約が代わりに出る。
+  // 見出しの補足へ text を書く。畳んだときは補足が隠れる。
   public setMeta(text: string): void {
     this.metaEl.textContent = text;
-  }
-
-  // 畳んだときに見出しへ出す要約を text にする。空なら畳んだときに補足は出ない。
-  public setSummary(text: string): void {
-    this.summaryEl.textContent = text;
   }
 
   // 折りたたみ配線の購読をやめ、パネル要素を取り除く。常設パネルは破棄されないので呼ばない。

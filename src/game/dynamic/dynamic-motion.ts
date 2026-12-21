@@ -2,7 +2,7 @@ import { Q_IDENTITY } from '../../math/quat';
 import { hitsSphere, type Ray } from '../../math/ray';
 import type { SphereHit } from '../../math/triangle-mesh';
 import type { ContactGeometry } from '../../physics/collision-response';
-import { sameVec, type Vec3, v3 } from '../../math/vec3';
+import { type Vec3, v3 } from '../../math/vec3';
 import { type Attitude, type RotatingFrame, stepAttitude, stepAttitudeInFrame } from '../../physics/attitude';
 import { localOrbitPeriod } from '../../physics/attractor';
 import type { CelestialBody } from '../../physics/celestial-body';
@@ -258,15 +258,6 @@ export class DynamicMotion {
   // 状態を state へ置き換え、予測弧を捨てる。積分を経ない不連続な差し替えに使う。
   public reset(state: KinematicState): void {
     this.actual.reset(state);
-    this.invalidatePrediction();
-  }
-
-  // 質量 mass [kg] と主慣性モーメント inertia を置き換え、変わったなら予測弧を捨てる(弾道係数が
-  // 質量で変わる)。構成で質量の決まる継承先は、構成を変えたときに呼ぶこと。
-  protected setMassProperties(mass: number, inertia: Vec3): void {
-    if (mass === this._mass && sameVec(inertia, this._att.inertia)) return;
-    this._mass = mass;
-    this._att = { ...this._att, inertia };
     this.invalidatePrediction();
   }
 

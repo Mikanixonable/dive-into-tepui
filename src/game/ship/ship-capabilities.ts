@@ -128,16 +128,6 @@ export class ShipCapabilities {
     return this.assembly.consumeFuel(kind, amount);
   }
 
-  // kind の燃料タンクに残っている推進剤の質量 [kg]。表示単位を各タンクの fuelMassPerUnit で換算する。
-  public propellantKg(kind: FuelKind): number {
-    let kg = 0;
-    for (const module of this.modules('tank', true)) {
-      if (module.fuelKind !== kind) continue;
-      kg += module.fuel * (this.assembly.definition(module.id)?.abilities.fuelMassPerUnit ?? 1);
-    }
-    return kg;
-  }
-
   // kind の燃料 1 unit あたりの質量 [kg/unit]。残量に応じた加重平均で、空なら容量に応じた加重平均、
   // タンクがなければ 1。
   public fuelMassPerUnit(kind: FuelKind): number {

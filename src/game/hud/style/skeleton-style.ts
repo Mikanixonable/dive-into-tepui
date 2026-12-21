@@ -126,10 +126,9 @@ ${opaqueGlassFallbackStyle('#hud-topbar, #hud-map-scale, #hud-chase-reset, #hud-
 #hud .ui-head-meta {
   color: var(--role-label); font-size: var(--font-xxs); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-#hud .ui-head-meta:empty, #hud .ui-head-meta.is-summary { display: none; }
+#hud .ui-head-meta:empty { display: none; }
 #hud .panel:has(> .panel-chrome-body.collapsed) .ui-head { margin-bottom: 0; }
 #hud .panel:has(> .panel-chrome-body.collapsed) .ui-head-meta { display: none; }
-#hud .panel:has(> .panel-chrome-body.collapsed) .ui-head-meta.is-summary:not(:empty) { display: inline; }
 /* 本文の幅(レールの幅)で主読み値の並びを切り替えるため、本文を幅の基準にする。 */
 #hud .panel-chrome-body { container-type: inline-size; }
 #hud .row { display: flex; justify-content: space-between; gap: var(--space-5); }
