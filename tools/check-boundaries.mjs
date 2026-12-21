@@ -55,6 +55,7 @@ const PROGRESS_ROOTS = [
   'src/game/plan/',
   'src/game/creative/',
   'src/game/enemy-assembly/',
+  'src/game/ship/',
   'src/game/control-selection.ts',
 ];
 
@@ -81,6 +82,22 @@ const MISPLACED_PRESENTATION_FILES = [
   'src/game/creative/object-placer-panel.ts',
   'src/game/creative/slider-field.ts',
   'src/game/creative/stage-controls-panel.ts',
+  // ship/ のうち表示の導出・入力の解釈・建造セッションの操作途中状態。船体の正本と
+  // 建造の規則・命令そのものは進行として判定する。
+  'src/game/ship/construction-dock.ts',
+  'src/game/ship/modular-ship-markers.ts',
+  'src/game/ship/modular-ship-render-source.ts',
+  'src/game/ship/ship-render-adapter.ts',
+  'src/game/ship/ship-construction.ts',
+  'src/game/ship/ship-construction-blueprints.ts',
+  'src/game/ship/ship-construction-candidates.ts',
+  'src/game/ship/ship-construction-commands.ts',
+  'src/game/ship/ship-construction-entry.ts',
+  'src/game/ship/ship-construction-history.ts',
+  'src/game/ship/ship-construction-panel-model.ts',
+  'src/game/ship/ship-construction-pointer.ts',
+  'src/game/ship/ship-construction-rotation.ts',
+  'src/game/ship/ship-construction-view.ts',
 ];
 
 // src/game/ の中にある表示の導出の置き場(1.3)。
