@@ -73,6 +73,24 @@ interface NodeEntry {
   readonly lbl: HTMLDivElement;
 }
 
+// ギズモ操作の受け手。ノードハンドル・Δv アーム・コンテキストメニューの操作を所有者へ知らせる。
+export interface NodeGizmoCallbacks {
+  // ノードハンドルがクリックされ、idx 番目のノードが選ばれたときに呼ばれる。
+  readonly onNodeSelect: (idx: number) => void;
+  // ノードハンドルがドラッグされ、ポインタが (clientX, clientY) へ動いたときに呼ばれる。
+  readonly onNodeDragMove: (idx: number, clientX: number, clientY: number) => void;
+  // ノードハンドルが (clientX, clientY) で右クリックされたときに呼ばれる。
+  readonly onNodeContextMenu: (clientX: number, clientY: number) => void;
+  // Δv アームが軸方向へ deltaPx [px] ドラッグされたときに呼ばれる(ラッチ前のみ)。
+  readonly onAxisDrag: (axis: 0 | 1 | 2, sign: 1 | -1, deltaPx: number) => void;
+  // コンテキストメニューで idx 番目のノードへのワープが選ばれたときに呼ばれる。
+  readonly onMenuWarpTo: (idx: number) => void;
+  // コンテキストメニューで idx 番目のノードの削除が選ばれたときに呼ばれる。
+  readonly onMenuDelete: (idx: number) => void;
+  // コンテキストメニューで idx 番目のノードへのフォーカスが選ばれたときに呼ばれる。
+  readonly onMenuFocus: (idx: number) => void;
+}
+
 export class NodeGizmo {
   private readonly root: HTMLDivElement;
   private readonly nodeLayer: HTMLDivElement;
@@ -81,21 +99,16 @@ export class NodeGizmo {
   private readonly nodeEls = new Map<number, NodeEntry>();
   private readonly axisEls: HTMLDivElement[] = [];
 
-  public onNodeSelect: ((idx: number) => void) | null = null;
-  public onNodeDragMove: ((idx: number, clientX: number, clientY: number) => void) | null = null;
-  public onNodeContextMenu: ((clientX: number, clientY: number) => void) | null = null;
-  public onAxisDrag: ((axis: 0 | 1 | 2, sign: 1 | -1, deltaPx: number) => void) | null = null;
-  public onMenuWarpTo: ((idx: number) => void) | null = null;
-  public onMenuDelete: ((idx: number) => void) | null = null;
-  public onMenuFocus: ((idx: number) => void) | null = null;
-
   private _axisHandleDrag: AxisHandleDrag | null = null;
 
   // ドラッグ中の Δv アーム。ドラッグしていなければ null。
   public get axisHandleDrag(): AxisHandleDrag | null { return this._axisHandleDrag; }
 
   // DOM レイヤとコンテキストメニューを構築する。root はハンドル/アーム自体を置くレイヤ。
-  public constructor(root: HTMLElement, overlayManager: OverlayManager) {
+  public constructor(
+    root: HTMLElement, overlayManager: OverlayManager,
+    private readonly callbacks: NodeGizmoCallbacks,
+  ) {
     injectOnce('node-gizmo', STYLE);
 
     this.root = document.createElement('div');
@@ -110,9 +123,9 @@ export class NodeGizmo {
     // メニュー選択を対応するノード操作コールバックへ橋渡しする。
     this.menu = new ContextMenu<number, MenuAction>(overlayManager, {
       onSelect: (act, idx) => {
-        if (act === 'warp') this.onMenuWarpTo?.(idx);
-        else if (act === 'delete') this.onMenuDelete?.(idx);
-        else if (act === 'focus') this.onMenuFocus?.(idx);
+        if (act === 'warp') this.callbacks.onMenuWarpTo(idx);
+        else if (act === 'delete') this.callbacks.onMenuDelete(idx);
+        else if (act === 'focus') this.callbacks.onMenuFocus(idx);
       },
     });
   }
@@ -203,7 +216,7 @@ export class NodeGizmo {
       e.stopPropagation();
       if (e.button === 2) {
         e.preventDefault();
-        this.onNodeContextMenu?.(e.clientX, e.clientY);
+        this.callbacks.onNodeContextMenu(e.clientX, e.clientY);
         return;
       }
       if (e.button !== 0) return;
@@ -214,13 +227,13 @@ export class NodeGizmo {
     el.addEventListener('pointermove', (e) => {
       if (!dragging) return;
       moved += Math.abs(e.movementX) + Math.abs(e.movementY);
-      if (moved > NODE_GIZMO_DRAG_THRESHOLD_PX) this.onNodeDragMove?.(idx, e.clientX, e.clientY);
+      if (moved > NODE_GIZMO_DRAG_THRESHOLD_PX) this.callbacks.onNodeDragMove(idx, e.clientX, e.clientY);
     });
     // ドラッグ量が閾値以下ならクリックとみなしてノード選択を発火する。
     const end = (e: PointerEvent): void => {
       if (!dragging) return;
       dragging = false;
-      if (moved <= NODE_GIZMO_DRAG_THRESHOLD_PX) this.onNodeSelect?.(idx);
+      if (moved <= NODE_GIZMO_DRAG_THRESHOLD_PX) this.callbacks.onNodeSelect(idx);
       try {
         el.releasePointerCapture(e.pointerId);
       } catch {
@@ -274,7 +287,7 @@ export class NodeGizmo {
       totalProj += proj;
       if (!latched && Math.abs(totalProj) > DV_DRAG_LATCH_PX) latched = true;
       if (!latched) {
-        this.onAxisDrag?.(axis, sign, proj);
+        this.callbacks.onAxisDrag(axis, sign, proj);
       } else {
         this._axisHandleDrag = { axis, sign, excessPx: Math.abs(totalProj) - DV_DRAG_LATCH_PX };
       }

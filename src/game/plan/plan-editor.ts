@@ -106,7 +106,36 @@ export class PlanEditor {
     private readonly nextNavigationCommandTime: () => number | null,
   ) {
     // マップ上の操作物(ノードギズモ・軌道メニュー・3D 矢印・Δv アーム)
-    this.nodeGizmo = new NodeGizmo(this.hud.layers.marker, this.hud.overlayManager);
+    this.nodeGizmo = new NodeGizmo(this.hud.layers.marker, this.hud.overlayManager, {
+      // ノードハンドルと Δv アームのポインタ操作
+      onNodeSelect: (idx) => {
+        this.selectedNodeIdx = idx;
+        this.closeMenu();
+        this.uiSounds.push('warp');
+      },
+      onNodeDragMove: (idx, clientX, clientY) => {
+        this.closeMenu();
+        this.dragNodeToNearestSample(idx, clientX, clientY);
+      },
+      onNodeContextMenu: (clientX, clientY) => { this.handleNodeRightClick(clientX, clientY); },
+      onAxisDrag: (axis, sign, deltaPx) => {
+        this.axisDrag.applyAxisDrag(axis, sign, deltaPx, this.ship?.fineAttitude ?? false);
+      },
+      // ノードのコンテキストメニューの項目
+      onMenuWarpTo: (idx) => {
+        const n = this.plan?.nodes[idx];
+        if (n) this.warpTo(n.t);
+      },
+      onMenuDelete: (idx) => {
+        this.deleteNode(idx);
+      },
+      onMenuFocus: (idx) => {
+        const n = this.plan?.nodes[idx];
+        if (!n) return;
+        const frames = this.celestialBodies.frames;
+        this.mapFocusCommands.setFocus(focusPoint(frames, frames.inertialFrame, n.r, n.t, bodyAnchorSource([], n.t)));
+      },
+    });
     this.orbitMenu = new ContextMenu<KinematicState, MenuAction>(this.hud.overlayManager, {
       onSelect: (act, state) => {
         if (act === 'warp') this.warpTo(state.t);
@@ -125,9 +154,6 @@ export class PlanEditor {
       onDvInputChange: (pro, nrm, rad) => this.setNodeDvLocal(pro, nrm, rad),
       onPositionInputChange: (secondsFromNow) => this.setSelectedNodeTime(secondsFromNow),
     });
-
-    // ギズモのコールバック
-    this.wireNodeGizmo();
   }
 
   // 直近の進行が確定させた simTime [s]。
@@ -141,39 +167,6 @@ export class PlanEditor {
     }
     this.simSpeedCommands.startAutoWarpTo(t, this.simTime);
     this.hud.hint('指定時刻まで自動ワープ開始', undefined, 'nav');
-  }
-
-  // NodeGizmo の各種コールバックを配線する。
-  private wireNodeGizmo(): void {
-    const g = this.nodeGizmo;
-    // ノードハンドルと Δv アームのポインタ操作
-    g.onNodeSelect = (idx) => {
-      this.selectedNodeIdx = idx;
-      this.closeMenu();
-      this.uiSounds.push('warp');
-    };
-    g.onNodeDragMove = (idx, clientX, clientY) => {
-      this.closeMenu();
-      this.dragNodeToNearestSample(idx, clientX, clientY);
-    };
-    g.onNodeContextMenu = (clientX, clientY) => { this.handleNodeRightClick(clientX, clientY); };
-    g.onAxisDrag = (axis, sign, deltaPx) => {
-      this.axisDrag.applyAxisDrag(axis, sign, deltaPx, this.ship?.fineAttitude ?? false);
-    };
-    // ノードのコンテキストメニューの項目
-    g.onMenuWarpTo = (idx) => {
-      const n = this.plan?.nodes[idx];
-      if (n) this.warpTo(n.t);
-    };
-    g.onMenuDelete = (idx) => {
-      this.deleteNode(idx);
-    };
-    g.onMenuFocus = (idx) => {
-      const n = this.plan?.nodes[idx];
-      if (!n) return;
-      const frames = this.celestialBodies.frames;
-      this.mapFocusCommands.setFocus(focusPoint(frames, frames.inertialFrame, n.r, n.t, bodyAnchorSource([], n.t)));
-    };
   }
 
   // ノードのコンテキストメニューを閉じる。
