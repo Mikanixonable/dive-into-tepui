@@ -112,38 +112,46 @@ function aimError(att: Attitude, desired: Vec3): number {
 }
 
 export class ShipAutopilot {
-  private phase: 'idle' | 'aiming' | 'burning' = 'idle';
-  private scheduled: BurnSchedule | null = null;
-  // 燃焼の強制打ち切り時刻。推定誤差で収束しない燃焼が伸び続けないようにする。
-  private hardEnd = Infinity;
-  // 手動介入で中断したときの先頭ノード。同じノードが先頭に居るあいだ再武装しない。
-  private abortedNode: KinematicState | null = null;
   // 今フレームの自動操縦の許可(ステージが計画実行に対応し、艦が操縦できること)。フレームの先頭で
   // updateFrame が立て直す非直列化の値。
   private enabled = false;
   // 自動操縦以外の推力(点火済みブースター)。フレームの先頭で updateFrame が立て直す非直列化の値。
   private externalThrust: Vec3 | null = null;
 
-  // host はこの自動操縦が指令する艦。serialized があれば記録から段・予定・中断を復元する。
+  // host はこの自動操縦が指令する艦。段・予定・中断は復元済みの値で受け、記録が無い
+  // 新規の艦では既定値(待機・予定なし)で始める。
   public constructor(
     private readonly host: AutopilotHost,
-    serialized?: SerializedShipAutopilot,
-  ) {
-    if (serialized !== undefined) {
-      this.phase = serialized.phase;
-      this.abortedNode = serialized.abortedNode && deserializeKinematicState(serialized.abortedNode);
-      if (serialized.aimStart !== null && serialized.burnStart !== null && serialized.burnEnd !== null
-        && serialized.burnNode !== null) {
-        this.scheduled = {
-          node: deserializeKinematicState(serialized.burnNode),
-          aimStart: serialized.aimStart,
-          burnStart: serialized.burnStart,
-          burnEnd: serialized.burnEnd,
-        };
-        this.hardEnd = serialized.burnStart
-          + BURN_OVERRUN_FACTOR * (serialized.burnEnd - serialized.burnStart) + BURN_OVERRUN_FLAT;
+    private phase: 'idle' | 'aiming' | 'burning' = 'idle',
+    private scheduled: BurnSchedule | null = null,
+    // 燃焼の強制打ち切り時刻。推定誤差で収束しない燃焼が伸び続けないようにする。
+    private hardEnd = Infinity,
+    // 手動介入で中断したときの先頭ノード。同じノードが先頭に居るあいだ再武装しない。
+    private abortedNode: KinematicState | null = null,
+  ) {}
+
+  // 直列化した自動操縦を復元する。予定が揃っていない記録は予定なしとして読む。
+  public static deserialize(serialized: SerializedShipAutopilot, host: AutopilotHost): ShipAutopilot {
+    const scheduled: BurnSchedule | null = serialized.aimStart !== null && serialized.burnStart !== null
+      && serialized.burnEnd !== null && serialized.burnNode !== null
+      ? {
+        node: deserializeKinematicState(serialized.burnNode),
+        aimStart: serialized.aimStart,
+        burnStart: serialized.burnStart,
+        burnEnd: serialized.burnEnd,
       }
-    }
+      : null;
+    const hardEnd = scheduled === null
+      ? Infinity
+      : scheduled.burnStart
+        + BURN_OVERRUN_FACTOR * (scheduled.burnEnd - scheduled.burnStart) + BURN_OVERRUN_FLAT;
+    return new ShipAutopilot(
+      host,
+      serialized.phase,
+      scheduled,
+      hardEnd,
+      serialized.abortedNode && deserializeKinematicState(serialized.abortedNode),
+    );
   }
 
   public serialize(): SerializedShipAutopilot {

@@ -304,7 +304,9 @@ export class ModularShip extends CombatShipEntity implements Controllable {
     // 計画・操縦・射撃系の部品と、記録があれば接舷 identity の復元。
     this.plan = serialized?.plan ? Plan.deserialize(serialized.plan) : Plan.create();
     this._planExecution = serialized?.planExecution ?? 'instant';
-    this.autopilot = new ShipAutopilot(this, serialized?.autopilot);
+    this.autopilot = serialized?.autopilot
+      ? ShipAutopilot.deserialize(serialized.autopilot, this)
+      : new ShipAutopilot(this);
     this._fineAttitude = serialized?.fineAttitude ?? false;
     if (serialized) {
       this.connections.deserializeConnectionState(serialized.dockedVessels, serialized.collisionGrace, state.t);
