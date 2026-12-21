@@ -99,8 +99,8 @@ export interface SerializedModularShip extends SerializedDynamicEntityFields {
 export class ModularShip extends CombatShipEntity implements Controllable {
   public static readonly kind = 'ship';
   public static spawnGate(): null { return null; }
-  public override mapKind: DynamicEntityKind;
-  public override showsEquatorNodesAlways: boolean;
+  private _mapKind: DynamicEntityKind = 'player';
+  private _showsEquatorNodesAlways = false;
   public override readonly controllable = true;
   public override readonly pickable = true;
   public readonly inspection = new ShipInspection(this);
@@ -126,6 +126,9 @@ export class ModularShip extends CombatShipEntity implements Controllable {
   public readonly autopilot: ShipAutopilot;
 
   private _fineAttitude: boolean;
+
+  public override get mapKind(): DynamicEntityKind { return this._mapKind; }
+  public override get showsEquatorNodesAlways(): boolean { return this._showsEquatorNodesAlways; }
 
   public get totalTorque(): number { return this.capabilities.totalTorque; }
   public get totalThrust(): number { return this.capabilities.totalThrust; }
@@ -269,8 +272,8 @@ export class ModularShip extends CombatShipEntity implements Controllable {
     this.capabilities = new ShipCapabilities(
       assembly, serialized?.operatingCockpitId ?? placement?.operatingCockpitId ?? null,
     );
-    this.mapKind = assembly.role === 'base' ? 'base' : 'player';
-    this.showsEquatorNodesAlways = assembly.role === 'base';
+    this._mapKind = assembly.role === 'base' ? 'base' : 'player';
+    this._showsEquatorNodesAlways = assembly.role === 'base';
     this.setHealth(assembly.totalHp, assembly.maxHp);
     this.registry = registry;
     this.throttle = serialized?.throttle ? Throttle.deserialize(serialized.throttle) : new Throttle();
@@ -443,8 +446,8 @@ export class ModularShip extends CombatShipEntity implements Controllable {
 
   // assembly の役割(ship/base/material)から mapKind と表示設定を導き直す。
   private syncDerivedRole(): void {
-    this.mapKind = this.capabilities.role === 'base' ? 'base' : 'player';
-    this.showsEquatorNodesAlways = this.capabilities.role === 'base';
+    this._mapKind = this.capabilities.role === 'base' ? 'base' : 'player';
+    this._showsEquatorNodesAlways = this.capabilities.role === 'base';
   }
 
   // デカプラーの切断も同じ接続所有者へ渡す。

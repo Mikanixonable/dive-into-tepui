@@ -512,7 +512,7 @@ export class ShipAssembly {
     this.connections.push(...remaining);
     if (keptRootId !== null && keptTransform !== null) {
       const kept = this.nodes.get(keptRootId);
-      if (kept !== undefined) kept.transform = keptTransform;
+      if (kept !== undefined) this.nodes.set(keptRootId, { ...kept, transform: keptTransform });
     }
     return detached;
   }
@@ -609,7 +609,9 @@ export class ShipAssembly {
     // 親を持たない module が根で、その変換は単位へ戻す。
     const root = [...ids].find(id => !edges.some(edge => edge.childId === id));
     const rootNode = root === undefined ? undefined : nodes.get(root);
-    if (rootNode !== undefined) rootNode.transform = copyTransform(IDENTITY_TRANSFORM);
+    if (root !== undefined && rootNode !== undefined) {
+      nodes.set(root, { ...rootNode, transform: copyTransform(IDENTITY_TRANSFORM) });
+    }
     return ShipAssembly.fromTransferred(this.catalog, nodes, edges, this.nextConnectionNumber, this.playerOwned);
   }
 

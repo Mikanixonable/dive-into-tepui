@@ -106,7 +106,7 @@ interface EnemyClass extends DynamicEntityClass {
 // 敵エンティティ基底クラス。識別、マーカー表示、射撃AI、被弾・撃破演出、および交戦圏離脱・消滅記録を統括する。
 // メッシュや当たり判定など具体的な機体構成は派生クラスが実装する。
 export abstract class Enemy extends CombatShipEntity implements CombatTarget {
-  public override readonly mapKind: DynamicEntityKind = 'enemy';
+  public override get mapKind(): DynamicEntityKind { return 'enemy'; }
   public override readonly pickable = true;
   public readonly inspection = new EnemyInspection(this);
   public readonly objectPickable = this.inspection;

@@ -78,7 +78,9 @@ interface ModularShipMotionSystems {
 class ModularShipBehavior implements DynamicMotionBehavior {
   public readonly contactKind;
   // 直近に組んだ周回の局所系。自艦が周回していなければ null。制御が相対角速度を読むために残す。
-  public frame: RotatingFrame | null = null;
+  private frameValue: RotatingFrame | null = null;
+
+  public get frame(): RotatingFrame | null { return this.frameValue; }
 
   // playerOwned に対応する接触種別と船体反応口を設定する。
   public constructor(
@@ -92,8 +94,8 @@ class ModularShipBehavior implements DynamicMotionBehavior {
   public attitudeFrame(
     _self: DynamicMotion, state: KinematicState, attractors: readonly CelestialBody[], pivot: number,
   ): RotatingFrame | null {
-    this.frame = this.playerOwned ? orbitLocalFrame(state, attractors, pivot) : null;
-    return this.frame;
+    this.frameValue = this.playerOwned ? orbitLocalFrame(state, attractors, pivot) : null;
+    return this.frameValue;
   }
 
   // 質量に応じて基準の弾道係数を換算する。

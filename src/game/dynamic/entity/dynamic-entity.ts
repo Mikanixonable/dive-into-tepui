@@ -32,14 +32,14 @@ export abstract class DynamicEntity {
   public readonly view: DynamicView;
   // 上限の枠とマップ上の種別(持たなければ null)と、派生 Entity が上書きする能力の旗。
   public readonly capKind: CapKind | null = null;
-  public readonly mapKind: DynamicEntityKind | null = null;
+  public get mapKind(): DynamicEntityKind | null { return null; }
   public readonly combatTarget: boolean = false;
   public readonly controllable: boolean = false;
   public readonly pickable: boolean = false;
   // 死亡した個体の除去を所有者に任せるか。
   public readonly reclaimedByOwner: boolean = false;
   // 選択の有無によらず赤道交点マーカーを出すか。
-  public readonly showsEquatorNodesAlways: boolean = false;
+  public get showsEquatorNodesAlways(): boolean { return false; }
 
   private nameValue: string;
 

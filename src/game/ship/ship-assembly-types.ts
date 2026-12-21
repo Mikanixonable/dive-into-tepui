@@ -64,8 +64,8 @@ export interface ShipAssemblyTotals {
 }
 
 export interface ShipAssemblyNode {
-  instance: ShipModuleInstance;
-  transform: ModuleTransform;
+  readonly instance: ShipModuleInstance;
+  readonly transform: ModuleTransform;
 }
 
 // 接舷接続の端点になれる module(dock または docking_port)か。

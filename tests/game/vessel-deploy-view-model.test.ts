@@ -32,7 +32,7 @@ function shipWithDeploySystems(
 ): ModularShip {
   const ship = Object.create(ModularShip.prototype) as ModularShip;
   Object.assign(ship, {
-    mapKind: 'player',
+    _mapKind: 'player',
     capabilities: {
       fuel: (kind: string) => kind === 'main' ? 75 : 12,
       maxFuel: (kind: string) => kind === 'main' ? 180 : 30,

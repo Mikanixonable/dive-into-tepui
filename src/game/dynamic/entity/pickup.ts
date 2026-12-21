@@ -91,7 +91,7 @@ function deserializePickupPlacement(serialized: SerializedPickup): PickupPlaceme
 export abstract class Pickup extends DynamicEntity implements ObjectPickable {
   public static spawnGate(): null { return null; }
 
-  public abstract override readonly mapKind: DynamicEntityKind;
+  public abstract override get mapKind(): DynamicEntityKind;
   public override readonly pickable = true;
 
   // 画面マーカーの CSS クラス。
@@ -255,7 +255,7 @@ export abstract class Pickup extends DynamicEntity implements ObjectPickable {
 // 軌道上の弾薬補給(接近すると取り込んでベルトを延長できる)。
 export class AmmoPickup extends Pickup {
   public static readonly kind = 'ammo';
-  public override readonly mapKind: DynamicEntityKind = 'ammo';
+  public override get mapKind(): DynamicEntityKind { return 'ammo'; }
   public override readonly glyph = ENTITY_GLYPH.ammo;
   public override readonly listSection: MapListSection = 'ammo';
   public override readonly pickerGenre: ObjectPickerGenre = '弾薬';
@@ -299,7 +299,7 @@ export class AmmoPickup extends Pickup {
 // 軌道上の RCS 燃料補給。接近すると燃料を艦のタンクへ移す。
 export class RcsFuelPickup extends Pickup {
   public static readonly kind = 'rcs-fuel';
-  public override readonly mapKind: DynamicEntityKind = 'fuel';
+  public override get mapKind(): DynamicEntityKind { return 'fuel'; }
   public override readonly glyph = ENTITY_GLYPH.fuel;
   public override readonly listSection: MapListSection = 'fuel';
   public override readonly pickerGenre: ObjectPickerGenre = 'RCS燃料';
@@ -338,7 +338,7 @@ export class RcsFuelPickup extends Pickup {
 // 軌道上の素材ピックアップ。接近すると取り込んで自艦に積載される。質量は持つ素材量 [kg] に等しい。
 export class MaterialPickup extends Pickup {
   public static readonly kind = 'material';
-  public override readonly mapKind: DynamicEntityKind = 'material';
+  public override get mapKind(): DynamicEntityKind { return 'material'; }
   public override readonly glyph = ENTITY_GLYPH.material;
   public override readonly listSection: MapListSection = 'material';
   public override readonly pickerGenre: ObjectPickerGenre = '素材';
