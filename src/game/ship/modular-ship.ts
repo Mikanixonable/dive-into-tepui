@@ -453,8 +453,8 @@ export class ModularShip extends CombatShipEntity implements Controllable {
   }
 
   // 衝突猶予の再適用も同じ接続所有者へ渡す。
-  public restoreCollisionGrace(ships: readonly ModularShip[]): void {
-    this.connections.restoreCollisionGrace(ships);
+  public applyCollisionGrace(ships: readonly ModularShip[]): void {
+    this.connections.applyCollisionGrace(ships);
   }
 
   // ブースターとデカプラーがある艦の燃焼管理表示を組み立てる。

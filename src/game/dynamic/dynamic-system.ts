@@ -127,10 +127,15 @@ export class DynamicSystem implements EntityRegistry, EntityRoster {
       ...pendingSpawns,
     ];
     // null の先端時刻も欠けと同じく 0 から始める(既定引数は undefined でしか働かない)。
-    return new DynamicSystem(
+    const system = new DynamicSystem(
       scene, events, celestialBodies, sections, simTime ?? undefined,
       EntityIdAllocators.deserialize(serialized.idAllocators), records, stockpiles,
     );
+    // 船は実体化待ちにならないので、この時点で全船が揃っている。直列化から復元した
+    // 衝突猶予の記録を、相手の船を引いて運動側へ再適用する。
+    const ships = system.all().filter(isModularShip);
+    for (const ship of ships) ship.applyCollisionGrace(ships);
+    return system;
   }
 
   // エンティティ一覧と実体化待機中の個体、採番器をシリアライズ形式へ変換する。

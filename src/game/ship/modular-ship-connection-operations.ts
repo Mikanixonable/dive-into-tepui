@@ -436,7 +436,7 @@ export class ModularShipConnectionOperations {
   }
 
   // 復元した衝突猶予を現在の船一覧へ再適用する。期限切れ・相手不明の分は捨てる。
-  public restoreCollisionGrace(ships: readonly ModularShip[]): void {
+  public applyCollisionGrace(ships: readonly ModularShip[]): void {
     for (const [otherId, until] of [...this.collisionGrace]) {
       const other = ships.find(ship => ship.id === otherId);
       if (other === undefined || until <= this.host.motion.state.t) {
