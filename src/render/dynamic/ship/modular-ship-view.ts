@@ -26,8 +26,6 @@ export class ModularShipView {
 
   public module(id: string): ShipModuleView | null { return this.modules.get(id) ?? null; }
 
-  public moduleViews(): readonly ShipModuleView[] { return [...this.modules.values()]; }
-
   // module 座標を ship の COM 原点へ合わせて同期する。centerOffset は physics shape の
   // centerOfMass と同じ assembly-local 軸で渡すので、model/collider の +Z/m を保てる。
   // emphasis は モジュール id → 強調とずらしの宣言で、宣言の無いモジュールは通常どおり描く。

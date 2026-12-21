@@ -90,7 +90,6 @@ export class TemporalAccumulation {
 
   public get historyTexture(): THREE.Texture { return this.correction.targetAt((1 - this.writeIndex) as 0 | 1).textures[0]!; }
   public get previousDepthTexture(): THREE.Texture { return this.correction.targetAt((1 - this.writeIndex) as 0 | 1).textures[1]!; }
-  public get previousNormalTexture(): THREE.Texture { return this.correction.targetAt((1 - this.writeIndex) as 0 | 1).textures[2]!; }
   public get accumulation(): ScreenSpaceStage { return this.accumulationStages[this.writeIndex]; }
   // 静止時の履歴の上限 s [フレーム]。
   public get historyCapFrames(): number { return this.historyCap.value; }

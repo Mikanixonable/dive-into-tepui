@@ -323,9 +323,6 @@ export class ShipAssembly {
   public get totalThrust(): number { return this.totals().thrust; }
   public get totalTorque(): number { return this.totals().torque; }
   public get totalMass(): number { return this.totals().mass; }
-  public get totalPower(): number { return this.totals().power; }
-  public get totalRadiation(): number { return this.totals().radiation; }
-  public get totalWeaponDamage(): number { return this.totals().weaponDamage; }
 
   // kind の燃料を健全なタンクから順に amount だけ消費し、実際に消費できた量を返す。
   public consumeFuel(kind: 'main' | 'rcs', amount: number): number {

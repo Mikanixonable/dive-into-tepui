@@ -126,11 +126,6 @@ export class ModularShip extends CombatShipEntity implements Controllable {
   public readonly autopilot: ShipAutopilot;
 
   private _fineAttitude: boolean;
-  // 自機の操作方法は HUD とヘルプが常設で示しているので、選び直しても案内は出さない。
-  public readonly controlHint = null;
-  public readonly releaseHint = null;
-  public readonly toggleSolarPanel = (side: 'up' | 'down'): void => this.motion.power.toggle(side);
-  public readonly toggleRadiator = (side: 'up' | 'down'): void => this.motion.radiator.toggle(side);
 
   public get totalTorque(): number { return this.capabilities.totalTorque; }
   public get totalThrust(): number { return this.capabilities.totalThrust; }
@@ -177,7 +172,6 @@ export class ModularShip extends CombatShipEntity implements Controllable {
   public get totalCoolingRate(): number { return this.capabilities.totalCoolingRate; }
   public get totalPowerGeneration(): number { return this.capabilities.totalPowerGeneration; }
   public get weaponDamage(): number { return this.capabilities.weaponDamage; }
-  public get totalFireRate(): number { return this.capabilities.totalFireRate; }
   public get averageMuzzleVelocity(): number { return this.capabilities.averageMuzzleVelocity; }
 
   // placement に新しいモジュール船を置く。

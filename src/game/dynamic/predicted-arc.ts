@@ -106,7 +106,6 @@ export class PredictedArc {
   public get apsides(): ApsisTrack | null { return this._apsides; }
   // 打ち切られておらず、先端がまだ requiredEnd に届いていないか。
   public get needsGrowth(): boolean { return !this._truncated && this._trajectory.state.t < this.requiredEnd; }
-  public get decimation(): number { return this._decimation; }
 
   // 積分先端が到達すべき絶対時刻 requiredEnd と、保持窓の左端 retainFrom を受ける。伸ばす前に毎フレーム
   // 渡す。保持窓より前の極値は捨てる。
