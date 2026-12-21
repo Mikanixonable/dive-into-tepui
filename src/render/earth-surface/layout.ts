@@ -1,7 +1,6 @@
 // 地球詳細地表の実行時レイアウト。描画・ページ表・LOD選択はこの契約を共有する。
 import { TEXTURE_RESOLUTION, type TextureResolution } from '../deferred-texture';
 
-export const EARTH_BASE_COLOR_Z = 4;
 export const EARTH_TILE_MIN_Z = 5;
 export const EARTH_TILE_MAX_Z = 8;
 export const EARTH_TILE_TEXELS = 256;
@@ -25,8 +24,6 @@ export function earthSurfaceTileCount(maxZoom: number): number {
   for (let z = EARTH_TILE_MIN_Z; z <= maxZoom; z++) count += 2 ** (2 * z + 1);
   return count;
 }
-
-export const EARTH_GLOBAL_TILE_COUNT = earthSurfaceTileCount(EARTH_TILE_MAX_Z);
 
 // テクスチャ解像度の段ごとのGPU配列の物理層数。同時に手元へ置ける詳細タイルの量であり、
 // 段を下げるほど、視点を大きく動かした直後に粗い地表が見えている時間が長くなる。
