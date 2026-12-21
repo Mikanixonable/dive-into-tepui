@@ -119,8 +119,6 @@ export class Input {
     this.pendingRightClicks.push({ ...point, pointerId });
   });
   private readonly doubleTap = new DoubleTapSynthesizer();
-  // 直近に検知した入力種別が変わるたびに通知する(タッチ⇄マウス/キーボードの切替を含む)。
-  public onPointerKindChange: ((kind: PointerKind) => void) | null = null;
   private lastPointerKind: PointerKind | null = null;
 
   // 長押しの判定中であることを示す画面上の位置。判定中でないときは null。
@@ -133,7 +131,12 @@ export class Input {
   private lastPointerUpWasGrabbed = false;
 
   // キーボード・ポインタ・ホイールのイベントリスナーを登録する。
-  public constructor(private readonly target: HTMLElement) {
+  // onPointerKindChange は直近に検知した入力種別が変わるたびに通知する
+  // (タッチ⇄マウス/キーボードの切替を含む)。
+  public constructor(
+    private readonly target: HTMLElement,
+    private readonly onPointerKindChange: (kind: PointerKind) => void,
+  ) {
     this.attachKeyboardListeners();
     this.attachPointerListeners();
     this.attachWheelListener();
@@ -393,7 +396,7 @@ export class Input {
   private notePointerKind(kind: PointerKind): void {
     if (this.lastPointerKind === kind) return;
     this.lastPointerKind = kind;
-    this.onPointerKindChange?.(kind);
+    this.onPointerKindChange(kind);
   }
 
   // クライアント座標をキャンバス座標へ写す。DOM 上で進んでいるドラッグの位置を

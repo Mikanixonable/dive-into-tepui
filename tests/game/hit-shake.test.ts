@@ -7,8 +7,7 @@ import { test } from '../harness';
 
 export function register(): void {
   test('hit shake: offset decays to null after 0.3 s and starts strongest', () => {
-    const shake = new HitShake();
-    shake.rand = () => 0.25;
+    const shake = new HitShake(() => 0.25);
     shake.kick();
     const first = shake.offset(0.016);
     assert.ok(first !== null);
@@ -22,9 +21,8 @@ export function register(): void {
   });
 
   test('hit shake: kick picks a new direction each time', () => {
-    const shake = new HitShake();
     let v = 0;
-    shake.rand = () => (v += 0.37) % 1;
+    const shake = new HitShake(() => (v += 0.37) % 1);
     shake.kick();
     const a = shake.offset(0.016);
     shake.kick();

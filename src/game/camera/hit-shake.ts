@@ -21,7 +21,9 @@ export class HitShake {
   private dirYaw = 0;
   private dirPitch = 0;
   private rollSign = 1;
-  public rand: () => number = Math.random;
+
+  // rand は [0, 1) の乱数生成器。
+  public constructor(private readonly rand: () => number = Math.random) {}
 
   // 揺れを立て直す。向きは毎回無作為に振る。
   public kick(): void {

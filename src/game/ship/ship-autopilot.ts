@@ -123,8 +123,6 @@ export class ShipAutopilot {
   private enabled = false;
   // 自動操縦以外の推力(点火済みブースター)。フレームの先頭で updateFrame が立て直す非直列化の値。
   private externalThrust: Vec3 | null = null;
-  // 燃焼ごとの終わりに呼ぶ再求解のコールバック口(求解本体は別フェーズ)。
-  private burnCompleted: ((host: AutopilotHost, node: KinematicState) => void) | null = null;
 
   // host はこの自動操縦が指令する艦。serialized があれば記録から段・予定・中断を復元する。
   public constructor(
@@ -161,11 +159,6 @@ export class ShipAutopilot {
 
   // 現在の段。表示や中断連携が読む。
   public get phaseName(): 'idle' | 'aiming' | 'burning' { return this.phase; }
-
-  // 燃焼ごとの終わりに呼ぶ再求解のコールバックを登録する。null で外す。
-  public setBurnCompleted(callback: ((host: AutopilotHost, node: KinematicState) => void) | null): void {
-    this.burnCompleted = callback;
-  }
 
   // 次に刻みを区切るべき出来事時刻。予定が無ければ null。
   public nextEventTime(_simTime: number): number | null {
@@ -299,7 +292,6 @@ export class ShipAutopilot {
     this.host.plan.consumeNodesUpTo(node.t, motion.state);
     this.replanAfterBurn(attractors, pivot);
     this.stop();
-    this.burnCompleted?.(this.host, node);
   }
 
   // 燃焼の実績が計画どおりでない分を、次ノードへ向かう中間修正ノードとして挿す閉ループ。

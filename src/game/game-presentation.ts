@@ -219,7 +219,9 @@ export class GamePresentation {
       celestialSystem, viewer.displayTimeline, timelineCommands,
     );
     this.confirmation = new ConfirmationOverlay(hud.overlayManager);
-    this.input = new Input(scene.renderer.domElement);
+    this.input = new Input(
+      scene.renderer.domElement, (kind) => this.touchControls.setPointerKind(kind),
+    );
     // ⚙バッジの押下は、物理 Esc と同じ仮想キーの経路でポーズのポートへ届ける。
     hud.bindPauseBadge(() => this.input.tapKey(K.pauseMenu));
     this.shipConstruction = new ShipConstruction(
@@ -275,7 +277,6 @@ export class GamePresentation {
     this.planDisplay = new PlanDisplay(this.planPath, markers, celestialSystem, controlSelection);
     this.planGuide = new PlanGuide(markers);
     this.touchControls = new TouchControls(this.input);
-    this.input.onPointerKindChange = (kind) => this.touchControls.setPointerKind(kind);
 
     const objectWindowActions = new ObjectWindowActions(
       dynamicSystem, celestialSystem,

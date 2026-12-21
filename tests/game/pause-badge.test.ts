@@ -37,7 +37,7 @@ function stubBrowserGlobals(): { pressPhysicalEscape: () => void; restore: () =>
 // イベント対象の代役を持つ Input を作る。
 function newInput(): Input {
   const target = { addEventListener: () => {}, style: {} } as unknown as HTMLElement;
-  return new Input(target);
+  return new Input(target, () => {});
 }
 
 export function register(): void {
