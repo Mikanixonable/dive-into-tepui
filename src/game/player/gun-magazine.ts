@@ -10,7 +10,7 @@ export type GunAmmo = Pick<WeaponInstance, 'rounds' | 'mags'>;
 export interface AmmoLoad { readonly mags: number; readonly rounds: number }
 
 // 1発の弾の消費のしかた。マガジンを撃ち尽くして次を装填したら 'mag-reload'。
-export type RoundConsumption = 'normal' | 'mag-reload';
+type RoundConsumption = 'normal' | 'mag-reload';
 
 // 健全な砲を合わせた弾薬。capacity は装填中のマガジンの装弾数の合計。
 export interface AmmoTotals {

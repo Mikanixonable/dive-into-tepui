@@ -14,7 +14,7 @@ import { positiveModulo } from '../math/scalar';
 
 // 族の1メンバーの指定。カタログの焼き込み族は族 id と族内位置 s∈[0,1]、
 // Richardson 解析解で組む族はラグランジュ点と振幅 [m]。リサジューの psi は面外位相 [rad]。
-export type OrbitFamilyDescriptor =
+type OrbitFamilyDescriptor =
   | { readonly kind: 'catalog'; readonly familyId: string; readonly s: number }
   | { readonly kind: 'halo'; readonly point: CollinearPoint; readonly az: number }
   | { readonly kind: 'lissajous'; readonly point: CollinearPoint; readonly ax: number; readonly az: number; readonly psi: number };

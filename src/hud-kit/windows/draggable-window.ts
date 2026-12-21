@@ -82,7 +82,7 @@ export interface ReclampingWindow {
 }
 
 // ウィンドウの操作の受け口。組み立て時に渡す。
-export interface DraggableWindowCallbacks {
+interface DraggableWindowCallbacks {
   // 閉じられた(dispose 済み)ことを知らせる。ESC・外側クリック・✕ ボタンの
   // どの経路で閉じても等しく発火する。
   readonly onClose: () => void;

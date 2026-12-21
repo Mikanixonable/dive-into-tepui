@@ -19,7 +19,7 @@ import { SettingsView, type SettingsViewCallbacks } from '../panels/settings-vie
 type PauseMenuTab = 'pause' | 'settings';
 
 // 状態の帯に出す、止めたゲームの所在。タイトル画面から開いているときは無い(null)。
-export interface PauseMenuSession {
+interface PauseMenuSession {
   readonly stageLabel: string;
   // 経過時間 T+ の表示文字列。
   readonly elapsed: string;
@@ -27,14 +27,14 @@ export interface PauseMenuSession {
 
 // 設定まわりの操作の受け口。設定の正本だけに触るので、組み立て時に渡せる。
 // onBgmVolumeChange は一時停止タブと設定タブの両方の音量操作を受ける。
-export interface PauseMenuSettingsCallbacks extends SettingsViewCallbacks {
+interface PauseMenuSettingsCallbacks extends SettingsViewCallbacks {
   // 消音ボタンが押されたときに、要求された消音の有無を渡して呼ばれる。
   readonly onBgmMutedChange: (muted: boolean) => void;
 }
 
 // 周回の遷移に触る操作の受け口。受け手(ランチャー・セーブ一覧など)はメニューより後に組まれるため、
 // bindCallbacks で後から渡す。渡されるまでの間、該当の操作は何もしない。
-export interface PauseMenuCallbacks {
+interface PauseMenuCallbacks {
   readonly onQuitToTitle: () => void;
   readonly onSave: () => void;
   readonly onOpenSaveBrowser: () => void;

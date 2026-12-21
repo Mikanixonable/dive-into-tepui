@@ -23,12 +23,12 @@ import type { FloatNode, Vec2Node } from '../tsl-types';
 // 表の mu 軸の下端。地表の水平線(0)より下は、大気の高い点が「地平線の下へ沈んだあとも
 // 届く太陽」のぶん。高度 100 km でも地平線の dip は約 0.18 — それより下へはどの高度でも
 // ほぼ 0 で切れる。
-export const SUN_TRANSMITTANCE_MU_MIN = -0.25;
-export const SUN_TRANSMITTANCE_MU_COUNT = 64;
-export const SUN_TRANSMITTANCE_ALTITUDE_COUNT = 32;
+const SUN_TRANSMITTANCE_MU_MIN = -0.25;
+const SUN_TRANSMITTANCE_MU_COUNT = 64;
+const SUN_TRANSMITTANCE_ALTITUDE_COUNT = 32;
 
 // 天体 1 体ぶんの焼き込んだ透過率表。altitudeMax は高度軸の上限 [m] で、その大気の裾。
-export interface SunTransmittanceTable {
+interface SunTransmittanceTable {
   readonly texture: THREE.DataTexture;
   readonly altitudeMax: number;
 }

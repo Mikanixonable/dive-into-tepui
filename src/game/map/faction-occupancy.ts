@@ -18,7 +18,7 @@ export function factionOf(entity: DynamicEntity): Faction | null {
 }
 
 // 天体まわりの占有域1枚。中心天体を周回する構成員の近点距離の最小〜遠点距離の最大の帯。
-export interface FactionOrbitZone {
+interface FactionOrbitZone {
   readonly bodyId: string;
   readonly faction: Faction;
   readonly innerRadius: number;

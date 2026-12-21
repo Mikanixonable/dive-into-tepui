@@ -42,7 +42,7 @@ interface PendingModuleAction {
   readonly closeOnSuccess: readonly ModuleWindowEntry[];
 }
 
-export interface ModuleWindowOpener {
+interface ModuleWindowOpener {
   open(ship: ModularShip, moduleId: string, clientX: number, clientY: number): void;
   openAtDefault(ship: ModularShip, moduleId: string): void;
 }

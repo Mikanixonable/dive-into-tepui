@@ -65,7 +65,7 @@ export function projectionGlyphSvg(orthographic: boolean): string {
 }
 
 // リアルタイム図式の入力状態。
-export interface FrameDiagramState {
+interface FrameDiagramState {
   readonly centerKind: CenterGlyphKind;
   readonly cameraRotating: boolean;
   readonly cameraRevolvingPair: boolean; // 二体公転(地球-月など)で相手天体を描くか

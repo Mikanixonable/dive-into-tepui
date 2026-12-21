@@ -448,7 +448,7 @@ export class Curve {
 // 曲線を組む。
 
 // 節点列から組んだ曲線。ts は間引いたあとの節点のパラメータ列(昇順、先頭 0・末尾 1)。
-export interface HermiteCurve {
+interface HermiteCurve {
   readonly sample: CurveSampler;
   readonly ts: ArrayLike<number>;
 }
@@ -456,7 +456,7 @@ export interface HermiteCurve {
 // knots の節点間を3次エルミートで埋めた曲線を組む。節点が maxCount 個を超えるぶんは元の並びの
 // 上で等間隔に間引く(両端は残すので定義域は縮まない)。節点が2個未満か、パラメータが昇順で
 // なければ例外を投げる。
-export function buildHermiteCurve(knots: CurveKnots, maxCount: number): HermiteCurve {
+function buildHermiteCurve(knots: CurveKnots, maxCount: number): HermiteCurve {
   const source = knots.ts;
   if (source.length < 2) throw new Error(`Curve: 節点が ${source.length} 個では曲線にならない`);
   const last = source.length - 1;

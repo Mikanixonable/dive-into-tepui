@@ -29,7 +29,7 @@ interface ApproachSeries {
 }
 
 // 投影の中心天体。運動だけを使う。
-export interface ProjectionCenter {
+interface ProjectionCenter {
   readonly motion: CelestialBody;
 }
 

@@ -14,7 +14,7 @@ export function createKeyCap(label: string): HTMLElement {
 }
 
 // innerHTML へ差し込むための、label のキーキャップのマークアップ。
-export function keyCapHtml(label: string): string {
+function keyCapHtml(label: string): string {
   const text = label.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<kbd class="${KEY_CAP_CLASS}">${text}</kbd>`;
 }

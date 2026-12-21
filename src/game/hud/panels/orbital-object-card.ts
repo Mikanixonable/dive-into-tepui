@@ -51,7 +51,7 @@ export function setText(el: HTMLElement, text: string): void {
 }
 
 // 札の操作の受け口。
-export interface CardHandlers {
+interface CardHandlers {
   target(id: string): void;
   control(id: string): void;
   detail(id: string, clientX: number, clientY: number): void;

@@ -5,9 +5,9 @@ import type { ShipModuleKind } from '../ship/ship-module-definition';
 import { DeployablePanelState, type SerializedDeployablePanelState } from './deployable-panel-state';
 
 // 互換スロット名。assembly を持たない旧式は上下2面固定だったため、その名残を id として使う。
-export type DeployablePanelSide = 'up' | 'down';
+type DeployablePanelSide = 'up' | 'down';
 
-export interface SerializedDeployablePanelEntry {
+interface SerializedDeployablePanelEntry {
   readonly id: string;
   readonly state: SerializedDeployablePanelState;
 }

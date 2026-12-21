@@ -13,7 +13,7 @@ import type { CelestialBody } from './celestial-body';
 import type { KinematicState } from './kinematic-state';
 
 // 球の遮り手。中心と半径は、日照率を問う点 r と同じ座標と単位。
-export interface SphereOccluder { readonly center: Vec3; readonly radius: number }
+interface SphereOccluder { readonly center: Vec3; readonly radius: number }
 
 // 2円(半径 r1, r2、中心距離 d、すべて同じ角度単位)の交差面積。
 function circleOverlapArea(r1: number, r2: number, d: number): number {

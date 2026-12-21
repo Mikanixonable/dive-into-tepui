@@ -15,7 +15,7 @@ import { compileInto } from './compile-into';
 
 // G バッファの uv の画素の鏡面反射率 R — 照度バッファの鏡面へ掛ける F0(誘電体 0.04 と金属色を金属度で混ぜた値)。
 // 鏡面へ届く光に掛ける係数はすべてこれを使う。一様でない分岐の中から読んでよい。
-export function specularReflectanceAt(gbuffer: GBufferPass, uv: Vec2Node): Vec3Node {
+function specularReflectanceAt(gbuffer: GBufferPass, uv: Vec2Node): Vec3Node {
   // 段を明示して読む — 暗黙の段は画素の間の微分で決まり、一様でない分岐の中では組めない。G バッファの段は 1 つだけ。
   const material = texture(gbuffer.basecolorTexture, uv).level(float(0));
   return mix(vec3(0.04), material.rgb, material.a);

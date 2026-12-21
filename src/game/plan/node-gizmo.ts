@@ -74,7 +74,7 @@ interface NodeEntry {
 }
 
 // ギズモ操作の受け手。ノードハンドル・Δv アーム・コンテキストメニューの操作を所有者へ知らせる。
-export interface NodeGizmoCallbacks {
+interface NodeGizmoCallbacks {
   // ノードハンドルがクリックされ、idx 番目のノードが選ばれたときに呼ばれる。
   readonly onNodeSelect: (idx: number) => void;
   // ノードハンドルがドラッグされ、ポインタが (clientX, clientY) へ動いたときに呼ばれる。

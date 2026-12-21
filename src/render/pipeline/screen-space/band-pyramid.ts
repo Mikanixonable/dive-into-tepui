@@ -77,7 +77,7 @@ const CHANNELS_PER_TEXTURE = 4;
 // 2×2 の画素の、左上からのずれ。並びは左上・右上・左下・右下。
 export const QUAD_OFFSETS = [[0, 0], [1, 0], [0, 1], [1, 1]] as const;
 // 重みの和がこれ以下なら、重みを持つ標本がないとみなす。0 で割らないための値。
-export const WEIGHT_EPSILON = 1e-6;
+const WEIGHT_EPSILON = 1e-6;
 // 段の画素どうしを比べる面の重みの調整値 — 接平面からの距離の許容の係数 c_z [段の画素の幅]、段 1 の法線の重みが
 // 半分になる角 θ_1 [rad](20°)と、その段ごとの公比 r。
 const DISTANCE_TOLERANCE_SCALE = 1;

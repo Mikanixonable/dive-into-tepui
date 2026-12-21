@@ -15,7 +15,7 @@ import type {
 
 // 命令の種別。'restore' は取り消し系で、成功時に履歴位置を動かす。
 // 'blueprint' は船体を変えない記録系で、成功時に履歴も操作記録も積まない。
-export type ConstructionAction =
+type ConstructionAction =
   'place' | 'move' | 'remove' | 'reorient' | 'restore' | 'blueprint';
 
 // 命令の管理が読み書きする建造セッションの面。適用後の写しを取る船体・
@@ -27,7 +27,7 @@ export interface ConstructionCommandSession {
 }
 
 // 命令の管理が呼び戻す建造セッションの面。
-export interface ConstructionCommandHost {
+interface ConstructionCommandHost {
   // 船体を戻す命令を積んだあとに呼び、変わる船体への試し置きを捨てさせる。
   discardTrial(): void;
   // 確定した閉じる操作(健全なコックピットを失う撤去など)のあと、建造を閉じる。

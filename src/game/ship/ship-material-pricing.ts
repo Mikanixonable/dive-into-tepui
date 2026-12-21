@@ -4,7 +4,7 @@ import type { ShipAssembly } from './ship-assembly';
 import type { ShipModuleDefinition } from './ship-module-definition';
 
 // 新品モジュールの価格は乾燥質量 1 kg あたり素材 1。
-export const MATERIAL_PER_DRY_MASS_KG = 1; // 素材/kg
+const MATERIAL_PER_DRY_MASS_KG = 1; // 素材/kg
 
 // モジュール価格 [素材]。新品の価格は乾燥質量 [kg] × 1 素材/kg。
 export function moduleMaterialPrice(definition: ShipModuleDefinition): number {
@@ -12,7 +12,7 @@ export function moduleMaterialPrice(definition: ShipModuleDefinition): number {
 }
 
 // 修理費は、失った HP の割合 × モジュール価格 × 0.3。
-export const REPAIR_COST_FRACTION = 0.3;
+const REPAIR_COST_FRACTION = 0.3;
 
 // HP 1 あたりの修理費 [素材/HP]。
 export function repairMaterialCostPerHp(definition: ShipModuleDefinition): number {
@@ -23,10 +23,10 @@ export function repairMaterialCostPerHp(definition: ShipModuleDefinition): numbe
 export const REPAIR_RATE_HP_PER_SEC = 10;
 
 // 建造の組立速度 [kg/秒]。新しく加わるモジュールの総乾燥質量をこの速度で組む。
-export const ASSEMBLY_RATE_KG_PER_SEC = 10;
+const ASSEMBLY_RATE_KG_PER_SEC = 10;
 
 // 建造の費用と時間の見込み。
-export interface ConstructionEstimate {
+interface ConstructionEstimate {
   // 新しく加わるモジュールの価格の合計 [素材]。
   readonly cost: number;
   // 新しく加わるモジュールの総乾燥質量 ÷ 10 kg/秒 [秒]。

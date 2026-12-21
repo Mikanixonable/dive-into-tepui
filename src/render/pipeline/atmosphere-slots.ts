@@ -11,7 +11,7 @@ import {
 } from './sun-path-depth';
 
 // 共有の経路式が出す幾何に、そのスロットの地表半径を足したもの。
-export interface SlottedSunPath extends SunPathGeometry {
+interface SlottedSunPath extends SunPathGeometry {
   readonly surfaceRadius: FloatNode;
 }
 

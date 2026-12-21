@@ -7,7 +7,7 @@ import { INSTRUMENT_STYLE } from './instrument-style';
 
 // 描画品質設定で UI の背景ぼかしを切ったときにルート要素へ付けるクラス。付いている間は、ガラス面を
 // 背景ぼかし非対応のブラウザと同じ不透明な面で描く。
-export const UI_BLUR_OFF_CLASS = 'ui-blur-off';
+const UI_BLUR_OFF_CLASS = 'ui-blur-off';
 
 // 背景ぼかしを持つ面のうち、ぼかしが無いときに不透明な面へ替えるものを選ぶセレクタ group から、
 // 非対応のブラウザとぼかしを切ったときの両方で効く規則を組む。

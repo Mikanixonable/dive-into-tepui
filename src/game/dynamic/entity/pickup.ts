@@ -34,7 +34,7 @@ export const RCS_FUEL_PICKUP_RADIUS = 100;
 // 1 個の取り込みで増える RCS 燃料 [unit](燃料の質量換算は 1 unit = 1 kg)。
 export const RCS_FUEL_PICKUP_AMOUNT = 1000;
 // 1 個の取り込みで増える弾薬マガジン数。撃破ドロップ以外の補給はこの数を持つ。
-export const AMMO_PICKUP_MAGS = 6;
+const AMMO_PICKUP_MAGS = 6;
 // 素材ピックアップを取り込む、ゲームプレイ上の吸収判定の距離 [m]。弾薬補給と同じ。
 export const MATERIAL_PICKUP_RADIUS = 100;
 

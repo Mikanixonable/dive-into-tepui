@@ -52,7 +52,7 @@ function isLocalHostname(hostname: string): boolean {
 }
 
 /** 開発では空文字を返し、設定された URL はそのまま返す。 */
-export function earthSurfaceBaseUrl(): string {
+function earthSurfaceBaseUrl(): string {
   return configuredBaseUrl();
 }
 

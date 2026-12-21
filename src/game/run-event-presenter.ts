@@ -53,7 +53,7 @@ function corruptionMessage(phase: string, dt: number, simDt: number, detail: str
 }
 
 // 音を宣言するフレームの時計。実時刻 nowMs [ms] に表示時刻 displayTime [sim s] を、倍率 simSpeed で描いている。
-export interface SoundFrameClock {
+interface SoundFrameClock {
   readonly nowMs: number;
   readonly displayTime: number;
   readonly simSpeed: number;

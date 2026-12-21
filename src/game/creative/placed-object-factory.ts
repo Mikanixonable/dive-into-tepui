@@ -12,7 +12,7 @@ import type { DynamicEntity } from '../dynamic/entity/dynamic-entity';
 import type { ShipAssembly } from '../ship/ship-assembly';
 
 // 配置で立てる艦の生成引数。名前・状態・id と、基地の場合の組み立てだけ。
-export interface PlacedShipInit {
+interface PlacedShipInit {
   readonly name: string;
   readonly state: KinematicState;
   readonly id: string;
@@ -20,7 +20,7 @@ export interface PlacedShipInit {
 }
 
 // 置くと決まった物体。自機は実体ではなく配置の指定で表す。
-export type PlacedObject =
+type PlacedObject =
   | { readonly kind: 'ship'; readonly init: PlacedShipInit }
   | { readonly kind: 'entity'; readonly entity: DynamicEntity };
 

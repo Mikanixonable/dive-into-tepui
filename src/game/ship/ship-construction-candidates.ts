@@ -17,7 +17,7 @@ import type {
 } from './ship-construction-types';
 
 // constructionTargetGuide が船体運動に求める面。姿勢と組立座標から ECI への変換だけを使う。
-export interface ConstructionGuideMotion {
+interface ConstructionGuideMotion {
   readonly att: { readonly q: Quat };
   assemblyOriginEci(): Vec3;
   assemblyToEci(local: Vec3): Vec3;

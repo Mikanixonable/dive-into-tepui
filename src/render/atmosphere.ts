@@ -12,7 +12,7 @@ import type { GraphicsSettingsData } from './graphics-settings';
 // オゾン層の吸収。密度は高度 centerAltitude を中心とする底 halfThickness ・高さ 1 の
 // 三角テントとし、absorption は層のピーク密度での RGB 吸収係数 [1/m]。散乱を足さない
 // 純粋な吸収なので、直射光・視線の消散と内部散乱の暗くなる割合の両方に効く。
-export interface OzoneOptics {
+interface OzoneOptics {
   readonly absorption: THREE.Vector3;
   readonly centerAltitude: number; // [m]
   readonly halfThickness: number; // [m]

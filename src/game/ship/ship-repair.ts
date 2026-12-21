@@ -3,13 +3,13 @@ import type { ShipAssembly } from './ship-assembly';
 import { repairMaterialCostPerHp, REPAIR_RATE_HP_PER_SEC } from './ship-material-pricing';
 
 // 1 ステップの修理で適用するモジュールごとの回復量。
-export interface RepairStepItem {
+interface RepairStepItem {
   readonly moduleId: string;
   readonly hp: number;
 }
 
 // 1 ステップの修理の計画。適用する回復量の列と、その費用、修理の完了を返す。
-export interface RepairStep {
+interface RepairStep {
   readonly items: readonly RepairStepItem[];
   // 修理が進むぶんの費用 [素材]。
   readonly cost: number;

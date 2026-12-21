@@ -16,7 +16,7 @@ export const SCENE_LABEL_STYLE = {
 } as const;
 
 // 描画座標の点をカメラで投影し、視錐台の内側なら画面ピクセル座標を返す。外側なら null。
-export function projectToScreen(
+function projectToScreen(
   p: THREE.Vector3, camera: THREE.Camera, viewport: Viewport,
 ): { readonly x: number; readonly y: number } | null {
   const v = p.clone().project(camera);

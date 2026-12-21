@@ -28,7 +28,7 @@ export interface WaveAttackStage extends StageOutcome {
 }
 
 // 波状攻撃が追う敵の面。生存・位置と、交戦圏外への消滅に要るものだけ。
-export interface WaveEnemy extends DynamicEntity {
+interface WaveEnemy extends DynamicEntity {
   readonly waveId: number | null;
   despawn(simTime: number, stage: StageOutcome): void;
 }
@@ -45,7 +45,7 @@ export function isWaveEnemy(
 const WAVE_BOSS_PERIOD = 3;
 
 // 波 1 回の形。ships は難関の追加分を除いた機数で、boss は難関(出現中心に 3 機を追加)か、rest は息抜きか。
-export interface WaveShape {
+interface WaveShape {
   readonly ships: number;
   readonly boss: boolean;
   readonly rest: boolean;
@@ -367,7 +367,7 @@ function waveShipPosition(
 }
 
 // 1 波ぶんの生成結果。
-export interface WaveSpawn {
+interface WaveSpawn {
   readonly enemies: Enemy[];
 }
 

@@ -10,7 +10,7 @@ import { pieceOfModule } from './ship-assembly-graft';
 import type { ConstructionHeld } from './ship-construction-types';
 import type { ShipAssembly } from './ship-assembly';
 
-export interface ConstructionApplyResult {
+interface ConstructionApplyResult {
   readonly placedIds: readonly string[];
   readonly placedRootId: string | null;
   // 直接接続する組(向きに依らない id の組の鍵)。接合面の接触を重なりと誤らない照合に使う。

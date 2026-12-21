@@ -27,7 +27,7 @@ import type { OrbitReference } from '../../orbit-reference';
 // 新しく置く組み立て型の敵の要求。seed が個体の形状を決める。陣形に属さない個体は
 // formationId と役割が null、ウェーブに属さない個体は waveId が null。姿勢を省くと、
 // 不規則な姿勢と回転で置く。攻撃グループを省くと陣形か id が攻撃グループになる。
-export interface AssemblyEnemyRequest {
+interface AssemblyEnemyRequest {
   readonly name: string;
   readonly state: SerializedKinematicState;
   readonly seed: number;

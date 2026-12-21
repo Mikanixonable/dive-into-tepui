@@ -465,7 +465,7 @@ export const OVERALL_FIELD_PRESETS: Readonly<Record<QualityPreset, {
 type EnabledKey = {
   [F in GraphicsFieldKey]: FieldDef<F>['enabled'] extends string ? FieldDef<F>['enabled'] : never;
 }[GraphicsFieldKey];
-export type GraphicsKnobKey = { [F in GraphicsFieldKey]: FieldKnobKey<F> }[GraphicsFieldKey];
+type GraphicsKnobKey = { [F in GraphicsFieldKey]: FieldKnobKey<F> }[GraphicsFieldKey];
 type KnobAt<K extends GraphicsKnobKey> = {
   [F in GraphicsFieldKey]: FieldDef<F>['knobs'][Extract<K, FieldKnobKey<F>>];
 }[GraphicsFieldKey];

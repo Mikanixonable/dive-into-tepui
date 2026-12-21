@@ -37,7 +37,7 @@ import type { FloatNode, FloatUniform, Mat4Uniform, Vec3Node, Vec4Node } from '.
 const REFLECTION_DISTANCE_DEBUG_RANGE = 1000;
 
 // 通常表示を除くデバッグ表示の選択肢。
-export type DebugView = Exclude<DebugTargetId, 'off'>;
+type DebugView = Exclude<DebugTargetId, 'off'>;
 
 // 選択肢 view が、近傍拡散補正の帯と段の表示か。
 function isChainView(view: DebugView): view is ChainDebugTargetId {
@@ -50,7 +50,7 @@ function isPlanetDiffuseView(view: DebugView): view is PlanetDiffuseDebugTargetI
 }
 
 // デバッグ表示が覗く中間ターゲットの持ち主と、HDR の物理量を表示値へ写す露出係数の供給元。
-export interface DebugCompositeSources {
+interface DebugCompositeSources {
   readonly gbuffer: GBufferPass;
   readonly exposure: Exposure;
   readonly shadowMaps: ShadowMaps;

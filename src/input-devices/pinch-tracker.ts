@@ -5,7 +5,7 @@ import { wrapAnglePi } from '../math/angle';
 import type { PointerPoint } from './pointer-point';
 
 // move が返す1イベントぶんのジェスチャ量。
-export interface PinchDelta {
+interface PinchDelta {
   readonly wheel: number;
   readonly panDx: number;
   readonly panDy: number;

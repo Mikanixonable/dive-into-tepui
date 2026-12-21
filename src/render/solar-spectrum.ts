@@ -8,7 +8,7 @@
 // 太陽の有効温度 [K]。直射日光の分光分布の近似として黒体を採る。
 import { clamp01, lerp } from '../math/scalar';
 
-export const SOLAR_TEMPERATURE = 5772;
+const SOLAR_TEMPERATURE = 5772;
 
 // レイリー散乱の、海面 1013.25 hPa での波長ごとの光学的厚み。Bodhaine et al. (1999)
 // 「On Rayleigh optical depth calculations」(J. Atmos. Oceanic Technol. 16) の式:
@@ -46,7 +46,7 @@ function ozoneCrossSection(lambdaUm: number): number {
   return 0;
 }
 // オゾン全量 300 DU あたりの柱密度 [分子/m²]。1 DU = 2.687e20 分子/m²。
-export const OZONE_DOBSON = 300;
+const OZONE_DOBSON = 300;
 const OZONE_COLUMN = OZONE_DOBSON * 2.687e20; // [分子/m²]
 const CM2_TO_M2 = 1e-4;
 function ozoneDepth(lambdaUm: number): number {
@@ -59,7 +59,7 @@ const PRESSURE_SCALE_HEIGHT = 8e3; // [m]
 // 空気質量。Kasten & Young (1989)「Revised optical air mass tables and
 // approximation formula」(Applied Optics 28) の式: 仰角 θ [deg] に対して
 //   m = 1 / (sin θ + 0.50572·(θ + 6.07995°)⁻¹·⁶³⁶⁴)
-export function airMass(elevationDeg: number): number {
+function airMass(elevationDeg: number): number {
   return 1 / (Math.sin(elevationDeg * Math.PI / 180)
     + 0.50572 * Math.pow(elevationDeg + 6.07995, -1.6364));
 }
@@ -125,7 +125,7 @@ export function linearSrgbToXyz(r: number, g: number, b: number): readonly [numb
 }
 
 // XYZ → 線形 sRGB(IEC 61966-2-1 の行列)。範囲外は切り捨てない(呼び出し側が見る)。
-export function xyzToLinearSrgb(x: number, y: number, z: number): readonly [number, number, number] {
+function xyzToLinearSrgb(x: number, y: number, z: number): readonly [number, number, number] {
   return [
     3.2404542 * x - 1.5371385 * y - 0.4985314 * z,
     -0.9692660 * x + 1.8760108 * y + 0.0415560 * z,
@@ -146,7 +146,7 @@ export function cctMcCamy(x: number, y: number): number {
 // λ は µm、elevationDeg はその点の局所水平面からの太陽仰角 [deg]。
 // 光学的厚みは「高度のぶん残った柱 × Kasten–Young の空気質量」で掛ける。
 // 各成分の柱の残りは、それぞれの密度のスケールハイトで減る。
-export interface SpectrumParts {
+interface SpectrumParts {
   readonly rayleigh?: boolean;
   readonly aerosol?: boolean;
   readonly ozone?: boolean;
@@ -156,7 +156,7 @@ export interface SpectrumParts {
 }
 const ALL_PARTS: SpectrumParts = { rayleigh: true, aerosol: true, ozone: true };
 
-export function sunTransmittanceAt(
+function sunTransmittanceAt(
   lambdaUm: number, elevationDeg: number, altitudeM = 0, parts: SpectrumParts = ALL_PARTS,
 ): number {
   const mass = airMass(elevationDeg);
@@ -184,7 +184,7 @@ function ozoneColumnFractionAbove(altitudeM: number): number {
 }
 
 // 分光を積分した結果 1 組。rgb は線形 sRGB、luminance は天頂の太陽を 1 とする相対輝度。
-export interface SunlightColor {
+interface SunlightColor {
   readonly rgb: readonly [number, number, number];
   readonly x: number;
   readonly y: number;

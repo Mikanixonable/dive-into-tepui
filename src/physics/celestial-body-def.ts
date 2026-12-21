@@ -51,7 +51,7 @@ function wrapDegrees(x: number): number {
 }
 
 // 2次の重力場の静的な記述。
-export interface Degree2GravityDef {
+interface Degree2GravityDef {
   readonly j2: number;
   readonly c22: number; // 0 なら軸対称
   readonly refRadius: number; // 係数が定義された基準半径 [m]

@@ -74,7 +74,7 @@ export interface MenuItem<A extends string = string> {
 }
 
 // メニューの操作の受け口。組み立て時に渡す。
-export interface ContextMenuCallbacks<T, A extends string = string> {
+interface ContextMenuCallbacks<T, A extends string = string> {
   // 項目が選ばれたときに、項目の act と開いた対象を渡して呼ばれる。
   readonly onSelect: (act: A, target: T) => void;
   // 開いていたメニューが閉じたときに呼ばれる。

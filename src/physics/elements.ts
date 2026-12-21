@@ -51,7 +51,7 @@ export function semiMajorFromPeriod(period: number, mu: number): number {
 }
 
 // center 相対の状態から古典軌道要素を求める。半径・角運動量が縮退している場合は null。
-export function orbitalElementsFromState(
+function orbitalElementsFromState(
   rel: KinematicState<'primaryRel'>, center: CelestialBody, centerState: KinematicState,
 ): OrbitalElements | null {
   const r = rel.r;

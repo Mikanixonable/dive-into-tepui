@@ -46,7 +46,7 @@ export const DRAG_COEFFICIENT = 2.2;
 // 空力加熱を受ける風上面の面積が、断面積に占める割合。淀み点の加熱は前縁だけでなく
 // 風上面全体へ広がるため 1.0 を取る — 小さく絞ると再突入で加熱が構造限界に追いつかず、
 // 空力分解ばかり起きる。
-export const STAGNATION_AREA_FRACTION = 1.0;
+const STAGNATION_AREA_FRACTION = 1.0;
 // Sutton–Graves の定数(地球大気) [kg^0.5/m]。
 const SG_CONST = 1.7415e-4;
 

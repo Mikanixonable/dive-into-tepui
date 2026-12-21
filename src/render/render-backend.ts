@@ -16,7 +16,7 @@ export function renderBackendKindOf(isWebGPUBackend: boolean, isWebGLBackend: bo
 // - 'none': 何も示さない
 // - 'fallback-notice': WebGL2 で描いている旨を通知する
 // - 'unavailable-error': 描画を開始せず、基盤が無いことを示すエラーで止まる
-export type RenderBackendNotice = 'none' | 'fallback-notice' | 'unavailable-error';
+type RenderBackendNotice = 'none' | 'fallback-notice' | 'unavailable-error';
 
 // バックエンドから、利用者への示し方を決める(SPEC「描画バックエンド」)。
 export function renderBackendNoticeOf(kind: RenderBackendKind): RenderBackendNotice {
@@ -30,7 +30,7 @@ export function renderBackendNoticeOf(kind: RenderBackendKind): RenderBackendNot
 // 起動の進め方。初期化で選ばれたバックエンドのまま進むか、WebGL2 で組み直すか。
 // - 'keep': そのまま進む
 // - 'retry-webgl2': WebGPU を諦め、WebGL2 で組み直してから進む
-export type RenderBackendStartup = 'keep' | 'retry-webgl2';
+type RenderBackendStartup = 'keep' | 'retry-webgl2';
 
 // 初期化で選ばれたバックエンドと、初回利用(WebGPU デバイスで最初に描く確認)の成否から、
 // 起動の進め方を決める(SPEC「描画バックエンド」)。WebGPU は初期化が済んでも、デバイスが

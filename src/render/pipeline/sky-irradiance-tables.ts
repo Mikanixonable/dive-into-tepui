@@ -34,7 +34,7 @@ const GROUND_ALBEDO = 0.2;
 const MULTI_SCATTER_FRACTION_MAX = 0.5;
 
 // 天体 1 体ぶんの焼き込んだ天空光表。altitudeMax は高度軸の上限 [m] で、その大気の裾。
-export interface SkyIrradianceTable {
+interface SkyIrradianceTable {
   readonly texture: THREE.DataTexture;
   readonly altitudeMax: number;
 }

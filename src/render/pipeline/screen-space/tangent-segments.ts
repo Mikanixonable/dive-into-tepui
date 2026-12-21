@@ -15,7 +15,7 @@ export interface SlicePoint {
 }
 
 // 視線 — 起点 origin(近平面の点)から向き direction(正規化しない)へ延びる半直線(スライスの座標)。
-export interface Ray {
+interface Ray {
   readonly origin: Vec2Node;
   readonly direction: Vec2Node;
 }

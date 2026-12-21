@@ -114,7 +114,7 @@ export interface PresentationShip {
 }
 
 // 艦の運動のうち提示が読む部分。動圧と、展開物の展開状態と冷却ダンプ。
-export interface PresentationShipMotion {
+interface PresentationShipMotion {
   readonly aero: { readonly qdyn: number };
   readonly power: PowerSystem;
   readonly radiator: RadiatorSystem;
@@ -122,7 +122,7 @@ export interface PresentationShipMotion {
 }
 
 // 燃焼管理パネルの各行が持つ段の状態の識別子。表示名への写像はパネル側が持つ。
-export type BurnModuleState = 'connected' | 'destroyed' | 'fuel-empty' | 'burning' | 'stopped';
+type BurnModuleState = 'connected' | 'destroyed' | 'fuel-empty' | 'burning' | 'stopped';
 
 // 燃焼管理パネルへ渡す、ゲーム状態から分離された表示モデル。
 export interface PresentationBurnManagement {
@@ -146,7 +146,7 @@ export interface PresentationBurnManagement {
 }
 
 // 艦の RCS 燃料と燃焼管理の読み取り面。
-export interface PresentationShipSystems {
+interface PresentationShipSystems {
   readonly motion: PresentationShipMotion;
   readonly totalRcsFuel: number;
   readonly totalMaxRcsFuel: number;
@@ -162,7 +162,7 @@ export function isPresentationShip(
 }
 
 // ステージが艦へ行う操作の面。基地への燃料補給と、瞬間ノードの実行に要るものだけ。
-export interface PresentationStageShip {
+interface PresentationStageShip {
   refuelFuel(amount: number): number;
   readonly totalMaxFuel: number;
   refuelRcsFuel(amount: number): number;
@@ -179,7 +179,7 @@ export function isPresentationStageShip(
 }
 
 // 敵の読み取り面。所属するウェーブの番号。ウェーブに属さない敵は null。
-export interface PresentationEnemy {
+interface PresentationEnemy {
   readonly waveId: number | null;
 }
 
@@ -199,7 +199,7 @@ export function isPresentationEnemy(
 }
 
 // 天体1体の提示用の面。運動と、地表テクスチャの有無。
-export interface PresentationCelestialEntity {
+interface PresentationCelestialEntity {
   readonly motion: CelestialBody;
   readonly view: { readonly surfaceTextureUrl: string | null };
 }
@@ -211,7 +211,7 @@ export interface PresentationCelestialSystem extends CelestialBodies {
 }
 
 // 公転している天体の面。主天体を必ず持ち、公転面に従う回転基準系を提供する。
-export interface PresentationOrbitingCelestialBody extends OrbitingCelestialBody {
+interface PresentationOrbitingCelestialBody extends OrbitingCelestialBody {
   readonly primary: CelestialBody;
 }
 

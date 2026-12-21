@@ -13,7 +13,7 @@ import type { ConstructionConfirmationPort, ConstructionHeld } from './ship-cons
 
 // 設計図の操作が呼び戻す建造セッションの面。写しを手持ちへ取り込む操作と、
 // 消した設計図を持っていたときの手放しに使う。
-export interface ConstructionBlueprintHost {
+interface ConstructionBlueprintHost {
   hold(held: ConstructionHeld): void;
   release(): void;
 }

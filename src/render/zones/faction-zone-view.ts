@@ -18,7 +18,7 @@ export interface OrbitZoneVisual {
 }
 
 // ラグランジュ点の占有パッド1枚の描画宣言。
-export interface PadZoneVisual {
+interface PadZoneVisual {
   readonly key: string;
   readonly color: string;
   readonly position: THREE.Vector3;

@@ -10,7 +10,7 @@ const SHAKE_SECONDS = 0.3;
 const SHAKE_MAX_RAD = (1.4 * Math.PI) / 180;
 
 // 揺れの回転成分 [rad]。
-export interface ShakeOffset {
+interface ShakeOffset {
   readonly yaw: number;
   readonly pitch: number;
   readonly roll: number;

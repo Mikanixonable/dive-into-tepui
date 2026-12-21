@@ -9,7 +9,7 @@ import {
 import type { BoolNode, FloatNode, Vec3Node } from '../tsl-types';
 
 // 極半径/赤道半径の下限。潰し量はこの逆数なので、0 を塞ぐ。太陽系で最も扁平な土星でも 0.90。
-export const MIN_POLAR_RATIO = 1e-3;
+const MIN_POLAR_RATIO = 1e-3;
 
 // 極半径/赤道半径から、真球への写像が極軸方向へ引き伸ばす量を取る。真球で 0。
 export function polarStretchOf(polarRatio: number): number {
@@ -133,7 +133,7 @@ export const TENT_MEAN_DENSITY = 0.5;
 // ---- 値版(焼き込みとテストが使う) -------------------------------------------
 
 // outwardDepth の値版。式は TSL 版と同じ(対応が崩れたら焼く表と GPU の絵が食い違う)。
-export function outwardDepthValue(
+function outwardDepthValue(
   radius: number, mu: number, surfaceRadius: number, scaleHeight: number,
 ): number {
   const chapmanZero = Math.sqrt(Math.PI * radius / scaleHeight * 0.5);

@@ -28,7 +28,7 @@ import { EnemyFireController, type SerializedEnemyFireController } from './enemy
 import { EnemyReactions } from './enemy-reactions';
 
 // 敵が爆散するときの爆発(閃光・爆炎・黒煙)の大きさを決める倍率。全ての敵がこの1つの倍率を共有する。
-export const ENEMY_MODEL_SCALE = 20;
+const ENEMY_MODEL_SCALE = 20;
 
 export const ENEMY_MAX_HP = 6; // 敵機の総 HP
 

@@ -135,7 +135,7 @@ export function cwTwoImpulseTransfer(
 // 目標の回転局所系(LVLH)。x = 動径外向き、z = 軌道面法線、y = z×x(面内の進行方向)。
 // CW 方程式と同じ軸の取り方。omega は系の瞬間角速度 h/r² [rad/s]、
 // n はその大きさ(円軌道では平均運動に一致する)。
-export interface LocalFrame {
+interface LocalFrame {
   readonly x: Vec3;
   readonly y: Vec3;
   readonly z: Vec3;

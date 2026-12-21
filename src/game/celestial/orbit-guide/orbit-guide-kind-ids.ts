@@ -6,7 +6,7 @@ import type { GuideGroupId } from './orbit-guide-groups';
 const SEGMENT_MARK = '#';
 
 // 小題(統合対象の base)が持つ軸の種類。
-export interface CombinedKindAxes {
+interface CombinedKindAxes {
   readonly point: boolean;
   readonly branch: boolean;
   readonly ew: boolean;

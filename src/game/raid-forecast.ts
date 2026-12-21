@@ -45,13 +45,13 @@ export interface RaidSpawnPlan {
 }
 
 // 生成する1機の名前と初期状態。
-export interface RaidSpawnShip {
+interface RaidSpawnShip {
   readonly name: string;
   readonly state: KinematicState;
 }
 
 // 予報の進行。idle は一団が無く次の予報を待つ状態、forecasted は一団が予報され到達を待つ状態。
-export type RaidPhase = 'idle' | 'forecasted';
+type RaidPhase = 'idle' | 'forecasted';
 
 // 予報の進行を1フレーム進める入力。
 export interface RaidForecastInput {
@@ -69,13 +69,13 @@ export interface RaidForecastInput {
 }
 
 // 予報の進行を1フレーム進めた結果。発行した予報があれば生成指示と表示内容を返す。
-export interface RaidForecastAdvance {
+interface RaidForecastAdvance {
   readonly spawn: RaidSpawnPlan | null;
   readonly forecasted: RaidForecastIssued | null;
 }
 
 // 発行した予報の表示内容。
-export interface RaidForecastIssued {
+interface RaidForecastIssued {
   readonly kind: RaidKind;
   readonly targetName: string;
   readonly size: number;

@@ -193,7 +193,7 @@ const STYLE = `
 `;
 
 // ウィンドウの操作の受け口。組み立て時に渡す。
-export interface PropertyWindowCallbacks<A extends string = string> {
+interface PropertyWindowCallbacks<A extends string = string> {
   // 閉じられた(dispose 済み)ことを知らせる。ESC・外側クリック・✕ ボタンのどの経路で
   // 閉じても等しく発火する。
   readonly onClose: () => void;

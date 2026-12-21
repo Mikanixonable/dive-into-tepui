@@ -5,7 +5,7 @@ import { MAX_HULL_TEMP } from './dynamic/entity/combat-ship-entity';
 import { temperatureAlarmLevelHeld } from './alarm-level';
 
 // 警報を識別する id。評価する条件が増えたときに足す。
-export type ShipAlarmId = 'hullTemperature';
+type ShipAlarmId = 'hullTemperature';
 
 // 警報灯・警報帯が読む、鳴っている警報の1件。
 export interface ShipAlarm {

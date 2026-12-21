@@ -18,7 +18,7 @@ export interface WeaponPorts {
 }
 
 // 1つの砲口と、それを持つモジュールの排出点一式。
-export interface WeaponMuzzle {
+interface WeaponMuzzle {
   readonly position: Vec3;
   readonly muzzleIndex: number;
   readonly weapon: WeaponPorts;

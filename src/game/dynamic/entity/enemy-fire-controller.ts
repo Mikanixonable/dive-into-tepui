@@ -144,7 +144,7 @@ interface EnemyAttackGroupMember {
 }
 
 // 同じ攻撃グループに属する、現在バースト中の敵機数を数える。
-export function countAttackingEnemiesInGroup(
+function countAttackingEnemiesInGroup(
   enemies: readonly EnemyAttackGroupMember[], groupId: string,
 ): number {
   let count = 0;

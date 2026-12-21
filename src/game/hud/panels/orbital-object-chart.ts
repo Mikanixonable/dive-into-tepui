@@ -61,7 +61,7 @@ const LABEL_CHAR_W = 0.026; // ラベル1文字ぶんの幅の見積り(一辺�
 const LABEL_H = 0.05; // ラベル1行ぶんの高さの見積り(一辺比)
 
 // item の図に出す種類。天体の区画にいて天体として登録されていないものはラグランジュ点。
-export function chartKindOf(item: ListedObject, bodies: CelestialBodies): ChartKind {
+function chartKindOf(item: ListedObject, bodies: CelestialBodies): ChartKind {
   // 天体区画に属する未登録 ID はラグランジュ点として分類する。
   switch (item.listSection) {
     case 'body': return bodies.has(item.id) ? 'body' : 'lagrange';

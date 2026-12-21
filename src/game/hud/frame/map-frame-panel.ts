@@ -40,7 +40,7 @@ const ROLE_GROUP: ObjectPickerGroup<string | null> = {
 };
 
 // 統合パネルが1フレームに映すカメラ側の状態。
-export interface MapFrameCameraViewModel {
+interface MapFrameCameraViewModel {
   readonly focusId: string | null;
   readonly rotationFollow: CameraRotationFollow | null;
   readonly availableRotationFollows: readonly CameraRotationFollow[];

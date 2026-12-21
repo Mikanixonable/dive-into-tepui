@@ -67,7 +67,7 @@ export const CLOUD_GPU_MEASUREMENTS = {
 
 // enabled が偽でも帰属・積算を続けるパスの集合。雲の品質適応がデバッグ窓を開かなくても
 // 判定材料を読むため、雲 4 パスだけは常時計測する。他パスの宣言は enabled が偽の間捨てる。
-export const CLOUD_GPU_PASSES: ReadonlySet<GpuPassId> = new Set(
+const CLOUD_GPU_PASSES: ReadonlySet<GpuPassId> = new Set(
   Object.values(CLOUD_GPU_MEASUREMENTS).map((m) => m.pass),
 );
 

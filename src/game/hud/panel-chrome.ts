@@ -14,7 +14,7 @@ import type { ViewMode } from '../view/view-mode';
 type PanelDefaultCollapsed = boolean | ((view: ViewMode) => boolean);
 
 // 折りたたみトグルの置き場。並列な2モードは両方を有標にする(CODING-RULE 2.1)。
-export type PanelChromeCollapseMode =
+type PanelChromeCollapseMode =
   // 見出しの中にトグルを置き、畳むと本文だけ隠れる(既定)。
   | { readonly kind: 'inline' }
   // 殻の外にトグルを置き、畳むと見出し・本文とも隠れてトグルのみ残る。トグルは
@@ -28,7 +28,7 @@ export type PanelChromeCollapseMode =
     };
 
 // PanelChrome の追加の口。既存の呼び出しは付けなくてよい。
-export interface PanelChromeOptions {
+interface PanelChromeOptions {
   // 折りたたみトグルの置き場。無ければ inline。
   readonly collapseMode?: PanelChromeCollapseMode;
   // 折りたたみトグルの字形・読み上げ名。無ければ題名から作る。

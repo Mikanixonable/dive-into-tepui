@@ -24,7 +24,7 @@ interface ConstructionPreview {
 
 // 建造の費用と時間の見込みの表示用の写し。cost は新しく加わるモジュールの価格の合計 [素材]、
 // seconds は組立時間 [秒]、available は支払いに使える素材量 [kg]。
-export interface ConstructionEstimateView {
+interface ConstructionEstimateView {
   readonly cost: number;
   readonly seconds: number;
   readonly available: number;

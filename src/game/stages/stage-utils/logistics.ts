@@ -57,7 +57,7 @@ export function phaseShiftedBy(state: KinematicState<'eci'>, dist: number): Kine
 export const DROP_MAGS = 2;
 
 // モジュールの最大 HP 1 あたりの素材量 [素材/HP]。
-export const MATERIAL_PER_MODULE_MAX_HP = 1;
+const MATERIAL_PER_MODULE_MAX_HP = 1;
 
 // 撃破した敵の全モジュールの最大 HP の合計から、撃破ドロップの素材量 [kg] を決める。
 // 値が無い・有限でない敵からは出さない。
