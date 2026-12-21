@@ -11,7 +11,10 @@ import type { Attitude } from '../../src/physics/attitude';
 import type { ModularShip, ModularShipInit } from '../../src/game/ship/modular-ship';
 import { ModularShipMotion } from '../../src/game/ship/modular-ship-motion';
 import { ShipCapabilities } from '../../src/game/ship/ship-capabilities';
-import { ModularShipConnectionOperations } from '../../src/game/ship/modular-ship-connection-operations';
+import {
+  ModularShipConnectionOperations, type DockedVesselRecord,
+} from '../../src/game/ship/modular-ship-connection-operations';
+import { deserializeDockedVessels } from '../../src/game/ship/ship-assembly-serialization';
 import type { ShipAssembly } from '../../src/game/ship/ship-assembly';
 import { createBasePreset, createDefaultCombatPreset } from '../../src/game/ship/ship-presets';
 import { dockingEligibility } from '../../src/game/ship/ship-connection-rules';
@@ -42,7 +45,10 @@ class TestRegistry implements EntityRegistry {
 }
 
 // 運動・組立・能力は実物で、船体としての顔だけを代役で組んだ船。接続操作の持ち主として渡す。
-function makeShip(init: ModularShipInit, registry: EntityRegistry, scene: THREE.Scene): ModularShip {
+function makeShip(
+  init: ModularShipInit, registry: EntityRegistry, scene: THREE.Scene,
+  dockedVessels: readonly (readonly [string, DockedVesselRecord])[] = [],
+): ModularShip {
   const assembly = init.assembly ?? createDefaultCombatPreset();
   const state = init.state ?? kinematicState<'eci'>(0, v3(1, 0, 0), v3(0, 1, 0));
   const att = init.att ?? { q: Q_IDENTITY, w: v3(), inertia: v3(1, 1, 1) };
@@ -66,7 +72,7 @@ function makeShip(init: ModularShipInit, registry: EntityRegistry, scene: THREE.
     clearTransientCommands: (): void => {},
     syncAssemblyDerivedState: (): void => {},
   };
-  const connections = new ModularShipConnectionOperations(host);
+  const connections = new ModularShipConnectionOperations(host, dockedVessels);
   const ship = {
     id,
     name,
@@ -421,8 +427,15 @@ export function register(): void {
     const restored = makeShip(
       { name: '復元船', state: shipState, att: attitude(), assembly: merged.assembly },
       registry, scene,
+      deserializeDockedVessels(serialized, merged.assembly).map(record => [
+        record.connectionId,
+        {
+          id: record.id, name: record.name,
+          ...(record.stockpileOwnerId === undefined
+            ? {} : { stockpileOwnerId: record.stockpileOwnerId }),
+        },
+      ] as const),
     );
-    restored.connections.deserializeConnectionState(serialized, [], 0);
     assert.deepEqual(restored.connections.parkedStockpileOwnerIds(), [base.id]);
   });
 

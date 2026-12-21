@@ -51,13 +51,22 @@ export class RadiatorSystem {
     this.panels = new DeployablePanelSet('radiator', 0, up, down, assembly, restoredPanels);
   }
 
+  // 記録からパネルの状態だけを復元する。owner が要る本体の構築は呼び手が後で行う。
+  public static deserializePanels(serialized: SerializedRadiatorSystem): {
+    up: DeployablePanelState;
+    down: DeployablePanelState;
+    restoredPanels: RestoredDeployablePanel[];
+  } {
+    return DeployablePanelSet.deserialize(serialized, 0);
+  }
+
   public static deserialize(
     serialized: SerializedRadiatorSystem,
     owner: EntityContactParticipant,
     onContact: RadiatorContactReaction,
     assembly: ShipAssembly | null = null,
   ): RadiatorSystem {
-    const { up, down, restoredPanels } = DeployablePanelSet.deserialize(serialized, 0);
+    const { up, down, restoredPanels } = RadiatorSystem.deserializePanels(serialized);
     return new RadiatorSystem(owner, onContact, up, down, assembly, restoredPanels);
   }
 

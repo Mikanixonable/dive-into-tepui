@@ -22,13 +22,11 @@ import { assertRepairableDock, planRepairStep, repairDockedAssembly, repairProgr
 import type { RepairProgress } from './ship-repair';
 import type { ShipCapabilities } from './ship-capabilities';
 import { applyTransformToPoint } from './ship-assembly-transform';
-import {
-  deserializeDockedVessels,
-  type SerializedCollisionGrace,
-  type SerializedDockedVessel,
+import type {
+  SerializedCollisionGrace, SerializedDockedVessel,
 } from './ship-assembly-serialization';
 
-interface DockedVesselRecord {
+export interface DockedVesselRecord {
   readonly id: string;
   readonly name: string;
   // この接舷で生き残る船の id の下へ寄せた備蓄の持ち主の id。寄せた備蓄が
@@ -51,12 +49,20 @@ interface ModularShipConnectionHost {
 }
 
 export class ModularShipConnectionOperations {
-  private readonly dockedVessels = new Map<string, DockedVesselRecord>();
-  private readonly collisionGrace = new Map<string, number>();
+  private readonly dockedVessels: Map<string, DockedVesselRecord>;
+  private readonly collisionGrace: Map<string, number>;
   // 進行中のドック修理。dockId が修理に使う接舷部。1 船 1 ジョブで、別ドックでの開始は切り替える。
   private repairJob: { readonly dockId: string } | null = null;
 
-  public constructor(private readonly host: ModularShipConnectionHost) {}
+  // 接舷 identity と衝突猶予は解決済みの項目で受ける(新規の艦では空)。
+  public constructor(
+    private readonly host: ModularShipConnectionHost,
+    dockedVessels: readonly (readonly [string, DockedVesselRecord])[] = [],
+    collisionGrace: readonly (readonly [string, number])[] = [],
+  ) {
+    this.dockedVessels = new Map(dockedVessels);
+    this.collisionGrace = new Map(collisionGrace);
+  }
 
   // 両船を接舷して一体化し、統合を受けた側(質量の大きい方)の船を返す。接舷できなければ失敗にする。
   public dock(
@@ -501,25 +507,6 @@ export class ModularShipConnectionOperations {
   // assembly 変更後の派生状態(HP・操作コックピット・役割)を host へ再計算させる。
   public syncAssemblyDerivedState(): void {
     this.host.syncAssemblyDerivedState();
-  }
-
-  // 直列化された接舷記録と衝突猶予を復元する。simTime までに切れる猶予は捨てる。
-  public deserializeConnectionState(
-    dockedVessels: readonly SerializedDockedVessel[],
-    collisionGrace: readonly SerializedCollisionGrace[],
-    simTime: number,
-  ): void {
-    for (const record of deserializeDockedVessels(dockedVessels, this.host.assembly)) {
-      this.dockedVessels.set(record.connectionId, {
-        id: record.id, name: record.name,
-        ...(record.stockpileOwnerId === undefined ? {} : { stockpileOwnerId: record.stockpileOwnerId }),
-      });
-    }
-    for (const grace of collisionGrace) {
-      if (typeof grace.otherId === 'string' && Number.isFinite(grace.until) && grace.until > simTime) {
-        this.collisionGrace.set(grace.otherId, grace.until);
-      }
-    }
   }
 
   // 接舷中の船の記録を直列化した形で返す。

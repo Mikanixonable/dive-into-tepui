@@ -5,10 +5,5 @@
       "WeaponInstance.mags",
       "WeaponInstance.rounds"
     ]
-  },
-  "直列化された形をコンストラクタで受ける禁止": {
-    "src/game/ship/modular-ship.ts": [
-      "ModularShip.constructor(init)"
-    ]
   }
 }

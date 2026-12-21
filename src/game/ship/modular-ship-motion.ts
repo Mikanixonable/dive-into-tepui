@@ -16,10 +16,8 @@ import {
   SHIP_SRP_COEFF,
   shipMotionProperties,
 } from '../dynamic/entity/combat-ship-entity';
-import type { SerializedPowerSystem } from '../player/power';
-import type { SerializedRadiatorSystem } from '../player/radiator';
 import { AeroLoad } from '../player/aero-load';
-import { BeltController, type SerializedBeltController } from '../player/belt-controller';
+import { BeltController } from '../player/belt-controller';
 import { CoolingDump } from '../player/cooling-dump';
 import { PowerSystem } from '../player/power';
 import { RadiatorSystem } from '../player/radiator';
@@ -64,15 +62,16 @@ export interface ModularShipMotionReactions {
   autopilotMaxStep?(self: DynamicMotion): number;
 }
 
-interface ModularShipMotionSystems {
+// motion が所有する補助系。復元は呼び手が済ませ、ここへは解決済みの部品だけが来る。
+// ラジエーターは owner(motion 自身)が要るので、パネルの状態だけを受けて本体はここで組む。
+export interface ModularShipMotionSystems {
   readonly temperature?: number;
-  readonly beltLinkCount?: number;
-  readonly serializedBelt?: SerializedBeltController;
-  readonly serializedRadiator?: SerializedRadiatorSystem;
-  readonly serializedPower?: SerializedPowerSystem;
+  readonly belt?: BeltController;
+  readonly radiatorPanels?: ReturnType<typeof RadiatorSystem.deserializePanels>;
+  readonly power?: PowerSystem;
   // 積載中の素材量 [kg]。欠けた記録は 0 で読む。
   readonly carriedMaterialKg?: number;
-  readonly serializedCoolingDump?: boolean;
+  readonly coolingDump?: CoolingDump;
 }
 
 class ModularShipBehavior implements DynamicMotionBehavior {
@@ -279,7 +278,7 @@ export class ModularShipMotion extends DynamicMotion {
     return frame === null ? att : { ...att, w: relativeSpin(att, frame) };
   }
 
-  // assembly から剛体と補助系を構築し、systems の記録があれば復元する。
+  // assembly から剛体と補助系を構築する。systems 省略時は補助系を既定値から組む。
   public constructor(
     public readonly assembly: ShipAssembly,
     state: KinematicState,
@@ -311,25 +310,21 @@ export class ModularShipMotion extends DynamicMotion {
       compoundShape: shape.shape,
       surfaceShape: shape.surfaceShape,
     });
-    // 補助系の記録を復元するか、既定値から組み立てる。
-    this.belt = systems.serializedBelt
-      ? BeltController.deserialize(systems.serializedBelt)
-      : BeltController.create(systems.beltLinkCount ?? 18);
+    this.belt = systems.belt ?? BeltController.create(18);
     this.synchronizeBeltMount(shape);
     // ラジエーター接触を船体側の反応口へ渡す。
     const onRadiatorContact = (moduleId: string, other: EntityContactParticipant, contact: Contact,
       services: DynamicReactionServices): void => {
       reactions.receiveRadiatorContact?.(moduleId, other, contact, services);
     };
-    this.radiator = systems.serializedRadiator === undefined
-      ? new RadiatorSystem(this, onRadiatorContact, undefined, undefined, assembly)
-      : RadiatorSystem.deserialize(systems.serializedRadiator, this, onRadiatorContact, assembly);
-    this.power = systems.serializedPower
-      ? PowerSystem.deserialize(systems.serializedPower, assembly)
-      : new PowerSystem(undefined, undefined, undefined, assembly);
+    const panels = systems.radiatorPanels;
+    this.radiator = new RadiatorSystem(
+      this, onRadiatorContact, panels?.up, panels?.down, assembly, panels?.restoredPanels,
+    );
+    this.power = systems.power ?? new PowerSystem(undefined, undefined, undefined, assembly);
     this.radiator.syncAssembly(assembly);
     this.power.syncAssembly(assembly);
-    this.coolingDump = CoolingDump.deserialize(systems.serializedCoolingDump ?? false);
+    this.coolingDump = systems.coolingDump ?? new CoolingDump();
   }
 
   // 主燃料を units だけ消費し、実際に消費した量を返す。流した推進剤が外殻の熱を

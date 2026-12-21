@@ -16,7 +16,10 @@ import { EntityIdAllocators } from '../../src/game/dynamic/entity/entity-id';
 import type { EntityRegistry } from '../../src/game/dynamic/entity-registry';
 
 // 運動・組立・能力は実物で、船体としての顔だけを代役で組んだ船。接続操作の持ち主として渡す。
-function makeShip(id: string, simTime: number): ModularShip {
+function makeShip(
+  id: string, simTime: number,
+  collisionGrace: readonly (readonly [string, number])[] = [],
+): ModularShip {
   const assembly = createDefaultCombatPreset();
   const state = kinematicState<'eci'>(simTime, v3(1, 0, 0), v3(0, 1, 0));
   const motion = new ModularShipMotion(assembly, state, { q: Q_IDENTITY, w: v3(), inertia: v3(1, 1, 1) });
@@ -39,7 +42,7 @@ function makeShip(id: string, simTime: number): ModularShip {
     clearTransientCommands: (): void => {},
     syncAssemblyDerivedState: (): void => {},
   };
-  const connections = new ModularShipConnectionOperations(host);
+  const connections = new ModularShipConnectionOperations(host, [], collisionGrace);
   const ship = { id, name: id, assembly, motion, connections } as unknown as ModularShip;
   host.ship = ship;
   return ship;
@@ -58,10 +61,8 @@ export function register(): void {
     const graceB = savedB.connections.serializeCollisionGrace(simTime);
 
     // 復元側: 記録だけでは運動側に効かず、全船が揃ってから再適用すると効く。
-    const shipA = makeShip('entity-1', simTime);
-    const shipB = makeShip('entity-2', simTime);
-    shipA.connections.deserializeConnectionState([], graceA, simTime);
-    shipB.connections.deserializeConnectionState([], graceB, simTime);
+    const shipA = makeShip('entity-1', simTime, graceA.map(g => [g.otherId, g.until] as const));
+    const shipB = makeShip('entity-2', simTime, graceB.map(g => [g.otherId, g.until] as const));
     assert.equal(shipA.motion.contactsAllowedWith(shipB.motion, simTime), true);
     for (const ship of [shipA, shipB]) ship.connections.applyCollisionGrace([shipA, shipB]);
     assert.equal(shipA.motion.contactsAllowedWith(shipB.motion, simTime), false);
@@ -72,10 +73,7 @@ export function register(): void {
 
   test('collision-grace: 相手のいない猶予記録は再適用で捨てられる', () => {
     const simTime = 100;
-    const ship = makeShip('entity-1', simTime);
-    ship.connections.deserializeConnectionState(
-      [], [{ otherId: 'entity-9', until: simTime + 30 }], simTime,
-    );
+    const ship = makeShip('entity-1', simTime, [['entity-9', simTime + 30]]);
     ship.connections.applyCollisionGrace([ship]);
     assert.deepEqual(ship.connections.serializeCollisionGrace(simTime), []);
   });
