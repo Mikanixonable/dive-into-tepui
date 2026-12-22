@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { clamp } from '../../../math/scalar';
 import type { GuideCurve } from './guide-curve';
-import { metersPerPixelFromTanHalfFov, MIN_DEPTH } from '../../../math/projection';
+import { metersPerPixelFromTanHalfFov, MIN_DEPTH, tanHalfFov } from '../../../math/projection';
 import { InstancedPool } from '../../instanced-pool';
 import type { FloatingOrigin } from '../../camera/floating-origin';
 import type { CameraFrame } from '../../camera/camera-frame';
@@ -88,7 +88,7 @@ export class DirectionMarkers {
     this.camPos.setFromMatrixPosition(camera.matrixWorld);
     // 透視投影は画角と距離から、平行投影は高さから m/px が決まる。
     if (camera instanceof THREE.PerspectiveCamera) {
-      this.tanHalfFov = Math.tan((camera.fov * Math.PI) / 360);
+      this.tanHalfFov = tanHalfFov(camera.fov);
       this.orthoHalfHeight = 0;
       this.camNear = camera.near;
     } else if (camera instanceof THREE.OrthographicCamera) {
@@ -97,7 +97,7 @@ export class DirectionMarkers {
       this.camNear = camera.near;
     } else {
       // それ以外のカメラは画角 50° の透視投影とみなす。
-      this.tanHalfFov = Math.tan((50 * Math.PI) / 360);
+      this.tanHalfFov = tanHalfFov(50);
       this.orthoHalfHeight = 0;
       this.camNear = MIN_DEPTH;
     }

@@ -46,9 +46,9 @@ export function projectToNdc(view: Viewpoint, worldPos: Vec3): Projected {
       front,
     };
   }
-  const tanHalfFov = Math.tan((view.fovDeg * Math.PI) / 360);
-  const ndcX = viewX / (view.aspect * tanHalfFov * -viewZ);
-  const ndcY = viewY / (tanHalfFov * -viewZ);
+  const tanHalf = tanHalfFov(view.fovDeg);
+  const ndcX = viewX / (view.aspect * tanHalf * -viewZ);
+  const ndcY = viewY / (tanHalf * -viewZ);
   return { x: ndcX, y: ndcY, front };
 }
 
@@ -129,8 +129,8 @@ export function rayThroughScreen(view: Viewpoint, x: number, y: number, width: n
     return { origin: add(view.position, offset), dir: forward };
   }
   // 透視投影: 視点から画面上の点へ向かう
-  const tanHalfFov = Math.tan((view.fovDeg * Math.PI) / 360);
+  const tanHalf = tanHalfFov(view.fovDeg);
   const dir = add(forward, add(
-    scale(right, ndcX * view.aspect * tanHalfFov), scale(camUp, ndcY * tanHalfFov)));
+    scale(right, ndcX * view.aspect * tanHalf), scale(camUp, ndcY * tanHalf)));
   return { origin: view.position, dir: norm(dir) };
 }

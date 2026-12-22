@@ -1,6 +1,6 @@
 // THREE.Camera から、ある点における画面 1 px 相当の実距離 [m] を求める。
 import * as THREE from 'three/webgpu';
-import { metersPerPixelFromTanHalfFov, MIN_DEPTH } from '../../math/projection';
+import { metersPerPixelFromTanHalfFov, MIN_DEPTH, tanHalfFov } from '../../math/projection';
 import { len3 } from '../../math/vec3';
 
 // PerspectiveCamera でも OrthographicCamera でもないカメラに使う垂直画角 [deg]。
@@ -28,11 +28,11 @@ export class CameraScale {
       this.orthoHalfHeight = (camera.top - camera.bottom) * 0.5;
       this.near = camera.near;
     } else if (camera instanceof THREE.PerspectiveCamera) {
-      this.tanHalfFov = Math.tan((camera.fov * Math.PI) / 360);
+      this.tanHalfFov = tanHalfFov(camera.fov);
       this.orthoHalfHeight = 0;
       this.near = camera.near;
     } else {
-      this.tanHalfFov = Math.tan((FALLBACK_FOV_DEG * Math.PI) / 360);
+      this.tanHalfFov = tanHalfFov(FALLBACK_FOV_DEG);
       this.orthoHalfHeight = 0;
       this.near = MIN_DEPTH;
     }
