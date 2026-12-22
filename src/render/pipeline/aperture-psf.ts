@@ -1,6 +1,8 @@
 // 正多角形絞りの回折PSFを、辺の法線方向へ伸びる主ローブへ縮約した静的モデル。
 // 各ローブは指数分布なので、多段畳み込みでも距離に対する減衰が連続する。
 
+import { TWO_PI } from '../../math/angle';
+
 // 仮想絞りの羽根数。偶数なら羽根数ぶん、奇数なら羽根数の2倍の腕が出る。
 const APERTURE_BLADE_COUNT = 8;
 // 正多角形の最初の頂点の向き [rad]。光芒は隣り合う頂点の中間にある辺法線へ伸びる。
@@ -26,7 +28,7 @@ export const APERTURE_PSF_DIRECTIONS: readonly (readonly [number, number])[] = (
     ? APERTURE_BLADE_COUNT : APERTURE_BLADE_COUNT * 2;
   const firstEdgeNormal = APERTURE_VERTEX_ANGLE + Math.PI / APERTURE_BLADE_COUNT;
   return Array.from({ length: armCount }, (_, arm) => {
-    const angle = firstEdgeNormal + (2 * Math.PI * arm) / armCount;
+    const angle = firstEdgeNormal + (TWO_PI * arm) / armCount;
     return [Math.cos(angle), Math.sin(angle)] as const;
   });
 })();

@@ -2,6 +2,7 @@
 // ドラッグ中は回した角度の弧と、離したときに適用される 90° 単位の位置を示す。
 // 船体に隠れても消えないよう深度判定をしない。
 import * as THREE from 'three/webgpu';
+import { TWO_PI } from '../../../math/angle';
 import { qNormalize, type Quat } from '../../../math/quat';
 import type { Vec3 } from '../../../math/vec3';
 import { markOverlay } from '../../pipeline/lit-layer';
@@ -125,7 +126,7 @@ export class RotationRingView {
     // 弧の頂点を、掴んだ点から現在の角まで並べ直す。
     const positions = this.arcGeometry.getAttribute('position') as THREE.BufferAttribute;
     const vertices = Math.max(
-      2, Math.min(ARC_VERTICES, Math.ceil(Math.abs(drag.angle) / (2 * Math.PI) * RING_SEGMENTS) + 1),
+      2, Math.min(ARC_VERTICES, Math.ceil(Math.abs(drag.angle) / TWO_PI * RING_SEGMENTS) + 1),
     );
     for (let index = 0; index < vertices; index++) {
       const angle = drag.startAngle + drag.angle * (index / (vertices - 1));

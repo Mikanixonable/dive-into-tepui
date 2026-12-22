@@ -5,7 +5,7 @@ import {
   If, abs, clamp, cos, dot, exp2, float, floor, ivec2, length, max, min, normalize, round, screenSize, screenUV,
   select, sin, textureLoad, vec2, vec3,
 } from 'three/tsl';
-import { GOLDEN_ANGLE } from '../../../math/angle';
+import { GOLDEN_ANGLE, TWO_PI } from '../../../math/angle';
 import { VOID_EXPONENT, type SurfaceReceiver, type SurfaceWeight } from './surface-weight';
 import { projectedRadius } from './hemisphere-scan';
 import type { ScanSurfaces, Texel, TexelSurface } from './texel-surface';
@@ -49,7 +49,7 @@ export class CorrectionReconstruction {
     const radius = max(float(UPSAMPLE_FLOOR_RADIUS).div(scale.x),
       projected.mul(UPSAMPLE_RADIUS_PER_PROJECTED_RADIUS).mul(float(1).sub(share)));
     const { across, along } = this.surfaceEllipseOf(receiver, radius);
-    const angle = rotation.mul(2 * Math.PI).toVar();
+    const angle = rotation.mul(TWO_PI).toVar();
     const cosAngle = cos(angle).toVar();
     const sinAngle = sin(angle).toVar();
     const taps = Array.from({ length: tapCount }, (_, index) => {

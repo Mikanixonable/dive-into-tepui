@@ -10,6 +10,7 @@ import {
   Fn, abs, clamp, cross, dot, float, inverseSqrt, length, mat3, max, normalize, select,
   sqrt, texture, vec2, vec3,
 } from 'three/tsl';
+import { TWO_PI } from '../../../math/angle';
 import type { FloatNode, Mat3Node, Vec2Node, Vec3Node, Vec4Node } from '../../tsl-types';
 import { LTC_TABLE_SIZE } from './ltc-table.generated';
 
@@ -99,7 +100,7 @@ export function sphereOctagonPoints(
   const u = normalize(cross(seed, axis));
   const v = cross(axis, u);
   return Array.from({ length: 8 }, (_, k) => {
-    const phi = (-2 * Math.PI * k) / 8;
+    const phi = (-TWO_PI * k) / 8;
     return diskCenter.add(u.mul(rho.mul(Math.cos(phi)))).add(v.mul(rho.mul(Math.sin(phi))));
   });
 }

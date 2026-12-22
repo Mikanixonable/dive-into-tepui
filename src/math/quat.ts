@@ -1,6 +1,6 @@
 // クォータニオンの代数と、ベクトル/基底からの組み立て。回転そのものを表す道具で、
 // 何を回すか(剛体・カメラ・座標系)は知らない。
-import { acosClamped } from './angle';
+import { TWO_PI, acosClamped } from './angle';
 import { lerp } from './scalar';
 import { type Vec3, cross, dot, lenSq, norm, v3 } from './vec3';
 
@@ -180,8 +180,8 @@ export function qFromBasis(fwd: Vec3, up: Vec3): Quat {
 export function randomQuat(rand: () => number = Math.random): Quat {
   // Shoemake の一様ランダム回転
   const u1 = rand();
-  const u2 = rand() * Math.PI * 2;
-  const u3 = rand() * Math.PI * 2;
+  const u2 = rand() * TWO_PI;
+  const u3 = rand() * TWO_PI;
   const s1 = Math.sqrt(1 - u1);
   const s2 = Math.sqrt(u1);
   return {

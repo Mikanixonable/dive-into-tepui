@@ -394,7 +394,7 @@ function apoapsisAfterPass(
   const vPeri = visViva(mu, rPeri, aIn);
   const rho = atmosphericDensity(rPeri - atm.equatorRadius, atm);
   const scaleH = atmosphericScaleHeight(rPeri - atm.equatorRadius, atm);
-  const pathDensity = rho * Math.sqrt((2 * Math.PI * rPeri * scaleH * (1 + e)) / e);
+  const pathDensity = rho * Math.sqrt((TWO_PI * rPeri * scaleH * (1 + e)) / e);
   // 見積は近点速さを反転させない(抗力は減速だけをする)。
   const dv = Math.min(0.5 * bcInv * vPeri * pathDensity, vPeri * 0.999);
   const vOut = vPeri - dv;

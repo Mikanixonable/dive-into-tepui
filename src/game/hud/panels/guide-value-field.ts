@@ -1,5 +1,6 @@
 // 軌道ガイドの設定行に使う「スライダー+数値入力」と色入力の部品。値そのものの意味(0〜1 の
 // 族範囲、対数の振幅、位相のラジアン)は写像として持ち、行の組み立てと同期を1箇所へ集約する。
+import { TWO_PI } from '../../../math/angle';
 import { buildLabeledRow, Button, Slider, ValueInput } from '../../../hud-kit/widgets';
 import {
   MAX_LINES_PER_KIND, MAX_ZERO_VELOCITY_CURVES,
@@ -77,9 +78,9 @@ export const AMPLITUDE_MAPPING: ValueMapping = {
 
 export const PHASE_MAPPING: ValueMapping = {
   sliderMin: 0, sliderMax: 628, sliderStep: 1,
-  toSlider: (v) => Math.round((v / (2 * Math.PI)) * 628), fromSlider: (raw) => (raw / 628) * 2 * Math.PI,
-  format: (v) => v.toFixed(2), parse: (text) => clampFinite(Number(text), 0, 2 * Math.PI),
-  inputMin: 0, inputMax: Number((2 * Math.PI).toFixed(2)), inputStep: 0.01, unit: 'rad',
+  toSlider: (v) => Math.round((v / TWO_PI) * 628), fromSlider: (raw) => (raw / 628) * TWO_PI,
+  format: (v) => v.toFixed(2), parse: (text) => clampFinite(Number(text), 0, TWO_PI),
+  inputMin: 0, inputMax: Number(TWO_PI.toFixed(2)), inputStep: 0.01, unit: 'rad',
 };
 
 export const CYCLES_MAPPING: ValueMapping = integerCountMapping(30);

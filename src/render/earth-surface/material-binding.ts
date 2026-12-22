@@ -2,6 +2,7 @@
 // 天体の形・姿勢と見せ方をフレームごとに渡す。
 import * as THREE from 'three/webgpu';
 import { normalView, positionLocal, uniform } from 'three/tsl';
+import { TWO_PI } from '../../math/angle';
 import type { CelestialSurfaceFrame } from '../celestial/celestial-surface';
 import { DeferredTexture, type TextureUrlSource } from '../deferred-texture';
 import {
@@ -35,7 +36,7 @@ function defaultTerrainData(): Uint8Array {
     const latitude = Math.PI * (0.5 - (y + 0.5) / EARTH_BASE_TERRAIN_HEIGHT);
     const horizontal = Math.cos(latitude);
     for (let x = 0; x < EARTH_BASE_TERRAIN_WIDTH; x++) {
-      const longitude = 2 * Math.PI * ((x + 0.5) / EARTH_BASE_TERRAIN_WIDTH - 0.5);
+      const longitude = TWO_PI * ((x + 0.5) / EARTH_BASE_TERRAIN_WIDTH - 0.5);
       const offset = (y * EARTH_BASE_TERRAIN_WIDTH + x) * 4;
       data[offset] = Math.round((Math.sin(longitude) * horizontal * 0.5 + 0.5) * 255);
       data[offset + 1] = Math.round((Math.sin(latitude) * 0.5 + 0.5) * 255);

@@ -1,6 +1,7 @@
 // 同期軌道(自転と同じ周期で公転する赤道円軌道)の高度を示す、マップ専用のリングとラベル。
 // 高度の目盛りとして引く1本。
 import type * as THREE from 'three/webgpu';
+import { TWO_PI } from '../../../math/angle';
 import { type OrbitalElements, orbitalElementsFromClassical } from '../../../physics/elements';
 import { add, len, scale, sub, type Vec3 } from '../../../math/vec3';
 import { clamp01 } from '../../../math/scalar';
@@ -51,7 +52,7 @@ export class GeostationaryOverlay {
   public static of(motion: CelestialBody): GeostationaryOverlay | null {
     const spinRate = motion.spinRate;
     if (spinRate === null || spinRate === 0) return null;
-    const period = Math.abs((2 * Math.PI) / spinRate);
+    const period = Math.abs(TWO_PI / spinRate);
     const a = Math.cbrt((motion.def.mu * period * period) / (4 * Math.PI * Math.PI));
     if (!(a > motion.def.radius)) return null;
     return new GeostationaryOverlay(motion, a);

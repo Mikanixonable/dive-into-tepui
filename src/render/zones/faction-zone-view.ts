@@ -1,6 +1,7 @@
 // 勢力の占有域の描画物。天体まわりの帯(実寸アニュラス⇔省略リング)とラグランジュ点の
 // パッドを持ち、域の宣言(OrbitZoneVisual / PadZoneVisual)へ毎フレーム同期する。
 import * as THREE from 'three/webgpu';
+import { TWO_PI } from '../../math/angle';
 import { markOverlay } from '../pipeline/lit-layer';
 import { Billboard } from '../billboard';
 import { unitCircleGeometry } from '../unit-circle-geometry';
@@ -49,7 +50,7 @@ function writeAnnulusRadii(geometry: THREE.BufferGeometry, innerRadius: number, 
   let radius = innerRadius;
   for (let ring = 0; ring <= 1; ring++) {
     for (let i = 0; i <= RING_SEGMENTS; i++) {
-      const segment = i / RING_SEGMENTS * (Math.PI * 2);
+      const segment = i / RING_SEGMENTS * TWO_PI;
       positions.setXY(ring * (RING_SEGMENTS + 1) + i, radius * Math.cos(segment), radius * Math.sin(segment));
     }
     radius += outerRadius - innerRadius;

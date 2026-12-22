@@ -4,7 +4,7 @@ import type { SerializedStage, StageDeps } from './stage-types';
 import {
   DebrisPiece, DESTROY_FRAG_SIZE_MAX, DESTROY_FRAG_SIZE_MIN,
 } from '../dynamic/entity/debris-piece';
-import { acosClamped } from '../../math/angle';
+import { TWO_PI, acosClamped } from '../../math/angle';
 import { randomQuat } from '../../math/quat';
 import { kinematicState } from '../../physics/kinematic-state';
 import { mulberry32, randIn, randSym } from '../../math/random';
@@ -79,7 +79,7 @@ export class StageDebugLoad extends Stage {
 function randomOffset(rand: () => number, maxDist: number): Vec3 {
   const min3 = PLACEMENT_MIN_DIST ** 3;
   const dist = Math.cbrt(randIn(rand, min3, maxDist ** 3));
-  const theta = rand() * Math.PI * 2;
+  const theta = rand() * TWO_PI;
   const phi = acosClamped(randSym(1, rand));
   return v3(dist * Math.sin(phi) * Math.cos(theta), dist * Math.sin(phi) * Math.sin(theta), dist * Math.cos(phi));
 }

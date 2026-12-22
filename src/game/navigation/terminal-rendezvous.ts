@@ -4,6 +4,7 @@
 // (SPEC/PLAN.md「航行指令」)。
 // 主遷移は到着点を局所系へずらした目標へのランベルト(transfer-planner.ts)で求め、
 // 待機点から接近点までの末段は CW 2インパルス(relative-motion.ts)を末尾ノードへ連結する。
+import { TWO_PI } from '../../math/angle';
 import { add, len, sub, v3 } from '../../math/vec3';
 import type { CelestialBody } from '../../physics/celestial-body';
 import { kinematicState, type KinematicState } from '../../physics/kinematic-state';
@@ -68,7 +69,7 @@ function terminalHop(
   const frameDepart = localFrameOf(
     sub(departTarget.r, centerDepart.r), sub(departTarget.v, centerDepart.v));
   if (frameDepart === null || !(frameDepart.n > 0)) return null;
-  const tof = CW_TOF_FRACTION * (2 * Math.PI / frameDepart.n);
+  const tof = CW_TOF_FRACTION * (TWO_PI / frameDepart.n);
   const tArrive = tDepart + tof;
   const arriveTarget = target.stateAt(tArrive);
   if (arriveTarget === null) return null;
@@ -121,7 +122,7 @@ export function planRendezvous(
   if (profile.kind === 'approach' && constraints.deadline !== undefined) {
     // 末尾の保持と CW 区間ぶんだけ、ランベルト側の到着期限を前倒しする。
     const n = meanMotionAt(target, center, shipState.t);
-    const tail = TERMINAL_HOLD_SECONDS + (n !== null ? CW_TOF_FRACTION * (2 * Math.PI / n) : 0);
+    const tail = TERMINAL_HOLD_SECONDS + (n !== null ? CW_TOF_FRACTION * (TWO_PI / n) : 0);
     inner.deadline = constraints.deadline - tail;
   }
   const candidates = planTransfers(

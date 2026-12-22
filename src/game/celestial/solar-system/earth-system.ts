@@ -34,7 +34,7 @@ import { MOON_DIST_TERMS, MOON_LAT_TERMS, MOON_LON_TERMS } from './moon-terms';
 import type { AtmosphereOptics } from '../../../render/atmosphere';
 import { CelestialEntity } from '../entity/celestial-entity';
 import { AU } from '../../../physics/astronomical-unit';
-import { DEG_TO_RAD } from '../../../math/angle';
+import { DEG_TO_RAD, TWO_PI } from '../../../math/angle';
 
 // 地球系に登録された天体の id。表示名も構築の網羅性もこの集合が決める。
 export type EarthSystemBodyId = 'earth' | 'moon';
@@ -62,7 +62,7 @@ export const MOON_OBLIQUITY = 1.543 * DEG_TO_RAD; // [rad]
 export const EARTH_ATMOSPHERE: AtmosphereDef = {
   equatorRadius: 6.378137e6,
   polarRadius: 6.356752e6,
-  spinRate: (2 * Math.PI) / SIDEREAL_DAY,
+  spinRate: TWO_PI / SIDEREAL_DAY,
   layers: [
     [0, 1.225, 7.249e3],
     [25e3, 3.899e-2, 6.349e3],
@@ -123,7 +123,7 @@ export const EARTH: PlanetDef = {
     eRatePerCentury: -0.00004392,
     aRatePerCenturyAu: 0.00000562,
   }),
-  pole: { kind: 'eciPole', spinRate: (2 * Math.PI) / SIDEREAL_DAY, w0Deg: EARTH_W0_DEG },
+  pole: { kind: 'eciPole', spinRate: TWO_PI / SIDEREAL_DAY, w0Deg: EARTH_W0_DEG },
   // 赤道断面の楕円性 C22 は J2 の約 1/690 しかないため軸対称として扱う。
   degree2: { j2: J2_EARTH, c22: 0, refRadius: R_EARTH_EQ },
   atmosphere: EARTH_ATMOSPHERE,

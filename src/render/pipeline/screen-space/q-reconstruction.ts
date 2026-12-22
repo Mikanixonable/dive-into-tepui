@@ -4,7 +4,7 @@ import {
   If, Loop, bool, clamp, cos, exp2, float, floor, ivec2, length, max, round, screenSize, screenUV, select, sin, sqrt,
   textureLoad, vec2, vec3,
 } from 'three/tsl';
-import { GOLDEN_ANGLE } from '../../../math/angle';
+import { GOLDEN_ANGLE, TWO_PI } from '../../../math/angle';
 import type { SurfaceWeight, SurfaceReceiver } from './surface-weight';
 import type { ScanSurfaces, Texel } from './texel-surface';
 import type { FloatNode, Vec2Node, Vec3Node } from '../../tsl-types';
@@ -25,7 +25,7 @@ export class QReconstruction {
     const texel = ivec2(floor(screenUV.mul(screenSize))).toVar();
     const receiver = this.weight.receiverAt(this.surfaces.scanSurfaceAt(texel));
     const radius = this.scanSize.x.div(this.fullSize.x).mul(SPARSE_RADIUS).toVar();
-    const angle = rotation.mul(2 * Math.PI).toVar();
+    const angle = rotation.mul(TWO_PI).toVar();
     const sum = vec3(0).toVar();
     const total = float(0).toVar();
     Loop(tapCount, ({ i }) => {

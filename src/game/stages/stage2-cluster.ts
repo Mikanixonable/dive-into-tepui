@@ -1,6 +1,7 @@
 // 訓練クラスタ(stage2)の敵集団の配置・分散を計算し、直接 Enemy を生成する。
 // (DynamicSystem への登録は呼び出し側の Stage2 が Stage.addEnemy 経由で行う)。
 import type * as THREE from 'three/webgpu';
+import { TWO_PI } from '../../math/angle';
 import { type KinematicState, kinematicState, orbitAxes } from '../../physics/kinematic-state';
 import { strongestAttractor } from '../../physics/attractor';
 import { frameOfCelestialBody, toFrameState } from '../../physics/frame';
@@ -49,7 +50,7 @@ export function generateCluster(
 
   // グループごとの中心位置を、進行方向-法線平面の円周上に配置する。
   for (let gi = 0; gi < groupCount; gi++) {
-    const theta = (gi / groupCount) * Math.PI * 2;
+    const theta = (gi / groupCount) * TWO_PI;
     const centerDist = safeRange * (STAGE2_GROUP_CENTER_DIST_MIN + Math.random() * STAGE2_GROUP_CENTER_DIST_RANGE);
     const cAlong = Math.cos(theta) * centerDist;
     const cNormal = Math.sin(theta) * centerDist;

@@ -1,6 +1,7 @@
 // 接舷・分離・修理に伴う assembly と運動状態の遷移を所有する。
 // ModularShip は entity としての公開口を残し、このクラスが接続 identity と衝突猶予を保持する。
 import type * as THREE from 'three/webgpu';
+import { TWO_PI } from '../../math/angle';
 import { LOCAL_FORWARD, qInvert, qMul, qRotate, type Quat } from '../../math/quat';
 import { add, len, norm, scale, sub, v3, type Vec3 } from '../../math/vec3';
 import { randSym } from '../../math/random';
@@ -418,7 +419,7 @@ export class ModularShipConnectionOperations {
   ): void {
     for (let segment = 0; segment < 8; segment++) {
       // 各方向へ1枚ずつ、切断面から 3m 外・外向き 5m/s の初速で落とす。
-      const angle = segment * Math.PI * 2 / 8;
+      const angle = segment * TWO_PI / 8;
       const radial = qRotate(attitude, v3(Math.cos(angle), Math.sin(angle), 0));
       registry.add(DebrisPiece.create(
         kinematicState<'eci'>(t, add(center, scale(radial, 3)), add(baseVelocity, scale(radial, 5))),

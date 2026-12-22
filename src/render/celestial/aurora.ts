@@ -1,6 +1,6 @@
 // オーロラカーテン1層: 磁極を囲む波打つリング帯のメッシュ。同じ極に複数重ねて厚みを出す。
 // 天体半径・オーバル緯度・発光高度・色は AuroraOptics で受ける。
-import { DEG_TO_RAD } from '../../math/angle';
+import { DEG_TO_RAD, TWO_PI } from '../../math/angle';
 import * as THREE from 'three/webgpu';
 import { AuroraField } from './aurora-field';
 import type { Vec3 } from '../../math/vec3';
@@ -100,7 +100,7 @@ export class Aurora {
   private writeVertices(phase: number, solarMeridianRad = 0): void {
     const o = this.optics;
     for (let i = 0; i <= SEG; i++) {
-      const th = (i / SEG) * Math.PI * 2;
+      const th = (i / SEG) * TWO_PI;
 
       const frame = this.field.frameAt(th, phase, solarMeridianRad, this.latOffsetDeg);
       const lat = frame.latitudeDeg * DEG_TO_RAD;

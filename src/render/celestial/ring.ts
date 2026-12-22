@@ -18,7 +18,7 @@ import {
 import type { RingArcDef, RingOpticsDef } from '../../physics/celestial-body-def';
 import { viewRayAt } from '../pipeline/view-ray';
 import { clamp, clamp01, positiveModulo } from '../../math/scalar';
-import { DEG_TO_RAD } from '../../math/angle';
+import { DEG_TO_RAD, TWO_PI } from '../../math/angle';
 import type { SunLight } from '../pipeline/sun-light';
 import type { BodyShadow } from '../pipeline/shadow/body-shadow';
 import type { FloatNode, Vec3Node } from '../tsl-types';
@@ -161,7 +161,7 @@ function bakeRingOptics(geometry: THREE.BufferGeometry, optics: RingOpticsDef): 
 
 // 帯を、アークの重なりが変わらない扇形へ切った並び。アークが無ければ全周 1 つ。
 function sectorParts(arcs: readonly RingArcDef[] | null): readonly RingSector[] {
-  if (arcs === null || arcs.length === 0) return [{ start: 0, length: Math.PI * 2, scale: 1 }];
+  if (arcs === null || arcs.length === 0) return [{ start: 0, length: TWO_PI, scale: 1 }];
   // 全アークの端点で全周を切る。
   const bounds = [0, 360];
   for (const arc of arcs) bounds.push(positiveModulo(arc.fromDeg, 360), positiveModulo(arc.toDeg, 360));
@@ -180,7 +180,7 @@ function sectorParts(arcs: readonly RingArcDef[] | null): readonly RingSector[] 
     }
     parts.push({ start: from * DEG_TO_RAD, length: (to - from) * DEG_TO_RAD, scale });
   }
-  return parts.length > 0 ? parts : [{ start: 0, length: Math.PI * 2, scale: 1 }];
+  return parts.length > 0 ? parts : [{ start: 0, length: TWO_PI, scale: 1 }];
 }
 
 // 扇形ごとの表示物を 1 つへ束ねる。1 つしかなければ、余計な階層を挟まずそのまま返す。
@@ -292,7 +292,7 @@ function annularPrism(innerRadius: number, outerRadius: number, height: number):
   for (let layer = 0; layer < 2; layer++) {
     const z = layer === 0 ? -height * 0.5 : height * 0.5;
     for (let i = 0; i < segments; i++) {
-      const a = (i / segments) * Math.PI * 2;
+      const a = (i / segments) * TWO_PI;
       positions.push(Math.cos(a) * innerRadius, Math.sin(a) * innerRadius, z);
       positions.push(Math.cos(a) * outerRadius, Math.sin(a) * outerRadius, z);
     }

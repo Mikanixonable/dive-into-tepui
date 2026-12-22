@@ -1,5 +1,6 @@
 // チャート canvas 2D の下回り。devicePixelRatio 対応の backing store 調整、折れ線描画、
 // 現在地点/ターゲット点の丸マーク、16:9 表示とパン/ズームのカーソル制御の CSS を持つ。
+import { TWO_PI } from '../math/angle';
 import type { ThemePalette } from '../theme';
 
 // backing store を合わせた時点の CSS 表示寸法と devicePixelRatio。
@@ -74,7 +75,7 @@ export function drawPointMarker(
   ctx: CanvasRenderingContext2D, x: number, y: number, filled: boolean, palette: ThemePalette,
 ): void {
   ctx.beginPath();
-  ctx.arc(x, y, MARK_RADIUS, 0, Math.PI * 2);
+  ctx.arc(x, y, MARK_RADIUS, 0, TWO_PI);
   if (filled) {
     ctx.fillStyle = palette.accentNear;
     ctx.fill();

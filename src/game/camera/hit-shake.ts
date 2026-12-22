@@ -1,7 +1,7 @@
 // 被弾の瞬間に戦闘ビューの視点を短く揺らす演出(SPEC CAMERA.md「6. 被弾の揺れ」)。
 // kick で揺れを立て、offset が実時間で減衰した回転オフセットを返す。揺れるのは表示の
 // 視点だけで、照準・ガンサイト・機首の向きには掛からない。
-import { DEG_TO_RAD } from '../../math/angle';
+import { DEG_TO_RAD, TWO_PI } from '../../math/angle';
 import { norm, cross, add, sub, scale, len } from '../../math/vec3';
 import { qFromAxisAngle, qMul, qRotate } from '../../math/quat';
 import type { Viewpoint } from '../../math/projection';
@@ -28,7 +28,7 @@ export class HitShake {
 
   // 揺れを立て直す。向きは毎回無作為に振る。
   public kick(): void {
-    const angle = this.rand() * 2 * Math.PI;
+    const angle = this.rand() * TWO_PI;
     this.dirYaw = Math.cos(angle);
     this.dirPitch = Math.sin(angle) * 0.6;
     this.rollSign = this.rand() < 0.5 ? -1 : 1;

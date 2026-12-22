@@ -8,6 +8,7 @@ import {
   screenUV, select, sign,
   texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
+import { TWO_PI } from '../../math/angle';
 import { buildCompositeMaterial, toneMapped } from './composite';
 import { octDecodeNormal } from './gbuffer';
 import { viewPositionAt } from './view-ray';
@@ -289,12 +290,12 @@ export class DebugComposites {
     // 画素で測った動きの長さと、向きを 0..1 にした色相。
     const movement = texture(this.gbuffer.motionTexture, screenUV).rg;
     const magnitude = length(movement.mul(this.motionViewport));
-    const hue = atan(movement.y, movement.x).add(Math.PI).div(2 * Math.PI);
+    const hue = atan(movement.y, movement.x).add(Math.PI).div(TWO_PI);
     // 色相を色の輪へ写し、明るさは 0..32 px を対数で 0..1 へ。履歴なし(MOTION_NO_HISTORY)の画素は紫。
     const wheel = vec3(
-      cos(hue.mul(2 * Math.PI)).mul(0.5).add(0.5),
-      cos(hue.mul(2 * Math.PI).add((2 * Math.PI) / 3)).mul(0.5).add(0.5),
-      cos(hue.mul(2 * Math.PI).add((4 * Math.PI) / 3)).mul(0.5).add(0.5),
+      cos(hue.mul(TWO_PI)).mul(0.5).add(0.5),
+      cos(hue.mul(TWO_PI).add(TWO_PI / 3)).mul(0.5).add(0.5),
+      cos(hue.mul(TWO_PI).add((4 * Math.PI) / 3)).mul(0.5).add(0.5),
     );
     const brightness = log(magnitude.add(1)).div(Math.log(33)).clamp(0, 1);
     const rejected = max(abs(movement.x), abs(movement.y)).greaterThan(1000);

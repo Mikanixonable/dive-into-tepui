@@ -1,6 +1,7 @@
 // タイトル画面の背景となる3D場面。捻れたチューブ、枝分かれするロッド、結節、リング、
 // カプセルといった有機的な形を光沢プラスチックで多数配置し、ゆっくり漂わせる。
 import * as THREE from 'three/webgpu';
+import { TWO_PI } from '../math/angle';
 import { randIn, randSym } from '../math/random';
 import type { ThemePalette } from '../theme';
 
@@ -210,7 +211,7 @@ function baseAt(pattern: TitleScenePattern, index: number, count: number, random
   switch (pattern) {
     case 'mosaic': {
       // 横長の楕円の範囲へ散らす。
-      const angle = random() * Math.PI * 2;
+      const angle = random() * TWO_PI;
       const radius = randIn(random, 2.5, 9.5);
       return new THREE.Vector3(Math.cos(angle) * radius * 1.28, Math.sin(angle) * radius * 0.7, randIn(random, -4, 5));
     }
@@ -226,7 +227,7 @@ function baseAt(pattern: TitleScenePattern, index: number, count: number, random
     }
     case 'orbital': {
       // 半径の違う4本の楕円軌道へ振り分けて並べる。
-      const phase = progress * Math.PI * 2;
+      const phase = progress * TWO_PI;
       const radius = 3 + (index % 4) * 1.25;
       return new THREE.Vector3(
         Math.cos(phase + (index % 2) * 0.18) * radius * 1.35,
@@ -283,7 +284,7 @@ function createDrifts(pattern: TitleScenePattern, materials: TitleSceneMaterials
       object,
       base,
       baseRotation: object.rotation.clone(),
-      phase: random() * Math.PI * 2,
+      phase: random() * TWO_PI,
       speed: randIn(random, 0.08, 0.18),
       amplitude: 0.34,
     });

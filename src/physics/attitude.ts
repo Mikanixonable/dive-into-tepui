@@ -1,7 +1,7 @@
 // 剛体姿勢力学: クォータニオン + 機体座標系角速度をオイラーの運動方程式で積分。
 // 非対称な慣性主軸を与えると中間軸まわりの回転が不安定化し、
 // ジャニベコフ効果(デブリの周期的な反転)が自然に現れる。
-import { acosClamped } from '../math/angle';
+import { TWO_PI, acosClamped } from '../math/angle';
 import { type Vec3, add, addScaled, cross, len, scale, sub, v3, type SerializedVec3 } from '../math/vec3';
 import { type Quat, qMul, qNormalize, qFromAxisAngle, qInvert, qRotate, qFromForwardUp } from '../math/quat';
 
@@ -99,7 +99,7 @@ export function stepAttitude(att: Attitude, torque: Vec3, dt: number): Attitude 
     if (dynamicSteps >= ATT_MAX_DYNAMIC_STEPS && remaining > 1e-9) {
       const coastMag = len(w);
       if (coastMag > 1e-12) {
-        const coastAngle = (coastMag * remaining) % (Math.PI * 2);
+        const coastAngle = (coastMag * remaining) % TWO_PI;
         q = qNormalize(qMul(q, qFromAxisAngle(scale(w, 1 / coastMag), coastAngle)));
       }
       remaining = 0;
@@ -140,7 +140,7 @@ export function attitudeAlignError(desiredFwd: Vec3, desiredUp: Vec3, q: Quat): 
   // ワールド系での誤差回転: qCurrent を qDesired へ重ねる回転
   const qErr = qMul(qDesired, qCurInv);
   let angle = 2 * acosClamped(qErr.w);
-  if (angle > Math.PI) angle -= 2 * Math.PI;
+  if (angle > Math.PI) angle -= TWO_PI;
   const s = Math.sqrt(Math.max(0, 1 - qErr.w * qErr.w));
   const axisWorld = s > 1e-6 ? v3(qErr.x / s, qErr.y / s, qErr.z / s) : v3(1, 0, 0);
   const axisBody = qRotate(qCurInv, axisWorld);

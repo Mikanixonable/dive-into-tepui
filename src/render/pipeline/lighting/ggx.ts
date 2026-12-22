@@ -3,6 +3,7 @@
 import {
   D_GGX, F_Schlick, V_GGX_SmithCorrelated, clamp, cos, dot, float, max, normalize, saturate, select, sin, sqrt, vec3,
 } from 'three/tsl';
+import { TWO_PI } from '../../../math/angle';
 import type { FloatNode, Vec2Node, Vec3Node } from '../../tsl-types';
 import type { ShadingSample } from './shading-sample';
 
@@ -45,7 +46,7 @@ export function sampleGgxReflection(sample: ShadingSample, u: Vec2Node): GgxRefl
   // 可視法線分布(VNDF)からマイクロ法線を選ぶ(Dupuy & Benyoub 2023 の球冠による Heitz 2018 の標本化)。
   // 粗さ 1 の半球へ引き伸ばした視線のまわりの球冠から点を選び、引き伸ばしを戻す。
   const stretchedView = normalize(vec3(view.xy.mul(alpha), view.z)).toVar();
-  const phi = u.x.mul(2 * Math.PI);
+  const phi = u.x.mul(TWO_PI);
   const z = float(1).sub(u.y).mul(stretchedView.z.add(1)).sub(stretchedView.z);
   const sinTheta = sqrt(clamp(float(1).sub(z.mul(z)), 0, 1));
   const cap = vec3(sinTheta.mul(cos(phi)), sinTheta.mul(sin(phi)), z).add(stretchedView);

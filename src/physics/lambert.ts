@@ -3,7 +3,7 @@
 // ことを利用した保護付き二分法で解く — 初期値依存の Householder 反復より遅いが、
 // 「解ける/解けない」と収束値が入力だけで決まる(決定性)のでこちらを採る。
 // THREE/DOM 非依存。
-import { acosClamped } from '../math/angle';
+import { TWO_PI, acosClamped } from '../math/angle';
 import { addScaled, cross, dot, len, norm, scale, sub, type Vec3 } from '../math/vec3';
 
 interface LambertSolution {
@@ -32,7 +32,7 @@ function tofND(x: number, lam: number, revs: number): number {
   const y = Math.sqrt(Math.max(0, 1 - lam * lam * omx2));
   const alpha = 2 * acosClamped(x);
   const beta = 2 * acosClamped(y);
-  const num = (alpha - Math.sin(alpha)) - (beta - Math.sin(beta)) + 2 * Math.PI * revs;
+  const num = (alpha - Math.sin(alpha)) - (beta - Math.sin(beta)) + TWO_PI * revs;
   return num / (2 * Math.pow(omx2, 1.5));
 }
 

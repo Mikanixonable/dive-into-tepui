@@ -1,7 +1,7 @@
 // 単位方向とテクスチャの uv(0..1)の対応を図法ごとに定義する。写しを焼く式と読む式が同じ図法を
 // 指すための契約で、投影面の解像度・巻き方・定義域もここが答える。
 import * as THREE from 'three/webgpu';
-import { asinClamped } from '../math/angle';
+import { TWO_PI, asinClamped } from '../math/angle';
 import { acos, asin, atan, clamp, cos, dot, float, max, sin, sqrt, step, uniform, vec2, vec3 } from 'three/tsl';
 import type { FloatNode, FloatUniform, Vec2Node, Vec3Node, Vec3Uniform } from './tsl-types';
 
@@ -49,7 +49,7 @@ export interface FieldProjection {
 // 正距円筒図法の uv から単位方向へ。u は経度(0.5 が本初子午線 +Z、東が +X)、v は緯度
 // (0 が北極 +Y)。
 function directionFromEquirectUv(uv: Vec2Node): Vec3Node {
-  const longitude = uv.x.sub(0.5).mul(2 * Math.PI);
+  const longitude = uv.x.sub(0.5).mul(TWO_PI);
   const latitude = uv.y.sub(0.5).negate().mul(Math.PI);
   const flat = cos(latitude);
   return vec3(flat.mul(sin(longitude)), sin(latitude), flat.mul(cos(longitude)));
@@ -57,7 +57,7 @@ function directionFromEquirectUv(uv: Vec2Node): Vec3Node {
 
 // 単位方向から正距円筒図法の uv へ(directionFromEquirectUv の逆)。u は 0..1 に畳む。
 export function equirectUvFromDirection(direction: Vec3Node): Vec2Node {
-  const u = atan(direction.x, direction.z).div(2 * Math.PI).add(0.5);
+  const u = atan(direction.x, direction.z).div(TWO_PI).add(0.5);
   const v = float(0.5).sub(asin(clamp(direction.y, -1, 1)).div(Math.PI));
   return vec2(u, v);
 }

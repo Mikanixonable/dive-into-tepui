@@ -4,6 +4,7 @@
 // サンプル配分は描画品質設定に応じた計算リソースの最適化方針を表す。
 // ※物理シミュレーション用の大気モデル（physics/atmosphere.ts）とは独立した描画専用モデル。
 import type * as THREE from 'three/webgpu';
+import { TWO_PI } from '../math/angle';
 import { apparentSizePx } from '../math/projection';
 import { airglowCutoffAltitude, type AirglowOptics } from './airglow';
 import type { CloudRenderInput } from './earth-weather/cloud/cloud-render-input';
@@ -54,7 +55,7 @@ const MIN_VISIBLE_OPTICAL_DEPTH = 1e-5;
 // 高度 h を最接近点とする地平線方向の視線が通る光学的厚みは beta·exp(−h/H)·√(2πRH) で
 // 近似できるので、これが閾値を下回る高度 h を算出する。
 function speciesCutoff(beta: number, scaleHeight: number, surfaceRadius: number): number {
-  const limbPath = Math.sqrt(2 * Math.PI * surfaceRadius * scaleHeight);
+  const limbPath = Math.sqrt(TWO_PI * surfaceRadius * scaleHeight);
   return Math.max(scaleHeight * Math.log((beta * limbPath) / MIN_VISIBLE_OPTICAL_DEPTH), 0);
 }
 

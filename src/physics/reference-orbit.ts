@@ -5,6 +5,7 @@
 // - family: 制限三体問題の族メンバーを、その瞬間の実天体位置で組んだ回転座標系へ載せる。
 //   理想解なので、その上に乗った実体は現実の摂動でずれていく。
 // THREE/DOM 非依存の純粋関数群。
+import { TWO_PI } from '../math/angle';
 import { stateFromOrbitalElements, meanMotionFromSemiMajor, trueAnomalyFromMean } from './elements';
 import { kinematicState, type KinematicState } from './kinematic-state';
 import type { CelestialBody } from './celestial-body';
@@ -146,7 +147,7 @@ export function referenceOrbitPointAt(
     const rel = stateFromOrbitalElements(
       t, orbit.a, orbit.e, orbit.i,
       orbit.raan + raanDot * dt, orbit.argPeriapsis + argpDot * dt,
-      trueAnomalyFromMean(p * 2 * Math.PI, orbit.e), body.def.mu,
+      trueAnomalyFromMean(p * TWO_PI, orbit.e), body.def.mu,
     );
     return addScaled(body.stateAt(t).r, rel.r, 1);
   }
@@ -172,7 +173,7 @@ export function referenceOrbitPeriod(orbit: ReferenceOrbit, env: ReferenceOrbitE
       orbit.a, orbit.e, orbit.i, body.def.mu,
       field?.j2 ?? 0, field?.refRadius ?? body.def.radius,
     );
-    return meanMotion > 0 ? (2 * Math.PI) / meanMotion : null;
+    return meanMotion > 0 ? TWO_PI / meanMotion : null;
   }
   const member = env.familyMemberAt(orbit, 0);
   return member && member.period > 0 ? member.period : null;

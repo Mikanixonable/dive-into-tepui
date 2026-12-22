@@ -1,5 +1,5 @@
 // 決定論的なオーロラ場モデル。地磁気座標系と発光計算を担当し、描画バッファは Aurora クラスが持つ。
-import { DEG_TO_RAD, RAD_TO_DEG, asinClamped, wrapAngle } from '../../math/angle';
+import { DEG_TO_RAD, RAD_TO_DEG, TWO_PI, asinClamped, wrapAngle } from '../../math/angle';
 import { dot, v3, type Vec3 } from '../../math/vec3';
 import { clamp01 } from '../../math/scalar';
 
@@ -67,7 +67,7 @@ export class AuroraField {
     const z = pole.z * localSin + (poleNorth.z * Math.cos(theta) + poleEast.z * Math.sin(theta)) * localCos;
     return {
       magneticPoleLatitudeDeg: magneticPoleLatitudeDeg * sign,
-      magneticLocalTime: (localTimeAngle / (2 * Math.PI)) * 24,
+      magneticLocalTime: (localTimeAngle / TWO_PI) * 24,
       latitudeDeg: asinClamped(y) * RAD_TO_DEG,
       longitudeDeg: Math.atan2(z, x) * RAD_TO_DEG,
       altitudeScale,

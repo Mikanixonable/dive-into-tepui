@@ -1,10 +1,9 @@
 // 地球の地理UVと、天体固定の楕円体表面・放射方向・法線との変換を担う。
 import * as THREE from 'three/webgpu';
 import { normalize, vec2 } from 'three/tsl';
-import { asinClamped } from '../../math/angle';
+import { TWO_PI, asinClamped } from '../../math/angle';
 import type { Vec2Node, Vec3Node } from '../tsl-types';
 
-const FULL_TURN = 2 * Math.PI;
 
 // 半軸は天体固定XYZの正の実長 [m]。
 export function validateEarthAxes(axes: THREE.Vector3): void {
@@ -26,7 +25,7 @@ export function earthSurfaceNormal(position: THREE.Vector3, axes: THREE.Vector3)
 export function earthSurfaceUv(position: THREE.Vector3, axes: THREE.Vector3): THREE.Vector2 {
   const normal = earthSurfaceNormal(position, axes);
   return new THREE.Vector2(
-    Math.atan2(normal.x, normal.z) / FULL_TURN + 0.5,
+    Math.atan2(normal.x, normal.z) / TWO_PI + 0.5,
     0.5 - asinClamped(normal.y) / Math.PI,
   );
 }
@@ -42,7 +41,7 @@ function writeEarthNormalAtUv(target: THREE.Vector3, u: number, v: number): THRE
     throw new RangeError('Invalid geographic UV');
   }
   if (v === 0 || v === 1) return target.set(0, v === 0 ? 1 : -1, 0);
-  const longitude = (u - 0.5) * FULL_TURN;
+  const longitude = (u - 0.5) * TWO_PI;
   const latitude = (0.5 - v) * Math.PI;
   return target.set(
     Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude), Math.cos(latitude) * Math.cos(longitude),
@@ -82,7 +81,7 @@ export function earthSurfaceNormalFromRadialNode(direction: Vec3Node, axes: Vec3
 export function earthSurfaceUvFromRadialNode(direction: Vec3Node, axes: Vec3Node): Vec2Node {
   const normal = earthSurfaceNormalFromRadialNode(direction, axes);
   return vec2(
-    normal.x.atan(normal.z).div(2 * Math.PI).add(0.5),
+    normal.x.atan(normal.z).div(TWO_PI).add(0.5),
     normal.y.clamp(-1, 1).asin().div(Math.PI).negate().add(0.5),
   );
 }

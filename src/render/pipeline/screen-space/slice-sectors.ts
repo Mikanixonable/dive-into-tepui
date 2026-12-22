@@ -4,6 +4,7 @@ import {
   acos, atan, clamp, cos, countOneBits, cross, dot, float, floor, length, max, min, normalize, round, select,
   sign, sin, uint, vec2, vec3,
 } from 'three/tsl';
+import { TWO_PI } from '../../../math/angle';
 import { sphereIrradianceFactor } from '../lighting/sphere-light';
 import type { PlanetCap } from '../lighting/planet-light-source';
 import type { FloatNode, UintNode, Vec2Node, Vec3Node } from '../../tsl-types';
@@ -112,7 +113,7 @@ export function capRange(slice: Slice, cap: PlanetCap, dither: FloatNode): Secto
   const projected = toSliceCoordinates(slice, cap.direction).toVar();
   const center = atan(projected.y, projected.x).toVar();
   // 中心を半球の側へ寄せる。半球は π、弧は高々 π を占めるので、重なる弧は 1 つしかない。
-  const shifted = center.add(round(slice.normalAngle.sub(center).div(2 * Math.PI)).mul(2 * Math.PI)).toVar();
+  const shifted = center.add(round(slice.normalAngle.sub(center).div(TWO_PI)).mul(TWO_PI)).toVar();
   // 平面の中の向き h と球冠の中心の角距離の余弦は |projected|·cos(h − center)。
   const halfWidth = acos(clamp(cap.cosAngle.div(max(length(projected), 1e-6)), -1, 1)).toVar();
   const lowerEdge = slice.normalAngle.sub(HALF_PI);

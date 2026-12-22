@@ -15,13 +15,13 @@ export const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 // 位相角 [rad] を [0, 2π) へ畳む。
 export function wrapAngle(angle: number): number {
-  const turns = angle / (2 * Math.PI);
-  return (turns - Math.floor(turns)) * 2 * Math.PI;
+  const turns = angle / TWO_PI;
+  return (turns - Math.floor(turns)) * TWO_PI;
 }
 
 // 角度 [rad] を [-π, π) へ畳む。角度差が ±π を跨いでも向きが反転しない。
 export function wrapAnglePi(angle: number): number {
-  return angle - Math.round(angle / (2 * Math.PI)) * 2 * Math.PI;
+  return angle - Math.round(angle / TWO_PI) * TWO_PI;
 }
 
 // cos 値から角度 [rad] を返す。±1 をわずかに超えた入力は端点へ寄せる。NaN はそのまま伝播する。

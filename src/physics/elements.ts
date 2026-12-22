@@ -1,7 +1,7 @@
 // 古典軌道要素(OrbitalElements)の定義と、状態ベクトル⇄要素の変換・要素上のケプラー幾何。
 // 軌道要素は「どの天体を中心に取ったか」まで含めて初めて意味が定まるため、OrbitalElements 自身が
 // 中心天体とその瞬間の状態を保持する。THREE/DOM 非依存の純粋関数群。
-import { RAD_TO_DEG, DEG_TO_RAD, acosClamped } from '../math/angle';
+import { RAD_TO_DEG, DEG_TO_RAD, TWO_PI, acosClamped } from '../math/angle';
 import { positiveModulo } from '../math/scalar';
 import { frameOfCelestialBody, toFrameState } from './frame';
 import { type KinematicState, kinematicState } from './kinematic-state';
@@ -31,7 +31,7 @@ export interface OrbitalElements {
 // (= その場の軌道運動の時間スケール)になる。mu は主天体の重力定数 — 地球中心なら
 // MU_EARTH、月中心など別の主天体まわりの周期を求める場合はその天体の値を渡す。
 export function keplerPeriod(a: number, mu: number): number {
-  return 2 * Math.PI * Math.sqrt((a * a * a) / mu);
+  return TWO_PI * Math.sqrt((a * a * a) / mu);
 }
 
 // 長半径 a の楕円軌道の平均運動 [rad/s]。a は正の半長軸を渡す。
@@ -47,7 +47,7 @@ export function semiMajorFromMeanMotion(meanMotion: number, mu: number): number 
 
 // keplerPeriod の逆関数: 公転周期 T から長半径を求める唯一の変換点。
 export function semiMajorFromPeriod(period: number, mu: number): number {
-  return semiMajorFromMeanMotion((2 * Math.PI) / period, mu);
+  return semiMajorFromMeanMotion(TWO_PI / period, mu);
 }
 
 // center 相対の状態から古典軌道要素を求める。半径・角運動量が縮退している場合は null。
@@ -189,7 +189,7 @@ export function positionOnOrbit(el: OrbitalElements, nu: number): Vec3 {
 export function stateOnOrbitAt(el: OrbitalElements, t: number): KinematicState<'primaryRel'> | null {
   const phaseRef = el.phaseRef;
   if (phaseRef === null || !(el.period > 0) || !isFinite(el.period)) return null;
-  const n = (2 * Math.PI) / el.period; // 平均運動
+  const n = TWO_PI / el.period; // 平均運動
   const meanAnomaly = n * (timeSincePeriapsis(el, phaseRef.nu) + (t - phaseRef.t));
   const nu = trueAnomalyFromMean(meanAnomaly, el.e);
   return kinematicState<'primaryRel'>(t, positionOnOrbit(el, nu), velocityOnOrbit(el, nu));

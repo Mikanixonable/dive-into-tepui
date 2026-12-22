@@ -8,7 +8,7 @@ import { eclToEci, eciToEcl } from './ecliptic';
 import { ECLIPTIC_BASIS, type KeplerOrbit, keplerOrbitForSimZero, keplerOrbitState, type PlanetAngles } from './kepler-orbit';
 import { type KinematicState, kinematicState } from './kinematic-state';
 import { dot, len } from '../math/vec3';
-import { DEG_TO_RAD } from '../math/angle';
+import { DEG_TO_RAD, TWO_PI } from '../math/angle';
 
 // 周期項の引数(基本角の線形結合)。d = 太陽からの平均離角、m = 太陽(惑星)の平均近点角、
 // mp = 衛星の平均近点角、f = 衛星の昇交点からの緯度引数。
@@ -31,7 +31,7 @@ export interface SatelliteOrbit {
 // 公開表の規約)ため rate = 0 とする — 2π/0 の無限大速度、および 0 に負号が付いて -0 になる
 // ことの両方を避けるための特別扱い。
 function precessionRate(periodSec: number, sign: 1 | -1): number {
-  return periodSec === 0 ? 0 : (sign * 2 * Math.PI) / periodSec;
+  return periodSec === 0 ? 0 : (sign * TWO_PI) / periodSec;
 }
 
 // 度・秒単位で入力された衛星の軌道要素・歳差周期を SatelliteOrbit へ変換する。
@@ -66,7 +66,7 @@ export function satelliteOrbit(p: {
       lonPeri0: p.lonPeri0Deg * DEG_TO_RAD,
       lonPeriRate: precessionRate(p.perigeePeriodSec, 1),
       l0: p.l0Deg * DEG_TO_RAD,
-      lRate: (2 * Math.PI) / p.periodSec,
+      lRate: TWO_PI / p.periodSec,
     },
     lonTerms: p.lonTerms,
     latTerms: p.latTerms,

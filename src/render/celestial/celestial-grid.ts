@@ -1,6 +1,6 @@
 // 赤道面・黄道面の目安グリッド(基準円・経緯線の交点・両極マーカー)と座標ラベル、およびその
 // 表示可否の状態。描画原点を中心とする星殻と同じ半径の殻へ、ECI の向きで描く。
-import { DEG_TO_RAD, RAD_TO_DEG } from '../../math/angle';
+import { DEG_TO_RAD, RAD_TO_DEG, TWO_PI } from '../../math/angle';
 import * as THREE from 'three/webgpu';
 import { ECLIPTIC_BASIS, EQUATOR_BASIS, type PlaneBasis } from '../plane-basis';
 import { STAR_SHELL_RADIUS } from './starfield';
@@ -179,7 +179,7 @@ class GridPlane {
     this.planeLine = makeLine(color, 0.35);
     setLinePoints(this.planeLine, (() => {
       const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= CIRCLE_SEGMENTS; i++) pts.push(planePoint(basis, STAR_SHELL_RADIUS, 0, (i / CIRCLE_SEGMENTS) * Math.PI * 2));
+      for (let i = 0; i <= CIRCLE_SEGMENTS; i++) pts.push(planePoint(basis, STAR_SHELL_RADIUS, 0, (i / CIRCLE_SEGMENTS) * TWO_PI));
       return pts;
     })());
     scene.add(this.planeLine);

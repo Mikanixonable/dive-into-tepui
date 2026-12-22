@@ -5,7 +5,7 @@ import {
   meanMotionFromSemiMajor, orbitalElementsFromClassical, type OrbitalElements, semiMajorFromMeanMotion,
   semiMajorFromPeriod,
 } from './elements';
-import { RAD_TO_DEG, acosClamped } from '../math/angle';
+import { RAD_TO_DEG, TWO_PI, acosClamped } from '../math/angle';
 import type { CelestialBody } from './celestial-body';
 
 // 太陽に対する昇交点の歳差が一致すべき角速度の基準となる回帰年 [s]。
@@ -30,8 +30,8 @@ function sunSynchronousElements(
 ): OrbitalElements | null {
   const degree2 = planet.degree2At(planetPivot);
   if (degree2 === null) return null;
-  const requestedMeanMotion = (revsPerRepeat * 2 * Math.PI) / (repeatDays * 86400);
-  const sunRate = (2 * Math.PI) / TROPICAL_YEAR_SEC;
+  const requestedMeanMotion = (revsPerRepeat * TWO_PI) / (repeatDays * 86400);
+  const sunRate = TWO_PI / TROPICAL_YEAR_SEC;
   let a = semiMajorFromMeanMotion(requestedMeanMotion, planet.def.mu);
   let cosInc: number;
   for (let i = 0; i < J2_MEAN_MOTION_ITERATIONS; i++) {
@@ -60,7 +60,7 @@ function sunSynchronousElements(
 export function sunSyncRevsPerDayRange(
   mu: number, equatorRadius: number, j2: number,
 ): { readonly min: number; readonly max: number } {
-  const sunRate = (2 * Math.PI) / TROPICAL_YEAR_SEC;
+  const sunRate = TWO_PI / TROPICAL_YEAR_SEC;
   // cosInc = -1(太陽同期条件の下限)。
   const nKeplerMin = ((sunRate * mu ** (2 / 3)) / (1.5 * j2 * equatorRadius ** 2)) ** (3 / 7);
   const aMin = semiMajorFromMeanMotion(nKeplerMin, mu);
@@ -69,7 +69,7 @@ export function sunSyncRevsPerDayRange(
   const keplerNMax = Math.sqrt(mu / equatorRadius ** 3);
   const cosAtSurface = sunRate / (-1.5 * keplerNMax * j2);
   const nMax = keplerNMax * j2MeanMotionFactor(j2, equatorRadius, equatorRadius, cosAtSurface);
-  const revPerDay = (n: number) => (n * 86400) / (2 * Math.PI);
+  const revPerDay = (n: number) => (n * 86400) / TWO_PI;
   return { min: revPerDay(nMin), max: revPerDay(nMax) };
 }
 

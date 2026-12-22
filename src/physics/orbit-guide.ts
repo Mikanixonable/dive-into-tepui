@@ -1,7 +1,7 @@
 // マップのガイドとして描く軌道の曲線(ECI [m])。焼き込みカタログ(orbit-catalog.ts)の
 // 無次元形状を、その瞬間の実際の天体位置・公転面から組んだ回転座標系へ載せて返す。
 // リサジュー軌道だけは連続な族として焼き込まないので、Richardson の解析近似から直に組む。
-import { RAD_TO_DEG } from '../math/angle';
+import { RAD_TO_DEG, TWO_PI } from '../math/angle';
 import type { Vec3Tuple } from './cr3bp';
 import { type CollinearFrame, collinearFrame, richardsonCoefficients, richardsonState } from './halo';
 import type { CollinearPoint, SecondaryFrame } from './lagrange';
@@ -207,7 +207,7 @@ export function lissajousLoop(
 
   // u∈[0,1] を cycles 周分の位相角へ換算し、局所γ単位の Richardson 解を ECI [m] 座標へ変換する。
   const positionAt = (u: number): Vec3 => {
-    const phase = 2 * Math.PI * cycles * u;
+    const phase = TWO_PI * cycles * u;
     const theta1 = omegaCorrection * (phase + inPlanePhase);
     const psiZ = omegaCorrection * (zRatio * phase + outOfPlanePhase);
     const { x, y, z } = richardsonState(coeffs, frame.kappa, deltaN, axHat, azHat, theta1, 1, psiZ, 1);
@@ -225,7 +225,7 @@ export function lissajousLoop(
 function elementsLoop(elements: OrbitalElements | null, centerEci: Vec3): GuideLoop | null {
   if (elements === null) return null;
   const positionAt = (u: number): Vec3 => add(
-    centerEci, positionOnOrbit(elements, trueAnomalyFromMean(u * 2 * Math.PI, elements.e)),
+    centerEci, positionOnOrbit(elements, trueAnomalyFromMean(u * TWO_PI, elements.e)),
   );
   return { shape: { kind: 'analytic', positionAt }, revolutions: 1 };
 }
@@ -260,7 +260,7 @@ function spinResonantLoop(
 ): GuideLoop | null {
   if (spinRate === null || spinRate === 0) return null;
   return elementsLoop(
-    elementsOf(earth, Math.abs((2 * Math.PI) / spinRate)), earth.positionAt(earthPivot));
+    elementsOf(earth, Math.abs(TWO_PI / spinRate)), earth.positionAt(earthPivot));
 }
 
 // モルニヤ軌道のガイド線。earth は地球の CelestialBody インスタンス。

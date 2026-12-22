@@ -2,6 +2,7 @@
 // SPEC GAME.md §2.9。一団は予報の時点で接近軌道上に現れ、到達時刻は会合する軌道要素の
 // 最接近で決まる。増援は既に存在する一団の軌道へ会合する。軌道要素だけを読む葉モジュールで、
 // 実体の生成と出来事の記録はステージ3が行う。
+import { TWO_PI } from '../math/angle';
 import {
   keplerPeriod, positionOnOrbit, stateOnOrbitAt, timeSincePeriapsis, trueAnomalyFromMean,
   velocityOnOrbit, type OrbitalElements,
@@ -208,7 +209,7 @@ function spawnShipState(
 ): KinematicState | null {
   const phaseRef = groupElements.phaseRef;
   if (phaseRef === null) return null;
-  const n = (2 * Math.PI) / groupElements.period;
+  const n = TWO_PI / groupElements.period;
   const meanAnomaly = n * (timeSincePeriapsis(groupElements, phaseRef.nu) + (t - phaseRef.t));
   const nu = trueAnomalyFromMean(meanAnomaly, groupElements.e);
   const r = len(positionOnOrbit(groupElements, nu));

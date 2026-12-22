@@ -1,6 +1,7 @@
 // 建造中の表示導出。建造セッションの読み取り面から、接続ノードのマーカー宣言・
 // スナップガイド・回転リング・ゴースト・モジュール強調の宣言と、操作音の種別を毎フレーム組む。
 // 操作音は装置の語彙を持ち込まず、抽象的な種別の列として返す。
+import { TWO_PI } from '../../math/angle';
 import { LOCAL_FORWARD, qFromUnitVectors, qMul, qRotate, type Quat } from '../../math/quat';
 import { rayThroughScreen, type Projected, type ProjectFn } from '../../math/projection';
 import type { Ray } from '../../math/ray';
@@ -117,7 +118,7 @@ export function insertionOffsetAt(elapsedMs: number): number {
 
 // 明滅の強さ。nowMs から位相を取って 0..1 を往復する。
 function conflictIntensityAt(nowMs: number): number {
-  return 0.5 + 0.5 * Math.sin(nowMs * 2 * Math.PI * CONFLICT_BLINK_HZ / 1000);
+  return 0.5 + 0.5 * Math.sin(nowMs * TWO_PI * CONFLICT_BLINK_HZ / 1000);
 }
 
 // 物理の ECI 座標を、このフレームの floating origin 表示座標へ写す。

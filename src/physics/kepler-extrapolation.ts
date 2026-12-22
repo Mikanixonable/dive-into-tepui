@@ -1,4 +1,5 @@
 // 予測列の先端を中心天体まわりの二体ケプラー軌道とみなして外挿する純関数群。THREE/DOM 非依存。
+import { TWO_PI } from '../math/angle';
 import {
   type OrbitalElements,
   orbitalElementsOf,
@@ -53,7 +54,7 @@ export function extrapolatedRelativeStates(
   if (el === null || el.phaseRef === null) return [];
   const nu0 = el.phaseRef.nu;
   const e = el.e;
-  const n = (2 * Math.PI) / el.period;
+  const n = TWO_PI / el.period;
 
   // tip 時点の E0/M0(直接式)。
   const E0 = 2 * Math.atan2(Math.sqrt(1 - e) * Math.sin(nu0 / 2), Math.sqrt(1 + e) * Math.cos(nu0 / 2));
@@ -63,9 +64,9 @@ export function extrapolatedRelativeStates(
   // Mend → Eend はケプラー方程式を解く必要があり、この関数で唯一の反復になる。
   // eccentricAnomalyFromMean は入力を [-π, π] へ畳んでから解くため、畳んだぶんの周回数を
   // 明示的に足し戻さないと、複数周にまたがる Eend が巻き戻って単調でなくなる。
-  const revolutions = Math.round(meanAnomalyEnd / (2 * Math.PI));
-  const wrappedMeanAnomalyEnd = meanAnomalyEnd - revolutions * 2 * Math.PI;
-  const Eend = eccentricAnomalyFromMean(wrappedMeanAnomalyEnd, e) + revolutions * 2 * Math.PI;
+  const revolutions = Math.round(meanAnomalyEnd / TWO_PI);
+  const wrappedMeanAnomalyEnd = meanAnomalyEnd - revolutions * TWO_PI;
+  const Eend = eccentricAnomalyFromMean(wrappedMeanAnomalyEnd, e) + revolutions * TWO_PI;
 
   // E0〜Eend を等分した各 Ei から、Mi・ti・νi をすべて直接式(反復なし)で求める。
   const states: KinematicState<'primaryRel'>[] = [];

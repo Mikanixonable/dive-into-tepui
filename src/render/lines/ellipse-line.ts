@@ -1,5 +1,6 @@
 // OrbitalElements から軌道楕円を1本描く。楕円は中心天体の ECI 位置に付いて動く。
 import * as THREE from 'three/webgpu';
+import { TWO_PI } from '../../math/angle';
 import type { OrbitalElements } from '../../physics/elements';
 import { add, v3, type Vec3 } from '../../math/vec3';
 import type { CameraFrame } from '../camera/camera-frame';
@@ -11,7 +12,7 @@ function ellipseSampler(el: OrbitalElements): CurveSampler {
   const b = el.a * Math.sqrt(1 - el.e * el.e);
   return (t, out) => {
     // 軌道面内の座標。原点は焦点(中心天体)、x は近点方向。
-    const E = t * Math.PI * 2;
+    const E = t * TWO_PI;
     const x = el.a * (Math.cos(E) - el.e);
     const y = b * Math.sin(E);
     // 軌道面の基底 pHat・qHat を用いて ECI 座標系へ変換する。

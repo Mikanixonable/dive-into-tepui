@@ -5,6 +5,7 @@
 // 直射光と天空光は同じ経路モデルの値を共有する。
 import type * as THREE from 'three/webgpu';
 import { clamp, sqrt, vec2 } from 'three/tsl';
+import { TWO_PI } from '../../math/angle';
 import { lerp } from '../../math/scalar';
 import { len3 } from '../../math/vec3';
 import { cutoffAltitude, type AtmosphereBody, type AtmosphereOptics } from '../atmosphere';
@@ -68,7 +69,7 @@ export function bakeSkyIrradiance(
   const altitudeMax = cutoffAltitude(optics, surfaceRadius);
   const topRadius = surfaceRadius + altitudeMax;
   const data = new Float32Array(SKY_IRRADIANCE_MU_COUNT * SKY_IRRADIANCE_ALTITUDE_COUNT * 4);
-  const dPhi = (2 * Math.PI) / SKY_AZIMUTH_COUNT;
+  const dPhi = TWO_PI / SKY_AZIMUTH_COUNT;
   const dTheta = (Math.PI / 2) / SKY_ZENITH_COUNT;
   const rayleigh = [optics.rayleigh.x, optics.rayleigh.y, optics.rayleigh.z];
   const ozoneAbsorption = optics.ozone === undefined ? [0, 0, 0]

@@ -1,5 +1,6 @@
 // 組み立て型の敵の形状モデル(SPEC/ASSEMBLY.md)。seed から決定論的に組み立てる部品の
 // 集合で、表示・接触判定・被弾モデルが同じ部品一覧を共有する。THREE には依存しない。
+import { TWO_PI } from '../math/angle';
 import {
   add, addScaled, cross, dot, len, lenSq, norm, randPerp, randVec, scale, sub, v3, type Vec3,
 } from '../math/vec3';
@@ -227,7 +228,7 @@ function torusKnotCenterline(p: number, q: number, count: number): Vec3[] {
   const smallR = 0.28;
   const points: Vec3[] = [];
   for (let i = 0; i <= count; i += 1) {
-    const phi = (i / count) * Math.PI * 2;
+    const phi = (i / count) * TWO_PI;
     const r = bigR + smallR * Math.cos(q * phi);
     points.push(v3(r * Math.cos(p * phi), r * Math.sin(p * phi), smallR * Math.sin(q * phi)));
   }
