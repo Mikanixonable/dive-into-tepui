@@ -1,7 +1,7 @@
 // 撃破時に飛び散る破片1個の表示と、全個体が共有する描画資源とプール。個体は数種類の形から1つを
 // 抽選し、個体ごとの色で描く。
 import * as THREE from 'three/webgpu';
-import { mulberry32 } from '../../../math/random';
+import { mulberry32, randInt } from '../../../math/random';
 import { InstancedPool } from '../../instanced-pool';
 import { attachThermalEmissive } from '../../thermal-emissive';
 import { memoTemplate } from '../model-template';
@@ -134,7 +134,7 @@ export class DebrisFragmentView extends DynamicView {
     const root = new THREE.Object3D();
     root.scale.setScalar(size);
     super(root, scene, false);
-    this.fragmentVariant = Math.floor(Math.random() * DEBRIS_FRAGMENT_VARIANT_COUNT);
+    this.fragmentVariant = randInt(Math.random, DEBRIS_FRAGMENT_VARIANT_COUNT);
     const dark = Math.random() < 0.30;
     this.fragmentColor = new THREE.Color(dark ? SHIP_DARK_HULL_COLOR : accent);
   }

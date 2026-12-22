@@ -1,4 +1,5 @@
 // 起動時のステージ選択画面。タイトルの3D場面と並べてステージ一覧を出し、選ばれたステージを返す。
+import { randInt } from '../math/random';
 import { STAGE_CLASSES } from '../game/stages/stage-dictionary';
 import { StageDebug } from '../game/stages/stage-debug';
 import { Button, TabBar } from '../hud-kit/widgets';
@@ -169,7 +170,7 @@ function randomUint32(): number {
     globalThis.crypto.getRandomValues(bytes);
     return bytes[0] ?? 0;
   }
-  return Math.floor(Math.random() * 0x100000000) >>> 0;
+  return randInt(Math.random, 0x100000000) >>> 0;
 }
 
 // items から一様に1つ選ぶ。

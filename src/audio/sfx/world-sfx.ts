@@ -1,6 +1,6 @@
 // ゲーム世界内の物体・出来事(発砲・被弾・接触・爆発・噴射など)が発する合成効果音。
 // そのフレームの宣言どおりに、一回きりの音とループ音を鳴らす。
-import { randSym } from '../../math/random';
+import { randInt, randSym } from '../../math/random';
 import { clamp01 } from '../../math/scalar';
 import type { AudioEngine } from '../audio-engine';
 import type { SoundCue } from './sound-cue';
@@ -321,7 +321,7 @@ export class WorldSfx {
     });
     noiseAt(t, 0.04, 'bandpass', 5200 * (1 + randSym(0.25)), 4, 0.06);
     // 高域の粒: 擦れ合う金属のビリビリ。
-    const grains = 4 + Math.floor(Math.random() * 4);
+    const grains = 4 + randInt(Math.random, 4);
     for (let i = 0; i < grains; i++) {
       noiseAt(t + Math.random() * 0.015, 0.005, 'bandpass', 4500 * (1 + randSym(0.5)), 5, 0.056);
     }
@@ -395,7 +395,7 @@ export class WorldSfx {
 
     // フィラメント: 本体の周囲を不規則に通り過ぎる小さな唸り。
     let ft = t + 0.05;
-    const filamentCount = 3 + Math.floor(Math.random() * 3);
+    const filamentCount = 3 + randInt(Math.random, 3);
     for (let i = 0; i < filamentCount; i++) {
       ft += 0.04 + Math.random() * 0.06;
       const fLow = 55 + Math.random() * 40;

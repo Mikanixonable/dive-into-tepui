@@ -3,6 +3,7 @@
 // 高度はその天体の表面半径の球面から測る(扁平な天体の基準楕円体とのずれ — 地球の極で 21km — は
 // 出現高度の余裕に埋もれる)。
 import { DEG_TO_RAD } from '../../math/angle';
+import { randInt } from '../../math/random';
 import { addPrimaryRelative, kinematicState, type KinematicState } from '../../physics/kinematic-state';
 import { strongestAttractor } from '../../physics/attractor';
 import { frameOfCelestialBody, toFrameState } from '../../physics/frame';
@@ -24,7 +25,7 @@ function phasedState(referenceState: KinematicState, center: CelestialBody, dAlo
 
 // 個体の形を決める乱数の種を引く。種は出た個体の形を決めるだけなので、呼ぶたびに新しい乱数でよい。
 function randomShapeSeed(): number {
-  return Math.floor(Math.random() * 2 ** 31);
+  return randInt(Math.random, 2 ** 31);
 }
 
 // state に、不規則な姿勢と回転で漂う組み立て型の敵(SPEC/ASSEMBLY.md)を生成する。形は個体ごとに

@@ -1,5 +1,6 @@
 // BGM 再生の進行管理。再生トラックの選択・遷移タイミング制御、および先読み発音スケジューリングを行う。
 // トラックごとの個別発音処理は TrackPlayback が担当する。
+import { randInt } from '../../math/random';
 import { clamp } from '../../math/scalar';
 import { BGM_TRACKS } from './tracks/tracks';
 import { createComposer } from './composer-factory';
@@ -39,7 +40,7 @@ export class Conductor {
   public start(trackIdx?: number): void {
     if (BGM_TRACKS.length === 0) return;
     const index = trackIdx === undefined
-      ? Math.floor(Math.random() * BGM_TRACKS.length)
+      ? randInt(Math.random, BGM_TRACKS.length)
       : clamp(Math.floor(trackIdx), 0, BGM_TRACKS.length - 1);
     this.openPlayback(index, this.ctx.currentTime + START_DELAY_SEC);
     this.playback?.fadeIn(FADE_IN_SEC);
@@ -113,7 +114,7 @@ export class Conductor {
   // 同じ曲が連続しないよう、今の曲以外から次の曲を選ぶ。曲が1つしかなければそのまま。
   private nextTrackIndex(): number {
     if (BGM_TRACKS.length <= 1) return this.trackIdx;
-    let next = Math.floor(Math.random() * (BGM_TRACKS.length - 1));
+    let next = randInt(Math.random, BGM_TRACKS.length - 1);
     if (next >= this.trackIdx) next++;
     return next;
   }

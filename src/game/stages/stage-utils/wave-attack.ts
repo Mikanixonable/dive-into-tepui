@@ -9,7 +9,7 @@ import { frameOfCelestialBody, framePoint, toFramePoint, toFrameState, toInertia
 import { strongestAttractor } from '../../../physics/attractor';
 import { add, addScaled, len, norm, randPerp, randVec, scale, sub, v3, type Vec3 } from '../../../math/vec3';
 import { clamp, clamp01 } from '../../../math/scalar';
-import { randIn } from '../../../math/random';
+import { randIn, randInt } from '../../../math/random';
 import { generateApproachingEnemy } from '../enemy-generator';
 import type { CelestialBody } from '../../../physics/celestial-body';
 import type { Enemy } from '../../dynamic/entity/enemy';
@@ -301,14 +301,14 @@ function pickWaveBaseHex(): number {
   const randCol = Math.random();
   if (randCol < 0.7) {
     const earthColors = [0xc2b280, 0x808080, 0xb2beb5, 0x8b4513, 0xc3b091, 0x556b2f, 0x8f9779, 0x5f9ea0];
-    return earthColors[Math.floor(Math.random() * earthColors.length)]!;
+    return earthColors[randInt(Math.random, earthColors.length)]!;
   }
   if (randCol < 0.9) {
     const coolColors = [0x722f37, 0x8a2be2, 0x0000ff, 0x00ffff, 0x40e0d0, 0x008000, 0x9acd32];
-    return coolColors[Math.floor(Math.random() * coolColors.length)]!;
+    return coolColors[randInt(Math.random, coolColors.length)]!;
   }
   const accentColors = [0xffa500, 0xffc0cb, 0xff0000, 0xffffff];
-  return accentColors[Math.floor(Math.random() * accentColors.length)]!;
+  return accentColors[randInt(Math.random, accentColors.length)]!;
 }
 
 // 基調色から HSL をずらした複数の準拠色(部隊内の識別カラー)を生成する。
@@ -317,7 +317,7 @@ function makeSubGroupHexes(baseHex: number): number[] {
   const hsl = { h: 0, s: 0, l: 0 };
   baseColor.getHSL(hsl);
 
-  const subGroupCount = 2 + Math.floor(Math.random() * 3);
+  const subGroupCount = 2 + randInt(Math.random, 3);
   const subGroups: number[] = [];
   for (let i = 0; i < subGroupCount; i++) {
     // 色相/彩度/明度をそれぞれ小さくランダムに揺らす

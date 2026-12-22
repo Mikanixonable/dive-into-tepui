@@ -21,3 +21,8 @@ export function randSym(amp: number, rand: () => number = Math.random): number {
 export function randIn(rand: () => number, min: number, max: number): number {
   return min + rand() * (max - min);
 }
+
+// [0, count) の一様な整数乱数。rand は [0, 1) を返す生成器。
+export function randInt(rand: () => number, count: number): number {
+  return Math.floor(rand() * count);
+}

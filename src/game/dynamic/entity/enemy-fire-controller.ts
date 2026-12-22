@@ -1,5 +1,6 @@
 // 敵1体の射撃制御。照準・発射機会・バーストの進行とプラズマ弾の生成、その途中経過の直列化。
 import { DEG_TO_RAD } from '../../../math/angle';
+import { randInt } from '../../../math/random';
 import { sunGlareSpreadScale } from '../../sun-glare-spread';
 import type { CelestialBodies } from '../../celestial/celestial-bodies';
 import type { ModularShip } from '../../ship/modular-ship';
@@ -103,7 +104,7 @@ export class EnemyFireController {
     this.lastFireSim = simTime;
     const countInGroup = countAttackingEnemiesInGroup(enemies, this.port.attackGroupId);
     if (countInGroup >= attackLimit || Math.random() >= ENEMY_ATTACK_CHANCE) return;
-    const burstCount = ENEMY_BURST_COUNTS[Math.floor(Math.random() * ENEMY_BURST_COUNTS.length)] ?? 1;
+    const burstCount = ENEMY_BURST_COUNTS[randInt(Math.random, ENEMY_BURST_COUNTS.length)] ?? 1;
     this.burstLeft = burstCount - 1;
     this.burstDelay = ENEMY_BURST_INTERVAL;
     this.firePlasma(simTime, player, registry, celestialBodies);

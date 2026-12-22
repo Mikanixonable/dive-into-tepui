@@ -1,5 +1,6 @@
 // モジュール船の接触・被弾・構造喪失・焼失の帰結を所有する。船体の構造と寿命を持つ
 // ModularShip から、接触結果を assembly と演出へ適用する状態機械を分離する。
+import { randInt } from '../../math/random';
 import { bulletReactionOf, type BulletType } from '../dynamic/entity/bullet-reaction';
 import type { Contact } from '../dynamic/entity/contact';
 import { collisionDamageFraction, contactDamageSpeed } from '../dynamic/entity/contact';
@@ -103,7 +104,7 @@ export class ModularShipReactions {
 
   // assembly へ damage を与えて派生状態を同期する。対象は targetModuleId か乱択。
   private damageAssembly(amount: number, targetModuleId: string | null): void {
-    this.port.assembly.damage(amount, Math.floor(Math.random() * 0x1_0000_0000), targetModuleId);
+    this.port.assembly.damage(amount, randInt(Math.random, 0x1_0000_0000), targetModuleId);
     this.port.syncAfterDamage();
   }
 

@@ -1,6 +1,7 @@
 // 敵を組み立て型へ統一する前のセーブにいる金属の敵機(kind 'metal-enemy')を、読み込み時に
 // 組み立て型の敵へ置き換える入口(SPEC/SAVE.md)。旧い直列化の形はここへ閉じ込める。
 import type * as THREE from 'three/webgpu';
+import { randInt } from '../../../math/random';
 import { generateAssemblyShape } from '../../../physics/assembly-shape';
 import { AssemblyCombatState } from '../../enemy-assembly/assembly-combat-state';
 import { AssemblyEnemy, type SerializedAssemblyEnemy } from './assembly-enemy';
@@ -21,7 +22,7 @@ export class LegacyMetalEnemy {
   public static deserialize(
     serialized: SerializedLegacyMetalEnemy, registry: EntityRegistry, scene?: THREE.Scene,
   ): AssemblyEnemy {
-    const seed = Math.floor(Math.random() * 2 ** 31);
+    const seed = randInt(Math.random, 2 ** 31);
     const converted: SerializedAssemblyEnemy = {
       ...serialized,
       kind: AssemblyEnemy.kind,
