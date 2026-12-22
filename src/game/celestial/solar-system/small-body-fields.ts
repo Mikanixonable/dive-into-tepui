@@ -3,7 +3,7 @@
 // 駆動し、群を増やすには POINT_FIELD_DEFS に要素を足す。
 import { AU } from '../../../physics/astronomical-unit';
 import { MU_SUN } from './sun';
-import { mulberry32, randIn, randInt } from '../../../math/random';
+import { mulberry32, randIn, randInt, randSym } from '../../../math/random';
 import { DEG_TO_RAD, TWO_PI } from '../../../math/angle';
 import type { PointElements } from '../../../physics/point-orbit';
 import type { PointField } from '../../../render/celestial/point-field-view';
@@ -172,7 +172,7 @@ function resonantAngles(
   jupiterLRate: number,
 ): { readonly lonPeri: number; readonly l0: number; readonly meanMotion: number } {
   const [p, q] = resonance.meanMotionRatio;
-  const sigma = (resonance.librationCenterDeg + (rand() * 2 - 1) * resonance.librationWidthDeg) * DEG_TO_RAD;
+  const sigma = (resonance.librationCenterDeg + randSym(resonance.librationWidthDeg, rand)) * DEG_TO_RAD;
   if (p === q) {
     // 1:1 共鳴(トロヤ群): (p−q) 項が消えるので σ が直接 λ_H を決め、ϖ_H は自由。
     const l0 = jupiterLambda0 - sigma / p;

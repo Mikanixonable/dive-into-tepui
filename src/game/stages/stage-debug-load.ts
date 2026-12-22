@@ -7,7 +7,7 @@ import {
 import { acosClamped } from '../../math/angle';
 import { randomQuat } from '../../math/quat';
 import { kinematicState } from '../../physics/kinematic-state';
-import { mulberry32 } from '../../math/random';
+import { mulberry32, randSym } from '../../math/random';
 import { add, v3, type Vec3 } from '../../math/vec3';
 import { MAG_ROUNDS } from '../player/ammo-spec';
 import { FREE_PLAY_STAGE_RULES } from './stage-rules';
@@ -80,6 +80,6 @@ function randomOffset(rand: () => number, maxDist: number): Vec3 {
   const min3 = PLACEMENT_MIN_DIST ** 3;
   const dist = Math.cbrt(min3 + rand() * (maxDist ** 3 - min3));
   const theta = rand() * Math.PI * 2;
-  const phi = acosClamped(2 * rand() - 1);
+  const phi = acosClamped(randSym(1, rand));
   return v3(dist * Math.sin(phi) * Math.cos(theta), dist * Math.sin(phi) * Math.sin(theta), dist * Math.cos(phi));
 }

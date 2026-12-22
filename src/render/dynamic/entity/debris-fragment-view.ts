@@ -1,7 +1,7 @@
 // 撃破時に飛び散る破片1個の表示と、全個体が共有する描画資源とプール。個体は数種類の形から1つを
 // 抽選し、個体ごとの色で描く。
 import * as THREE from 'three/webgpu';
-import { mulberry32, randInt } from '../../../math/random';
+import { mulberry32, randInt, randSym } from '../../../math/random';
 import { InstancedPool } from '../../instanced-pool';
 import { attachThermalEmissive } from '../../thermal-emissive';
 import { memoTemplate } from '../model-template';
@@ -61,7 +61,7 @@ function buildDebrisFragmentGeometry(rand: () => number, kind: number): THREE.Bu
   } else if (kind < 0.86) {
     // 薄い歪んだ板
     const geo = new THREE.BoxGeometry(1, 1, 1);
-    displaceVertices(geo, (x, y, z) => [x + (rand() - 0.5) * 0.35, y + (rand() - 0.5) * 0.35, z * 0.12]);
+    displaceVertices(geo, (x, y, z) => [x + randSym(0.175, rand), y + randSym(0.175, rand), z * 0.12]);
     geo.scale(1.2 + rand() * 1.0, 1.2 + rand() * 1.0, 0.12);
     return geo;
   } else {

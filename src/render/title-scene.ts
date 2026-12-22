@@ -1,6 +1,7 @@
 // タイトル画面の背景となる3D場面。捻れたチューブ、枝分かれするロッド、結節、リング、
 // カプセルといった有機的な形を光沢プラスチックで多数配置し、ゆっくり漂わせる。
 import * as THREE from 'three/webgpu';
+import { randSym } from '../math/random';
 import type { ThemePalette } from '../theme';
 
 // 背景の図案。図案ごとに物体の並べ方と形の組み合わせが変わる。
@@ -239,9 +240,9 @@ function baseAt(pattern: TitleScenePattern, index: number, count: number, random
       const column = index % columns;
       const row = Math.floor(index / columns);
       return new THREE.Vector3(
-        (column - 2) * 2.3 + (random() - 0.5) * 0.38,
-        (row - 2) * 1.9 + (random() - 0.5) * 0.34,
-        -1.8 + (random() - 0.5) * 6.5,
+        (column - 2) * 2.3 + randSym(0.19, random),
+        (row - 2) * 1.9 + randSym(0.17, random),
+        -1.8 + randSym(3.25, random),
       );
     }
   }

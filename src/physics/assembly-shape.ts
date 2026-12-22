@@ -3,7 +3,7 @@
 import {
   add, addScaled, cross, dot, len, lenSq, norm, randPerp, randVec, scale, sub, v3, type Vec3,
 } from '../math/vec3';
-import { mulberry32, randIn, randInt } from '../math/random';
+import { mulberry32, randIn, randInt, randSym } from '../math/random';
 import { currentAssemblyTuning, type AssemblyTuning } from './assembly-tuning';
 
 // 部品の役割。発射部はプラズマ弾の発射元、中核は壊すと個体を撃破できる部位。
@@ -89,7 +89,7 @@ function buildBranched(rand: () => number, tuning: AssemblyTuning): RawPart[] {
 
   // 主鎖。歩行を平滑化してから数個の部品へ分ける(分割点は折れ線の頂点を共有する)。
   const spine = gentleCenterline(
-    v3(0, 0, 0), norm(v3(1, rand() - 0.5, rand() - 0.5)),
+    v3(0, 0, 0), norm(v3(1, randSym(0.5, rand), randSym(0.5, rand))),
     intIn(rand, tuning.spineStepsMin, tuning.spineStepsMax), rand, tuning,
   );
   const bounds = evenSplit(spine.length - 1, intIn(rand, tuning.spinePartsMin, tuning.spinePartsMax));
