@@ -24,6 +24,7 @@ import { SHIP_CONSTRUCTION_STYLE } from './style/ship-construction-style';
 import { EDITORIAL_DATA_STYLE } from '../../hud-kit/style/editorial-data-style';
 import { isCompactViewport } from '../../hud-kit/breakpoints';
 import { startViewportTracking } from '../../hud-kit/visual-viewport';
+import { observeResizes } from '../../hud-kit/resize-observer';
 import { injectCommonUiStyle } from '../../hud-kit/style/common-ui-style';
 import type { RenderStyle } from '../../render/render-style';
 import type { ViewMode } from '../view/view-mode';
@@ -488,19 +489,6 @@ function buildHelpBadge(host: HTMLElement, helpPanel: HelpPanel): void {
   );
 }
 
-  // ResizeObserver 中のレイアウト変更を避け、同期処理を次フレームへ送る。
-function deferredSync(sync: () => void): () => void {
-  let scheduled = false;
-  return () => {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(() => {
-      scheduled = false;
-      sync();
-    });
-  };
-}
-
 // 上部の固定 UI が占める高さを HUD の配置へ反映する。
 function trackHudChromeInset(root: HTMLElement, chrome: HTMLElement): void {
   // 表示中のクローム高を配置値へ反映する。
@@ -510,10 +498,7 @@ function trackHudChromeInset(root: HTMLElement, chrome: HTMLElement): void {
   };
   sync();
   requestAnimationFrame(sync);
-  if (typeof ResizeObserver !== 'undefined') {
-    const observer = new ResizeObserver(deferredSync(sync));
-    observer.observe(chrome);
-  }
+  observeResizes([chrome], sync);
 }
 
 // 左右レールが占める幅を HUD の配置へ反映する。
@@ -529,12 +514,7 @@ function trackHudRailOccupancy(root: HTMLElement, leftRail: HTMLElement, rightRa
   };
   sync();
   requestAnimationFrame(sync);
-  if (typeof ResizeObserver !== 'undefined') {
-    const observer = new ResizeObserver(deferredSync(sync));
-    observer.observe(root);
-    observer.observe(leftRail);
-    observer.observe(rightRail);
-  }
+  observeResizes([root, leftRail, rightRail], sync);
 }
 
 // HUD のスタイル・レイヤ・各パネルを構築し、DOM 参照をまとめて返す。
