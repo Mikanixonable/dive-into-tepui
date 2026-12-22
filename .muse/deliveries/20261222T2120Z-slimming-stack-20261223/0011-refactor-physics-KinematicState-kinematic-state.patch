@@ -1,0 +1,190 @@
+From 1b99bfa66c8ea5e4923cebc5ed334656d9546b59 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Thu, 17 Dec 2026 12:57:42 +0000
+Subject: [PATCH 11/82] =?UTF-8?q?refactor(physics):=20KinematicState=20?=
+ =?UTF-8?q?=E3=81=AE=E5=8E=B3=E5=AF=86=E4=B8=80=E8=87=B4=E5=88=A4=E5=AE=9A?=
+ =?UTF-8?q?=E3=82=92=20kinematic-state=20=E3=81=B8=E9=9B=86=E7=B4=84?=
+ =?UTF-8?q?=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+plan-node-execution の sameState と ship-autopilot の sameNode が、時刻・位置・速度の厳密一致という同一の判定を逐語で複写していた(呼び出しは前者1箇所・後者3箇所)。どちらも「編集・消費でノードが差し替わったか」を値の一致で見る用途で、片方だけ判定を変える理由がないため、KinematicState の所有モジュール physics/kinematic-state へ sameKinematicState として一本化した。sameVec の命名に揃え、原点の札 FrameTag は型引数で両辺に同じものを要求する。定義は現行式そのままで、NaN を含む状態が自分自身とも一致しないこと、-0 と 0 が一致することを含め挙動は同一。ついでに ship-autopilot で二重になっていた kinematic-state からの import を1つにまとめた。
+
+収支は src -4行(16行追加・20行削除)、テスト +15行。契約テストで t・r・v のいずれかが違えば不一致になることと、NaN・-0 の扱いを固定した。
+
+残置: entity-contact-physics と surface-contact-physics の sameVec(before.r, after.r) && sameVec(before.v, after.v) は時刻を見ない「位置・速度が動いたか」の判定で、契約が異なるため対象外。frozenVec/frozenVector の凍結コピー複写(2定義+physics の直書き2式)は次候補として残した。
+---
+ src/game/plan/plan-node-execution.ts  | 12 ++++--------
+ src/game/ship/ship-autopilot.ts       | 17 ++++++-----------
+ src/physics/kinematic-state.ts        |  7 ++++++-
+ tests/physics/kinematic-state.test.ts | 16 +++++++++++++++-
+ 4 files changed, 31 insertions(+), 21 deletions(-)
+
+diff --git a/src/game/plan/plan-node-execution.ts b/src/game/plan/plan-node-execution.ts
+index 685ad7856..a35ad77a4 100644
+--- a/src/game/plan/plan-node-execution.ts
++++ b/src/game/plan/plan-node-execution.ts
+@@ -1,11 +1,12 @@
+ // 直近ノードの実行の規則: 実行時刻を過ぎたノードの消化と、接近・達成の記録。
+ import { clamp } from '../../math/scalar';
+ import {
+-  deserializeKinematicState, serializeKinematicState, type KinematicState, type SerializedKinematicState,
++  deserializeKinematicState, sameKinematicState, serializeKinematicState,
++  type KinematicState, type SerializedKinematicState,
+ } from '../../physics/kinematic-state';
+ import { type OrbitalElements, orbitalElementsOf } from '../../physics/elements';
+ import { strongestAttractor } from '../../physics/attractor';
+-import { dot, sameVec } from '../../math/vec3';
++import { dot } from '../../math/vec3';
+ import { NODE_APPROACH_LEAD } from './plan';
+ import type { CelestialBody } from '../../physics/celestial-body';
+ import type { RunEventSink } from '../run-events';
+@@ -74,7 +75,7 @@ export class PlanNodeRules {
+   // 実行の窓に入ったことを記録する。
+   private notifyApproach(node: KinematicState): void {
+     // 編集のたびにノードは別の状態へ置き換わるので、同じノードかは値の一致で見る。
+-    if (this.approachNotified !== null && sameState(this.approachNotified, node)) return;
++    if (this.approachNotified !== null && sameKinematicState(this.approachNotified, node)) return;
+     this.approachNotified = node;
+     this.events.record({ kind: 'maneuverNodeApproaching' });
+   }
+@@ -110,11 +111,6 @@ export function expiredNavigationCommandArrival(
+   return arrivalBefore !== null && arrivalAfter === null ? arrivalBefore : null;
+ }
+ 
+-// 2つの状態の時刻・位置・速度がすべて厳密に一致するか。
+-function sameState(a: KinematicState, b: KinematicState): boolean {
+-  return a.t === b.t && sameVec(a.r, b.r) && sameVec(a.v, b.v);
+-}
+-
+ // 2 軌道の近さ判定(長半径・離心率・軌道面)
+ function orbitalElementsClose(a: OrbitalElements, b: OrbitalElements): boolean {
+   if (!isFinite(a.a) || !isFinite(b.a) || a.a <= 0 || b.a <= 0) return false;
+diff --git a/src/game/ship/ship-autopilot.ts b/src/game/ship/ship-autopilot.ts
+index c1dc10166..deee86e1a 100644
+--- a/src/game/ship/ship-autopilot.ts
++++ b/src/game/ship/ship-autopilot.ts
+@@ -9,15 +9,15 @@ import type { CelestialBodies } from '../celestial/celestial-bodies';
+ import { strongestAttractor } from '../../physics/attractor';
+ import { orbitalElementsOf, stateOnOrbitAt } from '../../physics/elements';
+ import {
+-  deserializeKinematicState, serializeKinematicState, type KinematicState, type SerializedKinematicState,
++  deserializeKinematicState, kinematicState, sameKinematicState, serializeKinematicState,
++  type KinematicState, type SerializedKinematicState,
+ } from '../../physics/kinematic-state';
+ import { LOCAL_FORWARD, qRotate } from '../../math/quat';
+-import { add, len, sameVec, scale, sub, v3, type Vec3 } from '../../math/vec3';
++import { add, len, scale, sub, v3, type Vec3 } from '../../math/vec3';
+ import type { Plan, PlanExecutionMode } from '../plan/plan';
+ import type { ModularShipMotion } from './modular-ship-motion';
+ import { burnDuration, deltaVBudget, effectiveExhaustVelocity } from '../../physics/rocket';
+ import { solveLambert } from '../../physics/lambert';
+-import { kinematicState } from '../../physics/kinematic-state';
+ 
+ // 燃焼・回頭を指令する間の積分刻みの上限 [s]。倍率によらず一定なので、ワープを変えても
+ // 燃焼の結果は変わらない。
+@@ -112,11 +112,6 @@ function aimError(att: Attitude, desired: Vec3): number {
+   return Math.acos(cos);
+ }
+ 
+-// 2つの絶対状態が同じノードを指すか(実行時刻・位置・速度がすべて一致するか)。
+-function sameNode(a: KinematicState, b: KinematicState): boolean {
+-  return a.t === b.t && sameVec(a.r, b.r) && sameVec(a.v, b.v);
+-}
+-
+ export class ShipAutopilot {
+   private phase: 'idle' | 'aiming' | 'burning' = 'idle';
+   private scheduled: BurnSchedule | null = null;
+@@ -205,7 +200,7 @@ export class ShipAutopilot {
+     const first = this.host.plan.firstNode();
+     if (this.phase === 'idle') {
+       // 中断したノードが先頭に居るあいだは予定を立てない。先頭が変われば中断は解ける。
+-      if (first !== null && this.abortedNode !== null && !sameNode(this.abortedNode, first)) {
++      if (first !== null && this.abortedNode !== null && !sameKinematicState(this.abortedNode, first)) {
+         this.abortedNode = null;
+       }
+       if (first === null || this.abortedNode !== null) {
+@@ -217,7 +212,7 @@ export class ShipAutopilot {
+       return;
+     }
+     // 予定のノードが編集・消費で先頭から外れたら、現在の段を畳んで立て直す。
+-    if (this.scheduled !== null && (first === null || !sameNode(this.scheduled.node, first))) {
++    if (this.scheduled !== null && (first === null || !sameKinematicState(this.scheduled.node, first))) {
+       this.stop();
+       return;
+     }
+@@ -238,7 +233,7 @@ export class ShipAutopilot {
+     const scheduled = this.scheduled;
+     if (scheduled === null) { this.phase = 'idle'; return; }
+     const first = this.host.plan.firstNode();
+-    if (first === null || !sameNode(scheduled.node, first)) { this.stop(); return; }
++    if (first === null || !sameKinematicState(scheduled.node, first)) { this.stop(); return; }
+ 
+     const vgo = velocityToGo(scheduled.node, motion.state, attractors, pivot);
+     const vgoMag = len(vgo);
+diff --git a/src/physics/kinematic-state.ts b/src/physics/kinematic-state.ts
+index 70e27c980..5a58685ed 100644
+--- a/src/physics/kinematic-state.ts
++++ b/src/physics/kinematic-state.ts
+@@ -1,6 +1,6 @@
+ // 状態ベクトル(KinematicState)そのものの定義と、それだけで完結する幾何演算(軌道基底・
+ // エルミート補間)。THREE/DOM 非依存の純粋関数群。
+-import { type Vec3, add, cross, norm, sub, v3, type SerializedVec3 } from '../math/vec3';
++import { type Vec3, add, cross, norm, sameVec, sub, v3, type SerializedVec3 } from '../math/vec3';
+ 
+ // 位置・速度を**どの供給源から、どの原点で**測っているか。軸はどれもゲーム ECI 軸
+ // (icrf だけ ICRF 軸)。**供給源の違いも原点の違いも値からは見分けられない**ので、型で
+@@ -45,6 +45,11 @@ export function kinematicState<F extends FrameTag>(t: number, r: Vec3, v: Vec3):
+   return { t, r, v } as KinematicState<F>;
+ }
+ 
++// 2つの状態の時刻・位置・速度がすべて厳密に一致するか。近似ではなく「同じ状態か」を見るための判定。
++export function sameKinematicState<F extends FrameTag>(a: KinematicState<F>, b: KinematicState<F>): boolean {
++  return a.t === b.t && sameVec(a.r, b.r) && sameVec(a.v, b.v);
++}
++
+ // 直列化した ECI の運動状態。
+ export interface SerializedKinematicState {
+   readonly t: number;
+diff --git a/tests/physics/kinematic-state.test.ts b/tests/physics/kinematic-state.test.ts
+index 6ccb26b24..52217a1fc 100644
+--- a/tests/physics/kinematic-state.test.ts
++++ b/tests/physics/kinematic-state.test.ts
+@@ -1,4 +1,4 @@
+-// kinematic-state.ts の回帰テスト(hermiteInterpolate / orbitAxes / fromOrbitAxes)。
++// kinematic-state.ts の回帰テスト(sameKinematicState / hermiteInterpolate / orbitAxes / fromOrbitAxes)。
+ import * as assert from 'node:assert/strict';
+ import { test } from '../harness';
+ import {
+@@ -6,6 +6,7 @@ import {
+   hermiteInterpolate,
+   kinematicState,
+   orbitAxes,
++  sameKinematicState,
+ } from '../../src/physics/kinematic-state';
+ import { MU_EARTH, R_EARTH } from '../../src/game/celestial/solar-system/earth-system';
+ import { stateFromOrbitalElements } from '../../src/physics/elements';
+@@ -21,6 +22,19 @@ function earthGravity(r: Vec3): Vec3 {
+ }
+ 
+ export function register(): void {
++  test('kinematic-state: sameKinematicState requires exact t, r and v equality', () => {
++    const a = kinematicState<'eci'>(10, v3(1, 2, 3), v3(4, 5, 6));
++    assert.equal(sameKinematicState(a, kinematicState<'eci'>(10, v3(1, 2, 3), v3(4, 5, 6))), true);
++    assert.equal(sameKinematicState(a, kinematicState<'eci'>(11, v3(1, 2, 3), v3(4, 5, 6))), false);
++    assert.equal(sameKinematicState(a, kinematicState<'eci'>(10, v3(1, 2, 3.5), v3(4, 5, 6))), false);
++    assert.equal(sameKinematicState(a, kinematicState<'eci'>(10, v3(1, 2, 3), v3(4, 5, 6.5))), false);
++    // 厳密一致なので NaN を含む状態は自分自身とも一致しない(-0 は 0 と一致する)。
++    const nan = kinematicState<'eci'>(10, v3(NaN, 2, 3), v3(4, 5, 6));
++    assert.equal(sameKinematicState(nan, nan), false);
++    const zero = kinematicState<'eci'>(0, v3(0, 0, 0), v3(0, 0, 0));
++    assert.equal(sameKinematicState(zero, kinematicState<'eci'>(-0, v3(-0, -0, -0), v3(-0, -0, -0))), true);
++  });
++
+   test('kinematic-state: hermiteInterpolate reproduces the endpoints and beats linear interpolation', () => {
+     // 420km 円軌道を RK4 で 300 秒(周期の約 1/18)進め、その両端から中間時刻を補間する。
+     const r0 = R_EARTH + 420e3;
+-- 
+2.43.0
+

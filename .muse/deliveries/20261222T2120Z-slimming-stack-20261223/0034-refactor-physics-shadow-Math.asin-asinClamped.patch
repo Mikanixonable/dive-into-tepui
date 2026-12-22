@@ -1,0 +1,57 @@
+From 4851a3273f0fed96eed7c96352b3451b5c704c0e Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sat, 19 Dec 2026 10:55:58 +0000
+Subject: [PATCH 34/82] =?UTF-8?q?refactor(physics):=20shadow=20=E3=81=AE?=
+ =?UTF-8?q?=E7=B4=A0=E3=81=AE=20Math.asin=20=E3=82=92=20asinClamped=20?=
+ =?UTF-8?q?=E3=81=B8=E5=AF=84=E3=81=9B=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ src/physics/shadow.ts | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/src/physics/shadow.ts b/src/physics/shadow.ts
+index d89dce0fb..cba5e05cc 100644
+--- a/src/physics/shadow.ts
++++ b/src/physics/shadow.ts
+@@ -66,7 +66,7 @@ function sphereShadowedFraction(
+   if (distSq - along * along > reach * reach) return 1;
+   // LEO のように天体のすぐ近くでは R/d が 1 に近づくので、視半径は asin を取る
+   // (小角近似のままだと地球の影の境界が数十度ずれる)。
+-  const bodyAngRadius = Math.asin(bodyRadius / dist);
++  const bodyAngRadius = asinClamped(bodyRadius / dist);
+   const sep = acosClamped(along / dist);
+   const overlap = circleOverlapArea(sunAngRadius, bodyAngRadius, sep);
+   return 1 - overlap / (Math.PI * sunAngRadius * sunAngRadius);
+@@ -87,7 +87,7 @@ export function sphereSunlitFactor(
+   if (sunDist < 1) return 1;
+   const inv = 1 / sunDist;
+   const sinSunAng = Math.min(1, starRadius / sunDist);
+-  const sunAngRadius = Math.asin(sinSunAng);
++  const sunAngRadius = asinClamped(sinSunAng);
+   let lit = 1;
+   for (const body of occluders) {
+     lit *= sphereShadowedFraction(
+@@ -118,7 +118,7 @@ export function maxShadowedFraction(
+   const dx = b.x - r.x, dy = b.y - r.y, dz = b.z - r.z;
+   const dist = len3(dx, dy, dz);
+   if (dist <= body.def.radius) return 1;
+-  const occAngRadius = Math.asin(body.def.radius / dist);
++  const occAngRadius = asinClamped(body.def.radius / dist);
+   const sunAngRadius = asinClamped(star.def.radius / sunDist);
+   return Math.min(1, (occAngRadius / sunAngRadius) ** 2);
+ }
+@@ -136,7 +136,7 @@ export function sunlitFactor(
+   if (sunDist < 1) return 1; // 位置が恒星に一致(退化)
+   const inv = 1 / sunDist;
+   const sinSunAng = Math.min(1, star.def.radius / sunDist);
+-  const sunAngRadius = Math.asin(sinSunAng);
++  const sunAngRadius = asinClamped(sinSunAng);
+ 
+   let lit = 1;
+   for (const body of celestialBodies) {
+-- 
+2.43.0
+

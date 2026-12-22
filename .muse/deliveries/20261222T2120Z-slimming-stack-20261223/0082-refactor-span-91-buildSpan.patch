@@ -1,0 +1,1405 @@
+From a43324801f804ea3fcc5b83884e20772dc3702ea Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Tue, 22 Dec 2026 21:03:49 +0000
+Subject: [PATCH 82/82] =?UTF-8?q?refactor:=20=E6=89=8B=E6=9B=B8=E3=81=8D?=
+ =?UTF-8?q?=E3=81=AE=20span=20=E7=94=9F=E6=88=9091=E7=AE=87=E6=89=80?=
+ =?UTF-8?q?=E3=82=92=20buildSpan=20=E3=81=B8=E9=9B=86=E7=B4=84=E3=81=99?=
+ =?UTF-8?q?=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ src/game/creative/object-placer-panel.ts      |  8 ++----
+ src/game/creative/slider-field.ts             |  5 ++--
+ src/game/creative/stage-controls-panel.ts     |  5 ++--
+ src/game/hud/frame/camera-optics-bar.ts       | 13 +++------
+ src/game/hud/frame/map-frame-panel.ts         | 16 ++++-------
+ src/game/hud/frame/panel-shell.ts             |  5 ++--
+ src/game/hud/hud-dom.ts                       |  6 ++---
+ src/game/hud/hud-toast.ts                     |  5 ++--
+ src/game/hud/orbit/orbit-analysis-tab.ts      | 10 +++----
+ src/game/hud/orbit/orbit-approach-tab.ts      |  5 ++--
+ src/game/hud/panel-chrome.ts                  |  8 +++---
+ src/game/hud/panels/armament-band.ts          |  6 ++---
+ src/game/hud/panels/burn-management-panel.ts  | 10 +++----
+ src/game/hud/panels/display-timeline-panel.ts | 11 +++-----
+ src/game/hud/panels/enemies-panel.ts          | 18 ++++---------
+ src/game/hud/panels/guide-tab.ts              | 15 ++++-------
+ src/game/hud/panels/guide-value-field.ts      |  6 ++---
+ src/game/hud/panels/map-scale-badge.ts        |  5 ++--
+ src/game/hud/panels/orbital-object-panel.ts   | 10 +++----
+ src/game/hud/panels/plan-panel.ts             |  5 ++--
+ .../hud/panels/ship-construction-catalog.ts   |  3 +--
+ src/game/hud/panels/stage-status-panel.ts     |  5 ++--
+ src/game/hud/panels/target-tab.ts             |  5 ++--
+ src/game/hud/panels/vessel-panel.ts           |  5 ++--
+ src/game/hud/view-badge.ts                    | 18 +++++--------
+ src/game/hud/windows/help-panel.ts            |  6 ++---
+ .../hud/windows/navigation-command-window.ts  | 21 ++++++---------
+ src/hud-kit/dom-elements.ts                   |  4 +--
+ src/hud-kit/panels/bgm-settings-panel.ts      | 24 +++++------------
+ src/hud-kit/panels/graphics-panel.ts          |  7 ++---
+ src/hud-kit/widgets/button.ts                 | 11 +++-----
+ src/hud-kit/widgets/duration-pill-row.ts      |  5 ++--
+ src/hud-kit/widgets/duration-value-input.ts   |  4 +--
+ src/hud-kit/widgets/hold-button.ts            |  6 ++---
+ src/hud-kit/widgets/tile-strip.ts             |  9 +++----
+ src/hud-kit/widgets/toggle-switch.ts          | 12 +++------
+ src/hud-kit/windows/context-menu.ts           |  9 +++----
+ src/hud-kit/windows/pause-menu.ts             | 27 ++++++-------------
+ src/hud-kit/windows/property-window-items.ts  | 13 +++++----
+ .../windows/property-window-related-items.ts  | 11 ++++----
+ src/hud-kit/windows/property-window.ts        |  9 +++----
+ src/launcher/save-browser/save-browser.ts     | 10 +++----
+ src/launcher/save-browser/slot-pane.ts        | 13 +++++----
+ src/launcher/start-epoch-form.ts              |  5 ++--
+ 44 files changed, 147 insertions(+), 267 deletions(-)
+
+diff --git a/src/game/creative/object-placer-panel.ts b/src/game/creative/object-placer-panel.ts
+index 9ff194218..535ea001c 100644
+--- a/src/game/creative/object-placer-panel.ts
++++ b/src/game/creative/object-placer-panel.ts
+@@ -1,8 +1,6 @@
+ // クリエイティブモードの「物体配置」パネル: 軌道要素指定とラグランジュ点(ハロー/リサジュー)
+ // 指定のどちらかを選び、フォームで値を指定して、確定で ObjectPlacerForm を通知する。
+-import {
+-  buildLabeledRow, Button, CloseButton, SegmentedControl, ValueInput,
+-} from '../../hud-kit/widgets';
++import { buildLabeledRow, buildSpan, Button, CloseButton, SegmentedControl, ValueInput } from '../../hud-kit/widgets';
+ import { ENTITY_GLYPH } from '../marker/marker-identity';
+ import { baseMarkerSvg, shipMarkerSvg } from '../marker/marker-shapes';
+ import { placeOverlayAt } from '../../hud-kit/layout';
+@@ -118,10 +116,8 @@ export class ObjectPlacerPanel implements OverlayHandle {
+     this.panel.addEventListener('pointerdown', (e) => e.stopPropagation());
+     const header = document.createElement('div');
+     header.className = 'panel-chrome-head editorial-panel-head';
+-    const code = document.createElement('span');
+-    code.className = 'ui-section-code';
++    const code = buildSpan('ui-section-code', 'INS');
+     code.setAttribute('aria-hidden', 'true');
+-    code.textContent = 'INS';
+     const title = document.createElement('h3');
+     title.className = 'editorial-panel-title';
+     title.textContent = 'OBJECT INSERT';
+diff --git a/src/game/creative/slider-field.ts b/src/game/creative/slider-field.ts
+index 3d463a6b6..2f5ed278a 100644
+--- a/src/game/creative/slider-field.ts
++++ b/src/game/creative/slider-field.ts
+@@ -1,4 +1,4 @@
+-import { buildLabeledRow, Slider, ValueInput } from '../../hud-kit/widgets';
++import { buildLabeledRow, buildSpan, Slider, ValueInput } from '../../hud-kit/widgets';
+ import { clamp01 } from '../../math/scalar';
+ 
+ // 軌道要素の数値入力に、値の範囲を操作するスライダーを添える。
+@@ -85,8 +85,7 @@ export function sliderField(root: HTMLElement, label: string, defaultValue: numb
+     setTicks(labels) {
+       ticksEl.innerHTML = '';
+       for (const text of labels) {
+-        const span = document.createElement('span');
+-        span.textContent = text;
++        const span = buildSpan('', text);
+         ticksEl.appendChild(span);
+       }
+     },
+diff --git a/src/game/creative/stage-controls-panel.ts b/src/game/creative/stage-controls-panel.ts
+index 05bc9b0d4..a5505318e 100644
+--- a/src/game/creative/stage-controls-panel.ts
++++ b/src/game/creative/stage-controls-panel.ts
+@@ -1,6 +1,6 @@
+ // クリエイティブモードの「ステージ操作」パネル: 補給・波状攻撃のトグルと、手動スポーンの入力
+ // (距離・敵の形状/色)の DOM と UI 状態を持ち、確定した値をコールバックで知らせる。
+-import { Button, Pulldown, ToggleSwitch, ValueInput } from '../../hud-kit/widgets';
++import { Button, buildSpan, Pulldown, ToggleSwitch, ValueInput } from '../../hud-kit/widgets';
+ import { PanelChrome, configurePanelRegion, type PanelCollapse } from '../hud/panel-chrome';
+ 
+ const STAGE_CONTROL_ENEMY_COLORS = [
+@@ -93,8 +93,7 @@ export class StageControlsPanel {
+     // 手動スポーンが使う距離の入力欄。無効値は直前の有効値へ戻す。
+     const spawnDistanceWrapper = document.createElement('label');
+     spawnDistanceWrapper.className = 'stage-control-select';
+-    const spawnDistanceTitle = document.createElement('span');
+-    spawnDistanceTitle.textContent = '敵のスポーン距離 (m)';
++    const spawnDistanceTitle = buildSpan('', '敵のスポーン距離 (m)');
+     spawnDistanceWrapper.appendChild(spawnDistanceTitle);
+     const spawnDistanceInput = new ValueInput({ type: 'number', min: 0, step: 1 }, (text) => {
+       const distance = Number(text);
+diff --git a/src/game/hud/frame/camera-optics-bar.ts b/src/game/hud/frame/camera-optics-bar.ts
+index aca53fb1c..9e01ecf14 100644
+--- a/src/game/hud/frame/camera-optics-bar.ts
++++ b/src/game/hud/frame/camera-optics-bar.ts
+@@ -4,7 +4,7 @@ import type { CameraRotationMode } from '../../viewer/camera-orientation';
+ import { FOCUS_CAMERA_FOV_MAX, FOCUS_CAMERA_FOV_MIN } from '../../viewer/focus-camera-selection';
+ import { fmtLensSummary } from '../../../hud-kit/format';
+ import { Button, Slider, ValueInput } from '../../../hud-kit/widgets';
+-import { expandHitTarget } from '../../../hud-kit/widgets/widget-base';
++import { buildSpan, expandHitTarget } from '../../../hud-kit/widgets/widget-base';
+ import { CameraRotationModeControl, type CameraRotationModeCommands } from './camera-rotation-mode-control';
+ import { projectionGlyphSvg } from './frame-glyphs';
+ 
+@@ -53,8 +53,7 @@ export class CameraOpticsBar {
+     this.projBtn.className = 'fc-chip';
+     expandHitTarget(this.projBtn);
+     this.projBtn.title = '透視投影と平行投影を切り替える';
+-    this.projIcon = document.createElement('span');
+-    this.projIcon.className = 'fc-chip-icon';
++    this.projIcon = buildSpan('fc-chip-icon', '');
+     this.projLabel = document.createElement('span');
+     this.projBtn.append(this.projIcon, this.projLabel);
+     this.projBtn.addEventListener('click', (e) => {
+@@ -96,18 +95,14 @@ export class CameraOpticsBar {
+     this.detailDrawer.className = 'fc-detail-drawer hidden';
+     const fovRow = document.createElement('div');
+     fovRow.className = 'camera-fov-control';
+-    const fovTitle = document.createElement('span');
+-    fovTitle.className = 'camera-control-label';
+-    fovTitle.textContent = '画角 (FOV)';
++    const fovTitle = buildSpan('camera-control-label', '画角 (FOV)');
+     this.fovSlider = new Slider({
+       min: FOCUS_CAMERA_FOV_MIN, max: FOCUS_CAMERA_FOV_MAX, step: FOCUS_CAMERA_FOV_STEP,
+     }, (value) => commands.setFovDeg(value));
+     this.fovInput = new ValueInput({
+       type: 'number', min: FOCUS_CAMERA_FOV_MIN, max: FOCUS_CAMERA_FOV_MAX, step: FOCUS_CAMERA_FOV_STEP,
+     }, (text) => commands.setFovDeg(Number(text)));
+-    const unit = document.createElement('span');
+-    unit.className = 'camera-control-unit';
+-    unit.textContent = '°';
++    const unit = buildSpan('camera-control-unit', '°');
+     this.fovResetButton = new Button('既定', () => commands.resetFov());
+     this.fovResetButton.element.title = '画角をデフォルトに戻す';
+     this.fovNote = document.createElement('small');
+diff --git a/src/game/hud/frame/map-frame-panel.ts b/src/game/hud/frame/map-frame-panel.ts
+index 13d5fd501..973d0f159 100644
+--- a/src/game/hud/frame/map-frame-panel.ts
++++ b/src/game/hud/frame/map-frame-panel.ts
+@@ -15,7 +15,7 @@ import type { DisplayTimelineSource } from '../../viewer/display-timeline-select
+ import { LagrangePointMarker } from '../../marker/lagrange-point-marker';
+ import { isLagrangeId } from '../../celestial/lagrange-id';
+ import { fmtLensSummary } from '../../../hud-kit/format';
+-import { expandHitTarget } from '../../../hud-kit/widgets/widget-base';
++import { buildSpan, expandHitTarget } from '../../../hud-kit/widgets/widget-base';
+ import { ObjectPicker, type ObjectPickerGroup } from '../../../hud-kit/windows/object-picker';
+ import type { OverlayManager } from '../../../hud-kit/overlay-manager';
+ import { groupPickables } from '../object-picker-groups';
+@@ -63,9 +63,7 @@ export interface MapFrameCommands extends AngleCompassCommands, CameraOpticsComm
+ function buildSectionHead(title: string): HTMLElement {
+   const head = document.createElement('div');
+   head.className = 'fc-sec-head';
+-  const label = document.createElement('span');
+-  label.className = 'fc-sec-label';
+-  label.textContent = title;
++  const label = buildSpan('fc-sec-label', title);
+   head.appendChild(label);
+   return head;
+ }
+@@ -135,8 +133,7 @@ export class MapFramePanel {
+ 
+     // 回転セクション。
+     const rotHead = buildSectionHead('回転の合わせ方');
+-    this.camRotHint = document.createElement('span');
+-    this.camRotHint.className = 'fc-sec-hint';
++    this.camRotHint = buildSpan('fc-sec-hint', '');
+     rotHead.appendChild(this.camRotHint);
+     this.camRotTiles = new TileStrip<CameraRotationFollow | null>(
+       'fc-tile-grid fc-rot-grid', '視点の回転追従', (follow) => commands.setRotationFollow(follow),
+@@ -153,9 +150,7 @@ export class MapFramePanel {
+ 
+     // 角度コンパス + 下段光学バー。
+     const compassHead = buildSectionHead('角度コンパス');
+-    const compassHint = document.createElement('span');
+-    compassHint.className = 'fc-sec-hint';
+-    compassHint.textContent = '面と向きを1クリックで整列';
++    const compassHint = buildSpan('fc-sec-hint', '面と向きを1クリックで整列');
+     compassHead.appendChild(compassHint);
+     this.compass = new AngleCompass(commands);
+     this.opticsBar = new CameraOpticsBar(commands, initialRotationMode);
+@@ -169,8 +164,7 @@ export class MapFramePanel {
+     button.className = 'fc-link-pill';
+     expandHitTarget(button);
+     button.title = 'カメラと軌道描画の基準を連動/分離する';
+-    const icon = document.createElement('span');
+-    icon.className = 'fc-link-icon';
++    const icon = buildSpan('fc-link-icon', '');
+     const text = document.createElement('span');
+     button.append(icon, text);
+     button.addEventListener('click', (e) => {
+diff --git a/src/game/hud/frame/panel-shell.ts b/src/game/hud/frame/panel-shell.ts
+index 3056bf8c9..65022c739 100644
+--- a/src/game/hud/frame/panel-shell.ts
++++ b/src/game/hud/frame/panel-shell.ts
+@@ -1,5 +1,6 @@
+ // 座標系パネルの外枠を組む。見出しを持つパネルを左レールへ足し、中身を入れる要素を返す。
+ import { hudRail } from '../hud-rail';
++import { buildSpan } from '../../../hud-kit/widgets/widget-base';
+ 
+ // id と見出しを持つパネルを左レールへ立てて返す。パネル上のポインタ操作は下へ抜けない。
+ export function buildPanel(root: HTMLElement, id: string, titleText: string, code: string): HTMLElement {
+@@ -10,10 +11,8 @@ export function buildPanel(root: HTMLElement, id: string, titleText: string, cod
+ 
+   const head = document.createElement('div');
+   head.className = 'editorial-panel-head';
+-  const codeEl = document.createElement('span');
+-  codeEl.className = 'ui-section-code';
++  const codeEl = buildSpan('ui-section-code', code);
+   codeEl.setAttribute('aria-hidden', 'true');
+-  codeEl.textContent = code;
+   const title = document.createElement('h3');
+   title.className = 'editorial-panel-title';
+   title.textContent = titleText;
+diff --git a/src/game/hud/hud-dom.ts b/src/game/hud/hud-dom.ts
+index 3a5258e00..4aaddab38 100644
+--- a/src/game/hud/hud-dom.ts
++++ b/src/game/hud/hud-dom.ts
+@@ -29,7 +29,8 @@ import { injectCommonUiStyle } from '../../hud-kit/style/common-ui-style';
+ import type { RenderStyle } from '../../render/render-style';
+ import type { ViewMode } from '../view/view-mode';
+ import {
+-  Button, buildCollapseToggle, EDGE_GRIP_HORIZONTAL_CLASS, EDGE_GRIP_VERTICAL_CLASS, type CollapseToggleLabels,
++  Button, buildCollapseToggle, buildSpan, EDGE_GRIP_HORIZONTAL_CLASS, EDGE_GRIP_VERTICAL_CLASS,
++  type CollapseToggleLabels,
+ } from '../../hud-kit/widgets';
+ import { createKeyCap } from '../../hud-kit/dom-elements';
+ import type { PanelCollapse } from './panel-chrome';
+@@ -436,8 +437,7 @@ function buildChromeAction(
+   host: HTMLElement, id: string, glyph: string, keyLabel: string | null,
+   label: string, onPress: () => void,
+ ): { action: HTMLElement; button: Button } {
+-  const action = document.createElement('span');
+-  action.className = 'hud-action';
++  const action = buildSpan('hud-action', '');
+   const button = new Button(glyph, onPress, undefined, 'icon');
+   button.element.id = id;
+   button.element.setAttribute('aria-label', label);
+diff --git a/src/game/hud/hud-toast.ts b/src/game/hud/hud-toast.ts
+index ff42c5922..6fdea3303 100644
+--- a/src/game/hud/hud-toast.ts
++++ b/src/game/hud/hud-toast.ts
+@@ -2,6 +2,7 @@
+ // 期限切れのフェードアウトをフレームごとの sync で行う。通知の発行は Notifier の
+ // 面(hint / toast)で受け、バッジの記号と警告色はここで導く。
+ import type { HintKind, Notifier } from '../../hud-kit/notifier';
++import { buildSpan } from '../../hud-kit/widgets/widget-base';
+ 
+ // 控え中のトースト1件ぶん。
+ interface PendingToast {
+@@ -45,9 +46,7 @@ export class HudToast implements Notifier {
+   // nowMs はフレームの実時刻 [ms]。
+   public sync(nowMs: number): void {
+     if (this.pending !== null) {
+-      const code = document.createElement('span');
+-      code.className = 'toast-code';
+-      code.textContent = this.pending.code;
++      const code = buildSpan('toast-code', this.pending.code);
+       const message = document.createElement('div');
+       message.className = 'toast-message';
+       if (this.pending.allowHtml) message.innerHTML = this.pending.content;
+diff --git a/src/game/hud/orbit/orbit-analysis-tab.ts b/src/game/hud/orbit/orbit-analysis-tab.ts
+index 7bc0ca3d0..0c87e4902 100644
+--- a/src/game/hud/orbit/orbit-analysis-tab.ts
++++ b/src/game/hud/orbit/orbit-analysis-tab.ts
+@@ -1,5 +1,5 @@
+ // 軌道分析パネルのタブが実装する共通形と、タブが組み立てる部品(スケール入力欄・リセット行)。
+-import { Button, ValueInput } from '../../../hud-kit/widgets';
++import { Button, buildSpan, ValueInput } from '../../../hud-kit/widgets';
+ import { injectOnce } from '../../../hud-kit/inject-style';
+ import { clamp } from '../../../math/scalar';
+ import type { PresentationCelestialSystem } from '../../presentation-ports';
+@@ -75,9 +75,7 @@ export class ScaleField {
+     injectOnce('orbit-analysis-tab', STYLE);
+     this.element = document.createElement('div');
+     this.element.className = 'orbit-analysis-scale';
+-    const labelEl = document.createElement('span');
+-    labelEl.className = 'orbit-analysis-scale-label';
+-    labelEl.textContent = label;
++    const labelEl = buildSpan('orbit-analysis-scale-label', label);
+     this.element.appendChild(labelEl);
+     // 非数値・0以下の確定は破棄して現在値へ戻す。
+     const input = new ValueInput({ type: 'number', step: 1 }, (text) => {
+@@ -88,9 +86,7 @@ export class ScaleField {
+     });
+     this.input = input;
+     this.element.appendChild(input.element);
+-    const unitEl = document.createElement('span');
+-    unitEl.className = 'orbit-analysis-scale-unit';
+-    unitEl.textContent = unit;
++    const unitEl = buildSpan('orbit-analysis-scale-unit', unit);
+     this.element.appendChild(unitEl);
+     this.setValue(current());
+   }
+diff --git a/src/game/hud/orbit/orbit-approach-tab.ts b/src/game/hud/orbit/orbit-approach-tab.ts
+index e6e181e90..bbdd50880 100644
+--- a/src/game/hud/orbit/orbit-approach-tab.ts
++++ b/src/game/hud/orbit/orbit-approach-tab.ts
+@@ -15,6 +15,7 @@ import type { ApproachTargetSource } from './orbit-analysis-data';
+ import type { AnalysisChartSource, AnalysisTab } from './orbit-analysis-tab';
+ import type { ThemePalette } from '../../../theme';
+ import type { ChartMark, ChartPoint } from '../../../hud-kit/line-chart';
++import { buildSpan } from '../../../hud-kit/widgets/widget-base';
+ 
+ const DEFAULT_SCALE_Y_KM = 1000;
+ const DEFAULT_SCALE_X_KM = 1000;
+@@ -55,9 +56,7 @@ export class ApproachTab implements AnalysisTab {
+     new PointerPanZoom(this.chart.element, (dxPx, dyPx) => this.pan(dxPx, dyPx), (wd) => this.zoom(wd));
+ 
+     // 相対傾斜角を数値で示す1行。
+-    const relIncLabel = document.createElement('span');
+-    relIncLabel.className = 'orbit-analysis-relinc-label';
+-    relIncLabel.textContent = '相対傾斜角';
++    const relIncLabel = buildSpan('orbit-analysis-relinc-label', '相対傾斜角');
+     this.relIncValue = document.createElement('output');
+     const relIncRow = document.createElement('div');
+     relIncRow.className = 'orbit-analysis-relinc';
+diff --git a/src/game/hud/panel-chrome.ts b/src/game/hud/panel-chrome.ts
+index 7124d7375..80c1bb102 100644
+--- a/src/game/hud/panel-chrome.ts
++++ b/src/game/hud/panel-chrome.ts
+@@ -3,6 +3,7 @@ import {
+   COLLAPSE_COLLAPSED_GLYPH,
+   COLLAPSE_EXPANDED_GLYPH,
+   buildCollapseToggle,
++  buildSpan,
+   syncCollapseToggle,
+   type CollapseToggleLabels,
+ } from '../../hud-kit/widgets';
+@@ -129,14 +130,11 @@ export class PanelChrome {
+     // 見出し行(記号・題名・補足)と本文を組む。開閉ボタンは配線時に末尾へ足される。
+     const head = document.createElement('div');
+     head.className = 'ui-head';
+-    const codeEl = document.createElement('span');
+-    codeEl.className = 'ui-section-code';
++    const codeEl = buildSpan('ui-section-code', code);
+     codeEl.setAttribute('aria-hidden', 'true');
+-    codeEl.textContent = code;
+     this.titleEl = document.createElement('h3');
+     this.titleEl.textContent = title;
+-    const metaEl = document.createElement('span');
+-    metaEl.className = 'ui-head-meta';
++    const metaEl = buildSpan('ui-head-meta', '');
+     metaEl.dataset['id'] = `${id}-meta`;
+     head.append(codeEl, this.titleEl, metaEl);
+     this.el.appendChild(head);
+diff --git a/src/game/hud/panels/armament-band.ts b/src/game/hud/panels/armament-band.ts
+index b2d9fbfad..c57886210 100644
+--- a/src/game/hud/panels/armament-band.ts
++++ b/src/game/hud/panels/armament-band.ts
+@@ -1,7 +1,7 @@
+ // 戦闘ビューの画面下中央に出す武装の帯(#hud-armament-band)。弾帯の残り・予備の弾倉数・弾速・
+ // 装填の操作を示す。機関砲を積んでいない操作対象では出さない(UI-DESIGN.md §8)。
+ import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
+-import { Button } from '../../../hud-kit/widgets';
++import { Button, buildSpan } from '../../../hud-kit/widgets';
+ import { applyAlarmLevel } from '../../../hud-kit/alarm-level-ui';
+ import { ammoAlarmLevel } from '../../alarm-level';
+ import { fmtAmmoStatus, reloadDisabledReason, type AmmoViewModel } from '../ammo-view-model';
+@@ -28,10 +28,8 @@ export class ArmamentBand {
+     this.panel.id = 'hud-armament-band';
+     this.panel.className = 'panel hidden';
+     this.panel.setAttribute('aria-label', '武装');
+-    const code = document.createElement('span');
+-    code.className = 'armament-code';
++    const code = buildSpan('armament-code', 'ARM');
+     code.setAttribute('aria-hidden', 'true');
+-    code.textContent = 'ARM';
+     this.statusEl = document.createElement('output');
+     this.statusEl.className = 'armament-status';
+     this.velocityEl = document.createElement('output');
+diff --git a/src/game/hud/panels/burn-management-panel.ts b/src/game/hud/panels/burn-management-panel.ts
+index 0d1b04f16..624b4ff26 100644
+--- a/src/game/hud/panels/burn-management-panel.ts
++++ b/src/game/hud/panels/burn-management-panel.ts
+@@ -1,5 +1,5 @@
+ // ブースターの段構成・燃焼状態と、各段の状態を示す常設パネル。
+-import { Meter } from '../../../hud-kit/widgets';
++import { buildSpan, Meter } from '../../../hud-kit/widgets';
+ import { FUEL_CAUTION_RATIO, FUEL_WARNING_RATIO, fuelAlarmLevel } from '../../alarm-level';
+ import type { HudEls } from '../hud-els';
+ import type { PanelChrome } from '../panel-chrome';
+@@ -97,12 +97,8 @@ export class BurnManagementPanel {
+     const rows = view.modules.map((module) => {
+       const row = document.createElement('div');
+       row.className = 'row metric';
+-      const label = document.createElement('span');
+-      label.className = 'k';
+-      label.textContent = module.kind === 'booster' ? 'ブースター' : 'デカプラー';
+-      const value = document.createElement('span');
+-      value.className = 'v';
+-      value.textContent = `${module.id}: ${stateLabel(module.state)}`;
++      const label = buildSpan('k', module.kind === 'booster' ? 'ブースター' : 'デカプラー');
++      const value = buildSpan('v', `${module.id}: ${stateLabel(module.state)}`);
+       row.append(label, value);
+       return row;
+     });
+diff --git a/src/game/hud/panels/display-timeline-panel.ts b/src/game/hud/panels/display-timeline-panel.ts
+index 149ce0f01..fba245b8f 100644
+--- a/src/game/hud/panels/display-timeline-panel.ts
++++ b/src/game/hud/panels/display-timeline-panel.ts
+@@ -4,7 +4,7 @@ import {
+   Slider, ToggleSwitch, ToggleValueEdit,
+   type CollapseToggleLabels,
+ } from '../../../hud-kit/widgets';
+-import { bindActivation } from '../../../hud-kit/widgets/widget-base';
++import { bindActivation, buildSpan } from '../../../hud-kit/widgets/widget-base';
+ import type { PanelCollapse } from '../panel-chrome';
+ import type { OverlayHandle, OverlayManager } from '../../../hud-kit/overlay-manager';
+ import { fmtDateTime, fmtDuration, fmtPercent } from '../../../hud-kit/format';
+@@ -174,19 +174,16 @@ export class DisplayTimelinePanel {
+       -this.currentDuration, this.currentDuration,
+     ));
+     readout.appendChild(this.elapsedLabel);
+-    this.absoluteLabel = document.createElement('span');
+-    this.absoluteLabel.className = 'predict-absolute';
++    this.absoluteLabel = buildSpan('predict-absolute', '');
+     readout.appendChild(this.absoluteLabel);
+-    const jumpEditEl = document.createElement('span');
+-    jumpEditEl.className = 'w-duration-input hidden';
++    const jumpEditEl = buildSpan('w-duration-input hidden', '');
+     this.jumpToggle = new ToggleValueEdit(this.elapsedLabel, jumpEditEl, 'hour', (sec) => this.callbacks.onJumpToTime(sec));
+     jumpEditEl.appendChild(this.jumpToggle.inputEl);
+     readout.appendChild(jumpEditEl);
+     strip.appendChild(readout);
+ 
+     // 予測が届いている割合。
+-    this.predictionLabel = document.createElement('span');
+-    this.predictionLabel.className = 'predict-pct';
++    this.predictionLabel = buildSpan('predict-pct', '');
+     this.predictionLabel.title = '予測の届いている割合';
+     strip.appendChild(this.predictionLabel);
+ 
+diff --git a/src/game/hud/panels/enemies-panel.ts b/src/game/hud/panels/enemies-panel.ts
+index 572c6d8a0..77782bc58 100644
+--- a/src/game/hud/panels/enemies-panel.ts
++++ b/src/game/hud/panels/enemies-panel.ts
+@@ -1,7 +1,7 @@
+ // 常設 CONTACTS パネル(#hud-enemies)の同期: コンタクト中の敵を距離順で示す。戦闘ビュー専用。
+ import { fmtDist } from '../../../hud-kit/format';
+ import { SyncThrottle } from '../../../hud-kit/sync-throttle';
+-import { DomLongPress } from '../../../hud-kit/widgets';
++import { buildSpan, DomLongPress } from '../../../hud-kit/widgets';
+ import type { PanelChrome } from '../panel-chrome';
+ import type { HudEls } from '../hud-els';
+ 
+@@ -148,19 +148,11 @@ export class EnemiesPanel {
+       }
+ 
+       // グリフ・名前・距離・役割ラベルの4列。
+-      const glyph = document.createElement('span');
+-      glyph.className = 'ui-item-glyph';
+-      glyph.textContent = row.targeted ? '⌖' : '·';
++      const glyph = buildSpan('ui-item-glyph', row.targeted ? '⌖' : '·');
+       glyph.setAttribute('aria-hidden', 'true');
+-      const name = document.createElement('span');
+-      name.className = 'ui-item-name';
+-      name.textContent = label;
+-      const distanceValue = document.createElement('span');
+-      distanceValue.className = 'ui-item-v';
+-      distanceValue.textContent = distance;
+-      const roleLabel = document.createElement('span');
+-      roleLabel.className = 'ui-item-tag';
+-      roleLabel.textContent = role;
++      const name = buildSpan('ui-item-name', label);
++      const distanceValue = buildSpan('ui-item-v', distance);
++      const roleLabel = buildSpan('ui-item-tag', role);
+       roleLabel.setAttribute('aria-hidden', 'true');
+       item.append(glyph, name, distanceValue, roleLabel);
+       return item;
+diff --git a/src/game/hud/panels/guide-tab.ts b/src/game/hud/panels/guide-tab.ts
+index 02e1c9e4e..1ed582a00 100644
+--- a/src/game/hud/panels/guide-tab.ts
++++ b/src/game/hud/panels/guide-tab.ts
+@@ -2,7 +2,7 @@
+ // 月赤道、環境:星空)のトグルと、ゼロ速度曲線節を持つ。対象タブと同じ行の形
+ // (見出し+トグル列)を流用し、面/極/網/縮尺を1つの表にまとめる。
+ import { DIRECTION_GLYPH } from '../../marker/marker-identity';
+-import { Button } from '../../../hud-kit/widgets';
++import { Button, buildSpan } from '../../../hud-kit/widgets';
+ import type { CelestialGridVisibility } from '../../../render/celestial/celestial-grid';
+ import type { LagrangeLabel } from '../../../physics/lagrange';
+ import type { ZeroVelocitySettings } from '../../viewer/orbit-guide-settings';
+@@ -44,13 +44,10 @@ const GRID_COLUMNS: readonly ViewOptionColumn[] = [
+ function appendColumnLegend(parent: HTMLElement, columns: readonly ViewOptionColumn[]): void {
+   const heading = document.createElement('div');
+   heading.className = 'view-options-section-heading';
+-  const legend = document.createElement('span');
+-  legend.className = 'view-options-column-legend';
++  const legend = buildSpan('view-options-column-legend', '');
+   // 各列のグリフとラベルを並べる。
+   for (const column of columns) {
+-    const item = document.createElement('span');
+-    item.className = 'view-options-column';
+-    item.textContent = `${column.glyph} ${column.label}`;
++    const item = buildSpan('view-options-column', `${column.glyph} ${column.label}`);
+     legend.appendChild(item);
+   }
+   // 見出し行を親へ組み込む。
+@@ -103,7 +100,7 @@ export class GuideTab {
+         [row.scaleKey, '十', `${row.label}の縮尺グリッド`],
+       ] as const) {
+         if (key === null || (row.categoryKey === null && key === row.scaleKey)) {
+-          btnsEl.appendChild(document.createElement('span')).className = 'body-class-icon-btn-empty';
++          btnsEl.appendChild(buildSpan('body-class-icon-btn-empty', ''));
+           continue;
+         }
+         const button = this.toggleButton(glyph, itemTitle, key);
+@@ -117,9 +114,7 @@ export class GuideTab {
+     // 星空トグルと、ゼロ速度曲線節(独立部品として埋め込む)。
+     const starsRow = document.createElement('div');
+     starsRow.className = 'body-class-row grid-class-row';
+-    const starsTitle = document.createElement('span');
+-    starsTitle.className = 'body-class-title';
+-    starsTitle.textContent = '星空';
++    const starsTitle = buildSpan('body-class-title', '星空');
+     starsRow.appendChild(starsTitle);
+     const starsButton = this.toggleButton('✦', '星空を表示', 'stars');
+     starsButton.element.classList.add('body-class-icon-btn');
+diff --git a/src/game/hud/panels/guide-value-field.ts b/src/game/hud/panels/guide-value-field.ts
+index 3438fcd32..764ff91a9 100644
+--- a/src/game/hud/panels/guide-value-field.ts
++++ b/src/game/hud/panels/guide-value-field.ts
+@@ -1,7 +1,7 @@
+ // 軌道ガイドの設定行に使う「スライダー+数値入力」と色入力の部品。値そのものの意味(0〜1 の
+ // 族範囲、対数の振幅、位相のラジアン)は写像として持ち、行の組み立てと同期を1箇所へ集約する。
+ import { TWO_PI } from '../../../math/angle';
+-import { buildLabeledRow, Button, Slider, ValueInput } from '../../../hud-kit/widgets';
++import { buildLabeledRow, buildSpan, Button, Slider, ValueInput } from '../../../hud-kit/widgets';
+ import {
+   MAX_LINES_PER_KIND, MAX_ZERO_VELOCITY_CURVES,
+ } from '../../viewer/orbit-guide-settings';
+@@ -133,9 +133,7 @@ export function buildValueField(label: string, mapping: ValueMapping, onCommit:
+   row.appendChild(input.element);
+ 
+   if (mapping.unit !== undefined) {
+-    const unit = document.createElement('span');
+-    unit.className = 'orbit-guide-value-unit';
+-    unit.textContent = mapping.unit;
++    const unit = buildSpan('orbit-guide-value-unit', mapping.unit);
+     row.appendChild(unit);
+   }
+   return { row, slider, input };
+diff --git a/src/game/hud/panels/map-scale-badge.ts b/src/game/hud/panels/map-scale-badge.ts
+index 99252b3f8..75ca1fab4 100644
+--- a/src/game/hud/panels/map-scale-badge.ts
++++ b/src/game/hud/panels/map-scale-badge.ts
+@@ -3,15 +3,14 @@ import { formatMapScaleDistance, mapScaleFor } from '../map-scale';
+ import type { HudEls } from '../hud-els';
+ import type { ScaleFn } from '../../../math/projection';
+ import type { Vec3 } from '../../../math/vec3';
++import { buildSpan } from '../../../hud-kit/widgets/widget-base';
+ 
+ export class MapScaleBadge {
+   // 縮尺パネルへラベル要素(「縮尺」)を1度だけ差し込む。
+   public constructor(private readonly els: HudEls) {
+     const panel = this.els.get('map-scale');
+     if (panel.querySelector('.map-scale-label')) return;
+-    const label = document.createElement('span');
+-    label.className = 'map-scale-label';
+-    label.textContent = 'SCL';
++    const label = buildSpan('map-scale-label', 'SCL');
+     panel.prepend(label);
+   }
+ 
+diff --git a/src/game/hud/panels/orbital-object-panel.ts b/src/game/hud/panels/orbital-object-panel.ts
+index e0b96c4e6..3cca07769 100644
+--- a/src/game/hud/panels/orbital-object-panel.ts
++++ b/src/game/hud/panels/orbital-object-panel.ts
+@@ -91,15 +91,12 @@ export class OrbitalObjectPanel {
+     // 見出し: 記号・題名・接近の注意・検索ボタン。開閉ボタンは折りたたみの配線が足す。
+     const head = document.createElement('div');
+     head.className = 'oo-head';
+-    const code = document.createElement('span');
+-    code.className = 'ui-section-code';
++    const code = buildSpan('ui-section-code', 'OBJ');
+     code.setAttribute('aria-hidden', 'true');
+-    code.textContent = 'OBJ';
+     const title = document.createElement('h3');
+     title.className = 'editorial-panel-title';
+     title.textContent = 'ORBITAL OBJECTS';
+-    this.caution = document.createElement('span');
+-    this.caution.className = 'oo-caution hidden';
++    this.caution = buildSpan('oo-caution hidden', '');
+     const searchButton = new Button('', () => this.openSearch(), SEARCH_ICON, 'icon');
+     searchButton.element.setAttribute('aria-label', '名前で探す');
+     head.append(code, title, this.caution, searchButton.element);
+@@ -139,8 +136,7 @@ export class OrbitalObjectPanel {
+     this.center.element.style.left = '50%';
+     this.center.element.style.top = '50%';
+     this.bindCenter();
+-    this.centerName = document.createElement('span');
+-    this.centerName.className = 'oo-center-name';
++    this.centerName = buildSpan('oo-center-name', '');
+     this.diagram.append(this.rings, this.center.element, this.centerName);
+ 
+     this.card = new OrbitalObjectCard(this.actions, {
+diff --git a/src/game/hud/panels/plan-panel.ts b/src/game/hud/panels/plan-panel.ts
+index 62a568f84..4e0b9d869 100644
+--- a/src/game/hud/panels/plan-panel.ts
++++ b/src/game/hud/panels/plan-panel.ts
+@@ -4,7 +4,7 @@ import { type OrbitalElements, apsisAltitudes } from '../../../physics/elements'
+ import { getApsisLabelSpec } from '../orbit/orbit-labels';
+ import type { Vec3 } from '../../../math/vec3';
+ import { AXIS_NORMAL, AXIS_PROGRADE, AXIS_RADIAL, FONT_XXS, SPACE_1, SPACE_2, SPACE_3, SPACE_4 } from '../../../theme';
+-import { HoldButton, ValueInput } from '../../../hud-kit/widgets';
++import { buildSpan, HoldButton, ValueInput } from '../../../hud-kit/widgets';
+ import { fmtDist, fmtInclinationDeg, fmtSpeedMps, fmtTime } from '../../../hud-kit/format';
+ import { hudRail } from '../hud-rail';
+ import { PanelChrome, configurePanelRegion, type PanelCollapse } from '../panel-chrome';
+@@ -50,8 +50,7 @@ function buildNumericInput(row: HTMLElement, label: string, color: string, onCom
+   line.style.gap = SPACE_2;
+   line.style.alignItems = 'center';
+   // 色付きの短いラベル
+-  const k = document.createElement('span');
+-  k.className = 'k';
++  const k = buildSpan('k', '');
+   k.style.width = '28px';
+   k.style.color = color;
+   k.style.fontWeight = 'bold';
+diff --git a/src/game/hud/panels/ship-construction-catalog.ts b/src/game/hud/panels/ship-construction-catalog.ts
+index 529999b3d..6583a09d8 100644
+--- a/src/game/hud/panels/ship-construction-catalog.ts
++++ b/src/game/hud/panels/ship-construction-catalog.ts
+@@ -305,8 +305,7 @@ export class ShipConstructionCatalog {
+ function moduleThumbnail(modelId: string | null): HTMLElement | null {
+   const url = modelId === null ? null : moduleThumbnailUrl(modelId);
+   if (url === null) return null;
+-  const wrap = document.createElement('span');
+-  wrap.className = 'construction-module-thumb';
++  const wrap = buildSpan('construction-module-thumb', '');
+   const image = document.createElement('img');
+   image.src = url;
+   image.alt = '';
+diff --git a/src/game/hud/panels/stage-status-panel.ts b/src/game/hud/panels/stage-status-panel.ts
+index f3fcc9b0c..4317d6a8d 100644
+--- a/src/game/hud/panels/stage-status-panel.ts
++++ b/src/game/hud/panels/stage-status-panel.ts
+@@ -2,7 +2,7 @@
+ 
+ import type { ModularShip } from '../../ship/modular-ship';
+ import { fmtEnergy } from '../../../hud-kit/format';
+-import { Meter } from '../../../hud-kit/widgets';
++import { buildSpan, Meter } from '../../../hud-kit/widgets';
+ import { MAX_HULL_TEMP } from '../../dynamic/entity/combat-ship-entity';
+ import { POWER_CAPACITY } from '../../player/power';
+ import {
+@@ -48,8 +48,7 @@ export class StatusPanel {
+ 
+   // 見出し + Meter の1行を centerCol へ足す。
+   private buildMeterRow(label: string): Meter {
+-    const heading = document.createElement('span');
+-    heading.textContent = label;
++    const heading = buildSpan('', label);
+     this.centerCol.appendChild(heading);
+     const meter = new Meter();
+     this.centerCol.appendChild(meter.element);
+diff --git a/src/game/hud/panels/target-tab.ts b/src/game/hud/panels/target-tab.ts
+index d23f8507a..6cd0d826e 100644
+--- a/src/game/hud/panels/target-tab.ts
++++ b/src/game/hud/panels/target-tab.ts
+@@ -1,5 +1,5 @@
+ // 対象クラスごとの表示・軌道線チップを並べ、ドラッグ選択を扱うタブ。
+-import { Button } from '../../../hud-kit/widgets';
++import { Button, buildSpan } from '../../../hud-kit/widgets';
+ import { ENTITY_GLYPH, ORBIT_POINT_GLYPH } from '../../marker/marker-identity';
+ import type { MapDisplayToggles } from '../../map/display-toggles';
+ 
+@@ -98,8 +98,7 @@ export class TargetTab {
+ 
+   // チップ1つ(名前の押し所と、軌道線を持つクラスなら軌道の押し所)を組む。
+   private buildChip(chip: TargetClassChip): HTMLElement {
+-    const el = document.createElement('span');
+-    el.className = 'target-chip';
++    const el = buildSpan('target-chip', '');
+     // 名前の押し所。字形はマップ上の記号と同じものを添える。
+     const name = new Button(chip.label, () => this.press(namePart), chip.glyph);
+     name.element.classList.add('target-chip-name');
+diff --git a/src/game/hud/panels/vessel-panel.ts b/src/game/hud/panels/vessel-panel.ts
+index a2774ce77..a4225220b 100644
+--- a/src/game/hud/panels/vessel-panel.ts
++++ b/src/game/hud/panels/vessel-panel.ts
+@@ -4,7 +4,7 @@
+ // キー押下と同じ経路で発火するボタンとしてここに持つ — タッチでも到達できるようにするための、
+ // キー入力の代替 UI。視点追従はカメラの問いなので戦闘カメラパネルに、弾薬は武装の帯に置く(UI-DESIGN.md §8)。
+ import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
+-import { Button, Meter, SegmentedControl } from '../../../hud-kit/widgets';
++import { Button, buildSpan, Meter, SegmentedControl } from '../../../hud-kit/widgets';
+ import { applyAlarmLevel, worstAlarmLevel, type AlarmLevel } from '../../../hud-kit/alarm-level-ui';
+ import { createKeyCap } from '../../../hud-kit/dom-elements';
+ import { setReadout } from '../../../hud-kit/dom-elements';
+@@ -235,8 +235,7 @@ export class VesselPanel {
+     const label = document.createElement('div');
+     label.className = 'label';
+     const name = `${partName}${side.label}`;
+-    const nameEl = document.createElement('span');
+-    nameEl.textContent = name;
++    const nameEl = buildSpan('', name);
+     const state = document.createElement('span');
+     label.append(nameEl, createKeyCap(side.key), state);
+     button.element.replaceChildren(fill, label);
+diff --git a/src/game/hud/view-badge.ts b/src/game/hud/view-badge.ts
+index b66c829c7..3f312e840 100644
+--- a/src/game/hud/view-badge.ts
++++ b/src/game/hud/view-badge.ts
+@@ -3,7 +3,7 @@ import type { ViewMode } from '../view/view-mode';
+ import type { ViewCommands } from '../viewer/view-commands';
+ import { ContextMenu, type MenuItem } from '../../hud-kit/windows/context-menu';
+ import type { OverlayManager } from '../../hud-kit/overlay-manager';
+-import { Button } from '../../hud-kit/widgets';
++import { Button, buildSpan } from '../../hud-kit/widgets';
+ 
+ const VIEW_LABELS: Record<ViewMode, string> = { combat: 'Combat', map: 'Map' };
+ 
+@@ -18,17 +18,12 @@ function titleCase(s: string): string {
+ // 「· Focus: 月」の1欄を container の末尾へ組み、値側の要素を返す。
+ function appendField(container: HTMLElement, label: string): HTMLElement {
+   // 読み上げない区切りの「·」。
+-  const separator = document.createElement('span');
+-  separator.className = 'vb-sep';
++  const separator = buildSpan('vb-sep', '·');
+   separator.setAttribute('aria-hidden', 'true');
+-  separator.textContent = '·';
+   // 「ラベル: 値」の欄。値は未定の表示で始める。
+-  const field = document.createElement('span');
+-  field.className = 'vb-field';
+-  const key = document.createElement('span');
+-  key.textContent = `${label}:`;
+-  const value = document.createElement('span');
+-  value.textContent = NO_VALUE;
++  const field = buildSpan('vb-field', '');
++  const key = buildSpan('', `${label}:`);
++  const value = buildSpan('', NO_VALUE);
+   field.append(key, value);
+   container.append(separator, field);
+   return value;
+@@ -84,8 +79,7 @@ export class ViewBadge {
+     container.setAttribute('aria-label', 'ビュー切り替え');
+     container.addEventListener('pointerdown', this.stopPointerDown);
+ 
+-    this.modeEl = document.createElement('span');
+-    this.modeEl.className = 'vb-mode';
++    this.modeEl = buildSpan('vb-mode', '');
+     this.viewButton = new Button('', () => this.openMenu());
+     this.viewButton.element.classList.add('vb-view-btn');
+     this.viewButton.element.setAttribute('aria-haspopup', 'menu');
+diff --git a/src/game/hud/windows/help-panel.ts b/src/game/hud/windows/help-panel.ts
+index f65905d11..cd621d0d9 100644
+--- a/src/game/hud/windows/help-panel.ts
++++ b/src/game/hud/windows/help-panel.ts
+@@ -4,7 +4,7 @@ import { injectOnce } from '../../../hud-kit/inject-style';
+ import { injectCommonUiStyle } from '../../../hud-kit/style/common-ui-style';
+ import { CloseButton } from '../../../hud-kit/widgets/close-button';
+ import { TabBar } from '../../../hud-kit/widgets/tab-bar';
+-import { stopDragPropagation } from '../../../hud-kit/widgets/widget-base';
++import { buildSpan, stopDragPropagation } from '../../../hud-kit/widgets/widget-base';
+ import { HELP_PANEL_STYLE } from '../style/help-panel-style';
+ import { helpRows, type HelpCategory } from './help-content';
+ import { isCoarsePointer } from '../../../input-devices/pointer-precision';
+@@ -81,9 +81,7 @@ export class HelpPanel implements OverlayHandle {
+       item.className = 'help-reference-row';
+       const input = document.createElement('div');
+       input.className = 'help-reference-input';
+-      const inputCode = document.createElement('span');
+-      inputCode.className = 'help-input-code';
+-      inputCode.textContent = row.input;
++      const inputCode = buildSpan('help-input-code', row.input);
+       input.appendChild(inputCode);
+       const command = document.createElement('div');
+       command.className = 'help-reference-command';
+diff --git a/src/game/hud/windows/navigation-command-window.ts b/src/game/hud/windows/navigation-command-window.ts
+index 8b2835d1b..1d1c004e3 100644
+--- a/src/game/hud/windows/navigation-command-window.ts
++++ b/src/game/hud/windows/navigation-command-window.ts
+@@ -2,7 +2,7 @@
+ // 候補行を選ぶと onChoose へ渡し、適用は呼び出し側が命令として積む。
+ import { DraggableWindow } from '../../../hud-kit/windows/draggable-window';
+ import { UNCLIPPED_WINDOW_GROUP } from '../../../hud-kit/overlay-manager';
+-import { Button, ValueInput } from '../../../hud-kit/widgets';
++import { Button, buildSpan, ValueInput } from '../../../hud-kit/widgets';
+ import { injectOnce } from '../../../hud-kit/inject-style';
+ import { fmtSpeed, fmtTime } from '../../../hud-kit/format';
+ import type { OverlayManager } from '../../../hud-kit/overlay-manager';
+@@ -70,8 +70,7 @@ export class NavigationCommandWindow {
+ 
+     const constraint = document.createElement('div');
+     constraint.className = 'navigation-command-constraint';
+-    const label = document.createElement('span');
+-    label.textContent = 'Δv 上限 [m/s]';
++    const label = buildSpan('', 'Δv 上限 [m/s]');
+     constraint.appendChild(label);
+     this.deltaVInput = new ValueInput(
+       { type: 'number', min: 0, step: 10, placeholder: '無制限' },
+@@ -109,17 +108,13 @@ export class NavigationCommandWindow {
+       const row = document.createElement('button');
+       row.type = 'button';
+       row.className = 'navigation-command-row ui-selectable';
+-      const method = document.createElement('span');
+-      method.className = 'navcmd-method';
+-      method.textContent = 'LAMBERT';
+-      const times = document.createElement('span');
+-      times.className = 'navcmd-times';
+-      times.textContent =
++      const method = buildSpan('navcmd-method', 'LAMBERT');
++      const times = buildSpan(
++        'navcmd-times',
+         `出発 T+${fmtTime(candidate.departAt - simTime)} / 到着 T+${fmtTime(candidate.arriveAt - simTime)}` +
+-        ` (所要 ${fmtTime(candidate.arriveAt - candidate.departAt)})`;
+-      const dv = document.createElement('span');
+-      dv.className = 'navcmd-dv';
+-      dv.textContent = `Δv ${fmtSpeed(candidate.deltaV)} · 燃焼${candidate.nodes.length}回`;
++          ` (所要 ${fmtTime(candidate.arriveAt - candidate.departAt)})`,
++      );
++      const dv = buildSpan('navcmd-dv', `Δv ${fmtSpeed(candidate.deltaV)} · 燃焼${candidate.nodes.length}回`);
+       row.append(method, times, dv);
+       row.addEventListener('click', () => this.callbacks.onChoose(candidate));
+       this.list.appendChild(row);
+diff --git a/src/hud-kit/dom-elements.ts b/src/hud-kit/dom-elements.ts
+index f3b181536..0c50df163 100644
+--- a/src/hud-kit/dom-elements.ts
++++ b/src/hud-kit/dom-elements.ts
+@@ -1,4 +1,5 @@
+ // 小さな DOM 部品の組み立て。キーキャップ・状態ピップ・計器行・読み値・ショートカット表記の5種。
++import { buildSpan } from './widgets/widget-base';
+ 
+ // ショートカットキーの表記(キーキャップ)。表記はこの1種に統一し、項目の名前にはキーを埋め込まず
+ // 名前の隣へ添える。label は KEY_MAPPING の label を渡す。
+@@ -85,8 +86,7 @@ export function setReadout(element: HTMLElement, value: string, unit = ''): void
+     return;
+   }
+   if (unitEl === null) {
+-    unitEl = document.createElement('span');
+-    unitEl.className = 'ui-u';
++    unitEl = buildSpan('ui-u', '');
+     element.appendChild(unitEl);
+   }
+   if (unitEl.textContent !== unit) unitEl.textContent = unit;
+diff --git a/src/hud-kit/panels/bgm-settings-panel.ts b/src/hud-kit/panels/bgm-settings-panel.ts
+index 24bc91196..90438bff9 100644
+--- a/src/hud-kit/panels/bgm-settings-panel.ts
++++ b/src/hud-kit/panels/bgm-settings-panel.ts
+@@ -1,7 +1,7 @@
+ import { auditionDurationSec, type BgmAudition } from '../../audio/bgm/bgm';
+ import { BGM_TRACKS } from '../../audio/bgm/tracks/tracks';
+ import { fmtPercent } from '../format';
+-import { Button, Slider } from '../widgets';
++import { Button, buildSpan, Slider } from '../widgets';
+ 
+ // シークバー横の経過時間表示を「分:秒」の書式にする。
+ function formatSeekTime(sec: number): string {
+@@ -40,12 +40,9 @@ export class BgmSettingsPanel {
+     // 音量: ゲーム中BGMそのものの音量。試聴の音量もこれに従う。
+     const volumeRow = document.createElement('div');
+     volumeRow.className = 'sv-volume-row';
+-    const volumeLabel = document.createElement('span');
+-    volumeLabel.className = 'sv-label';
+-    volumeLabel.textContent = '音量';
++    const volumeLabel = buildSpan('sv-label', '音量');
+     volumeRow.appendChild(volumeLabel);
+-    this.volumeValue = document.createElement('span');
+-    this.volumeValue.className = 'sv-volume-value';
++    this.volumeValue = buildSpan('sv-volume-value', '');
+     this.volumeSlider = new Slider({ min: 0, max: 1, step: 0.05 }, (value) => {
+       this.showVolume(value);
+       this.onVolumeChange(value);
+@@ -58,9 +55,7 @@ export class BgmSettingsPanel {
+     // 再生位置: 試聴中の曲だけ操作できる。要素の外で離しても取りこぼさないよう pointer capture で追う。
+     const seekRow = document.createElement('div');
+     seekRow.className = 'sv-volume-row';
+-    const seekLabel = document.createElement('span');
+-    seekLabel.className = 'sv-label';
+-    seekLabel.textContent = '再生位置';
++    const seekLabel = buildSpan('sv-label', '再生位置');
+     seekRow.appendChild(seekLabel);
+     this.seekSlider = new Slider({ min: 0, max: 1, step: 1 }, (value) => {
+       this.seekTimeLabel.textContent = formatSeekTime(value);
+@@ -79,9 +74,7 @@ export class BgmSettingsPanel {
+     this.seekSlider.element.addEventListener('pointercancel', endSeeking);
+     this.seekSlider.element.disabled = true;
+     seekRow.appendChild(this.seekSlider.element);
+-    this.seekTimeLabel = document.createElement('span');
+-    this.seekTimeLabel.className = 'sv-volume-value';
+-    this.seekTimeLabel.textContent = '0:00';
++    this.seekTimeLabel = buildSpan('sv-volume-value', '0:00');
+     seekRow.appendChild(this.seekTimeLabel);
+     this.element.appendChild(seekRow);
+ 
+@@ -93,11 +86,8 @@ export class BgmSettingsPanel {
+       row.className = 'sv-track-row';
+       const trackLabel = document.createElement('div');
+       trackLabel.className = 'sv-track-label';
+-      const number = document.createElement('span');
+-      number.className = 'sv-track-number';
+-      number.textContent = String(index + 1).padStart(2, '0');
+-      const name = document.createElement('span');
+-      name.textContent = track.name;
++      const number = buildSpan('sv-track-number', String(index + 1).padStart(2, '0'));
++      const name = buildSpan('', track.name);
+       trackLabel.append(number, name);
+       row.appendChild(trackLabel);
+ 
+diff --git a/src/hud-kit/panels/graphics-panel.ts b/src/hud-kit/panels/graphics-panel.ts
+index bffb9a60c..c04a643cc 100644
+--- a/src/hud-kit/panels/graphics-panel.ts
++++ b/src/hud-kit/panels/graphics-panel.ts
+@@ -10,7 +10,9 @@ import {
+ import {
+   resolveGraphics, selectField, selectOverall, withGraphicsValue, type GraphicsSelection,
+ } from '../../render/graphics-selection';
+-import { Pulldown, SegmentedControl, Slider, ToggleSwitch, buildLabeledRow, type PulldownColumn } from '../widgets';
++import {
++  Pulldown, SegmentedControl, Slider, ToggleSwitch, buildLabeledRow, buildSpan, type PulldownColumn,
++} from '../widgets';
+ import { MQ_COMPACT } from '../breakpoints';
+ import { injectOnce } from '../inject-style';
+ 
+@@ -117,8 +119,7 @@ function buildControl(
+     const row = buildLabeledRow(knob.label);
+     row.classList.add('gp-slider');
+     const widget = new Slider({ min: knob.min, max: knob.max, step: knob.step }, write);
+-    const number = document.createElement('span');
+-    number.className = 'gp-slider-value';
++    const number = buildSpan('gp-slider-value', '');
+     row.append(widget.element, number);
+     parent.appendChild(row);
+     return (value) => {
+diff --git a/src/hud-kit/widgets/button.ts b/src/hud-kit/widgets/button.ts
+index 9b697ad11..4da03ddc0 100644
+--- a/src/hud-kit/widgets/button.ts
++++ b/src/hud-kit/widgets/button.ts
+@@ -1,7 +1,7 @@
+ // 単発クリックのボタン。押下時に onClick を発火する。on(点灯)/disabled 表示は
+ // setOn/setEnabled を介して制御する。点灯型トグル表示にも対応する。
+ import { createKeyCap } from '../dom-elements';
+-import { bindActivation, expandHitTarget, stopDragPropagation } from './widget-base';
++import { bindActivation, buildSpan, expandHitTarget, stopDragPropagation } from './widget-base';
+ 
+ // ボタンの意味(Primary/Secondary)と密度・形状(Dense/Icon)を、画面側の個別 CSS ではなく
+ // 共通スタイルへ渡すための見た目バリアント。状態(on/pressed/disabled)とは別軸で持つ。
+@@ -19,19 +19,16 @@ export class Button {
+     label: string, onClick: () => void, icon?: string,
+     variant?: ButtonVariant | readonly ButtonVariant[], keyLabel?: string,
+   ) {
+-    this.element = document.createElement('span');
+     const variants = variant === undefined ? [] : typeof variant === 'string' ? [variant] : variant;
+-    this.element.className = ['w-btn', ...variants.map((name) => `w-btn--${name}`)].join(' ');
++    this.element = buildSpan(['w-btn', ...variants.map((name) => `w-btn--${name}`)].join(' '), '');
+     if (icon !== undefined || keyLabel !== undefined) {
+       if (icon !== undefined) {
+-        const iconEl = document.createElement('span');
+-        iconEl.className = 'w-btn-icon';
++        const iconEl = buildSpan('w-btn-icon', '');
+         iconEl.setAttribute('aria-hidden', 'true');
+         iconEl.innerHTML = icon;
+         this.element.appendChild(iconEl);
+       }
+-      this.labelEl = document.createElement('span');
+-      this.labelEl.textContent = label;
++      this.labelEl = buildSpan('', label);
+       this.element.appendChild(this.labelEl);
+       if (keyLabel !== undefined) this.element.appendChild(createKeyCap(keyLabel));
+     } else {
+diff --git a/src/hud-kit/widgets/duration-pill-row.ts b/src/hud-kit/widgets/duration-pill-row.ts
+index 80ce7d893..4857a9d3f 100644
+--- a/src/hud-kit/widgets/duration-pill-row.ts
++++ b/src/hud-kit/widgets/duration-pill-row.ts
+@@ -1,7 +1,7 @@
+ // 「見出し + 固定期間ピル列 + 常時表示の数値入力」の1行。
+ import { Button } from './button';
+ import { DurationValueInput } from './duration-value-input';
+-import { buildLabeledRow } from './widget-base';
++import { buildLabeledRow, buildSpan } from './widget-base';
+ 
+ // K は固定ピルのキー、Kd は選択状態として受け取るキー(固定ピルに加えて 'custom' を含む)。
+ // 数値入力を書き換えて確定した値は onCustomConfirm へ渡す — 選択キーとしては 'custom' に相当する。
+@@ -23,8 +23,7 @@ export class DurationPillRow<K extends string, Kd extends K | 'custom'> {
+     this.element = buildLabeledRow(title, 'w-pill-row');
+ 
+     // 固定期間のピルを並べ、末尾に手動レンジの入力欄を置く。
+-    const pillsEl = document.createElement('span');
+-    pillsEl.className = 'w-pills';
++    const pillsEl = buildSpan('w-pills', '');
+     for (const [key, text] of entries) {
+       const btn = new Button(text, () => this.onSelect(key));
+       pillsEl.appendChild(btn.element);
+diff --git a/src/hud-kit/widgets/duration-value-input.ts b/src/hud-kit/widgets/duration-value-input.ts
+index 2b308416f..c34270b82 100644
+--- a/src/hud-kit/widgets/duration-value-input.ts
++++ b/src/hud-kit/widgets/duration-value-input.ts
+@@ -3,6 +3,7 @@ import { clamp } from '../../math/scalar';
+ import { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../../physics/time';
+ import { SegmentedControl } from './segmented-control';
+ import { ValueInput } from './value-input';
++import { buildSpan } from './widget-base';
+ 
+ // 単位換算後の秒数を入力欄へ表示する文字列に丸める。小数第3位以降を切り捨てて
+ // 桁の長い割り切れない値(例: 1時間を「日」単位にした 0.041666...)を防ぐ。
+@@ -43,8 +44,7 @@ export class DurationValueInput {
+     private readonly onCancel: () => void,
+   ) {
+     this.unitValue = defaultUnit;
+-    this.element = document.createElement('span');
+-    this.element.className = 'w-group w-duration-input';
++    this.element = buildSpan('w-group w-duration-input', '');
+     // 単位ボタンを押しても数値欄からフォーカスを移さない — 移すと blur が確定として走り、
+     // 選び直した単位が反映される前に古い単位の値で閉じてしまう。フォーカス移動の既定動作を
+     // 持つのは mousedown なので、それを捕捉段階で止める。
+diff --git a/src/hud-kit/widgets/hold-button.ts b/src/hud-kit/widgets/hold-button.ts
+index f0c1150f7..3bfe9861b 100644
+--- a/src/hud-kit/widgets/hold-button.ts
++++ b/src/hud-kit/widgets/hold-button.ts
+@@ -1,6 +1,6 @@
+ // 押下状態の間 isHeld が true を返す長押しボタン。毎フレームのポーリングにより、
+ // 押下継続中の連続処理を駆動する用途に用いる。
+-import { expandHitTarget, stopDragPropagation } from './widget-base';
++import { buildSpan, expandHitTarget, stopDragPropagation } from './widget-base';
+ 
+ export class HoldButton {
+   public readonly element: HTMLElement;
+@@ -12,9 +12,7 @@ export class HoldButton {
+ 
+   // label はボタンの表示文字列。
+   public constructor(label: string) {
+-    this.element = document.createElement('span');
+-    this.element.className = 'w-btn';
+-    this.element.textContent = label;
++    this.element = buildSpan('w-btn', label);
+     stopDragPropagation(this.element);
+     expandHitTarget(this.element);
+     this.element.addEventListener('pointerdown', (e) => {
+diff --git a/src/hud-kit/widgets/tile-strip.ts b/src/hud-kit/widgets/tile-strip.ts
+index 2609ec3fa..50ac0a2ea 100644
+--- a/src/hud-kit/widgets/tile-strip.ts
++++ b/src/hud-kit/widgets/tile-strip.ts
+@@ -1,5 +1,5 @@
+ // 選択肢が変わらない同期では DOM を保ち、選択状態だけを更新するタイル列。
+-import { expandHitTarget } from './widget-base';
++import { buildSpan, expandHitTarget } from './widget-base';
+ 
+ export interface TileItem<V> {
+   readonly key: string;
+@@ -42,14 +42,11 @@ export class TileStrip<V> {
+       btn.title = item.title ?? item.label;
+       btn.setAttribute('aria-pressed', 'false');
+       if (item.glyphSvg !== undefined) {
+-        const icon = document.createElement('span');
+-        icon.className = 'fc-tile-icon';
++        const icon = buildSpan('fc-tile-icon', '');
+         icon.innerHTML = item.glyphSvg;
+         btn.appendChild(icon);
+       }
+-      const label = document.createElement('span');
+-      label.className = 'fc-tile-label';
+-      label.textContent = item.label;
++      const label = buildSpan('fc-tile-label', item.label);
+       btn.appendChild(label);
+       btn.addEventListener('click', (e) => {
+         if (e.isTrusted) btn.blur();
+diff --git a/src/hud-kit/widgets/toggle-switch.ts b/src/hud-kit/widgets/toggle-switch.ts
+index b77137209..a79ef0b07 100644
+--- a/src/hud-kit/widgets/toggle-switch.ts
++++ b/src/hud-kit/widgets/toggle-switch.ts
+@@ -1,5 +1,5 @@
+ // 見出し + ON/OFF を切り替えるトラック+ノブ型のスイッチ。
+-import { bindActivation, expandHitTarget, stopDragPropagation } from './widget-base';
++import { bindActivation, buildSpan, expandHitTarget, stopDragPropagation } from './widget-base';
+ 
+ export class ToggleSwitch {
+   public readonly element: HTMLElement;
+@@ -10,19 +10,15 @@ export class ToggleSwitch {
+   public constructor(title: string, onChange: (on: boolean) => void) {
+     this.element = document.createElement('div');
+     this.element.className = 'w-toggle';
+-    const heading = document.createElement('span');
+-    heading.className = 'w-toggle-title';
+-    heading.textContent = title;
++    const heading = buildSpan('w-toggle-title', title);
+     this.element.appendChild(heading);
+ 
+     // クリックを受けるのはトラックで、つまみは表示だけを担う。
+-    this.track = document.createElement('span');
+-    this.track.className = 'w-toggle-track';
++    this.track = buildSpan('w-toggle-track', '');
+     this.track.setAttribute('role', 'switch');
+     this.track.setAttribute('aria-checked', 'false');
+     this.track.tabIndex = 0;
+-    const knob = document.createElement('span');
+-    knob.className = 'w-toggle-knob';
++    const knob = buildSpan('w-toggle-knob', '');
+     this.track.appendChild(knob);
+     stopDragPropagation(this.track);
+     expandHitTarget(this.track);
+diff --git a/src/hud-kit/windows/context-menu.ts b/src/hud-kit/windows/context-menu.ts
+index 947a77546..016fd04ce 100644
+--- a/src/hud-kit/windows/context-menu.ts
++++ b/src/hud-kit/windows/context-menu.ts
+@@ -9,7 +9,7 @@ import { onViewportChange } from '../visual-viewport';
+ import type { OverlayHandle, OverlayManager } from '../overlay-manager';
+ import { injectOnce } from '../inject-style';
+ import { injectCommonUiStyle } from '../style/common-ui-style';
+-import { bindActivation, expandHitTarget, stopDragPropagation } from '../widgets/widget-base';
++import { bindActivation, buildSpan, expandHitTarget, stopDragPropagation } from '../widgets/widget-base';
+ 
+ const STYLE = `
+ #hud .ctx-menu {
+@@ -173,13 +173,10 @@ export class ContextMenu<T, A extends string = string> implements OverlayHandle
+       item.setAttribute('role', 'menuitem');
+       item.tabIndex = -1;
+       item.classList.toggle('on', it.selected === true);
+-      const label = document.createElement('span');
+-      label.textContent = it.label;
++      const label = buildSpan('', it.label);
+       item.appendChild(label);
+       if (it.shortcut) {
+-        const shortcut = document.createElement('span');
+-        shortcut.className = 'ctx-menu-item-shortcut';
+-        shortcut.textContent = shortcutKeyLabel(it.shortcut, isCoarsePointer());
++        const shortcut = buildSpan('ctx-menu-item-shortcut', shortcutKeyLabel(it.shortcut, isCoarsePointer()));
+         item.appendChild(shortcut);
+       }
+       stopDragPropagation(item);
+diff --git a/src/hud-kit/windows/pause-menu.ts b/src/hud-kit/windows/pause-menu.ts
+index 7478f1961..0c000b2f6 100644
+--- a/src/hud-kit/windows/pause-menu.ts
++++ b/src/hud-kit/windows/pause-menu.ts
+@@ -10,7 +10,7 @@ import { SETTINGS_VIEW_STYLE } from '../style/settings-view-style';
+ import { SYSTEM_MODAL_GROUP } from '../overlay-manager';
+ import type { OverlayHandle, OverlayManager, SurfaceSpec } from '../overlay-manager';
+ import {
+-  Button, buildCollapseToggle, CloseButton, COLLAPSE_COLLAPSED_GLYPH, COLLAPSE_EXPANDED_GLYPH,
++  Button, buildCollapseToggle, buildSpan, CloseButton, COLLAPSE_COLLAPSED_GLYPH, COLLAPSE_EXPANDED_GLYPH,
+   Slider, syncCollapseToggle, TabBar, type CollapseToggleLabels,
+ } from '../widgets';
+ import { wireHeaderDrag } from '../window-drag';
+@@ -193,9 +193,7 @@ export class PauseMenu implements OverlayHandle {
+     const logotype = document.createElement('div');
+     logotype.className = 'title-logotype';
+     logotype.innerHTML = TITLE_LOGOTYPE_HTML;
+-    const version = document.createElement('span');
+-    version.className = 'pm-brand-version';
+-    version.textContent = `v${__APP_VERSION__}`;
++    const version = buildSpan('pm-brand-version', `v${__APP_VERSION__}`);
+     brand.append(logotype, version);
+     return brand;
+   }
+@@ -205,18 +203,13 @@ export class PauseMenu implements OverlayHandle {
+     const element = document.createElement('div');
+     element.className = 'pm-status ui-surface-inset';
+     element.hidden = true;
+-    const paused = document.createElement('span');
+-    paused.className = 'pm-status-paused';
++    const paused = buildSpan('pm-status-paused', '');
+     paused.innerHTML = '<span class="pm-status-pip" aria-hidden="true"></span>PAUSED';
+     // 項目名と値の一組を帯へ足し、値の要素を返す。
+     const addField = (label: string): HTMLElement => {
+-      const field = document.createElement('span');
+-      field.className = 'pm-status-field';
+-      const key = document.createElement('span');
+-      key.className = 'k';
+-      key.textContent = label;
+-      const value = document.createElement('span');
+-      value.className = 'v';
++      const field = buildSpan('pm-status-field', '');
++      const key = buildSpan('k', label);
++      const value = buildSpan('v', '');
+       field.append(key, value);
+       element.appendChild(field);
+       return value;
+@@ -235,9 +228,7 @@ export class PauseMenu implements OverlayHandle {
+     ): void => {
+       const btn = new Button(label, onClick, undefined, primary ? 'primary' : undefined, keyLabel);
+       btn.element.classList.add('pm-tile');
+-      const note = document.createElement('span');
+-      note.className = 'pm-tile-note';
+-      note.textContent = description;
++      const note = buildSpan('pm-tile-note', description);
+       btn.element.appendChild(note);
+       tiles.appendChild(btn.element);
+     };
+@@ -254,9 +245,7 @@ export class PauseMenu implements OverlayHandle {
+     footer.className = 'pm-footer';
+     const bgmRow = document.createElement('div');
+     bgmRow.className = 'pm-volume ui-surface-inset';
+-    const bgmLabel = document.createElement('span');
+-    bgmLabel.className = 'k';
+-    bgmLabel.textContent = 'BGM 音量';
++    const bgmLabel = buildSpan('k', 'BGM 音量');
+     bgmRow.append(bgmLabel, this.bgmSlider.element, this.bgmMute.element);
+     const quitBtn = new Button('タイトル画面に戻る', () => this.callbacks?.onQuitToTitle());
+     quitBtn.element.classList.add('pm-quit');
+diff --git a/src/hud-kit/windows/property-window-items.ts b/src/hud-kit/windows/property-window-items.ts
+index 96a6ddc26..d6c2cad28 100644
+--- a/src/hud-kit/windows/property-window-items.ts
++++ b/src/hud-kit/windows/property-window-items.ts
+@@ -3,7 +3,7 @@
+ // 判定(dispatchShortcut)も併せて持つ。
+ import { shortcutKeyLabel } from '../dom-elements';
+ import { isCoarsePointer } from '../../input-devices/pointer-precision';
+-import { bindActivation, expandHitTarget, stopDragPropagation } from '../widgets/widget-base';
++import { bindActivation, buildSpan, expandHitTarget, stopDragPropagation } from '../widgets/widget-base';
+ import type { PropertyWindowItem } from './property-window-content';
+ 
+ export class PropertyWindowItems<A extends string = string> {
+@@ -40,15 +40,14 @@ export class PropertyWindowItems<A extends string = string> {
+       row.classList.toggle('on', it.selected === true);
+       row.classList.toggle('disabled', it.disabled === true);
+       row.setAttribute('aria-disabled', String(it.disabled === true));
+-      const label = document.createElement('span');
+-      label.className = 'w-hit prop-window-item-label';
+-      label.textContent = it.label;
++      const label = buildSpan('w-hit prop-window-item-label', it.label);
+       expandHitTarget(label);
+       row.appendChild(label);
+       if (it.shortcut) {
+-        const shortcut = document.createElement('span');
+-        shortcut.className = 'prop-window-item-shortcut editorial-index-status';
+-        shortcut.textContent = shortcutKeyLabel(it.shortcut, isCoarsePointer());
++        const shortcut = buildSpan(
++          'prop-window-item-shortcut editorial-index-status',
++          shortcutKeyLabel(it.shortcut, isCoarsePointer()),
++        );
+         row.appendChild(shortcut);
+       }
+       stopDragPropagation(row);
+diff --git a/src/hud-kit/windows/property-window-related-items.ts b/src/hud-kit/windows/property-window-related-items.ts
+index 3f03a5864..a4107dfb4 100644
+--- a/src/hud-kit/windows/property-window-related-items.ts
++++ b/src/hud-kit/windows/property-window-related-items.ts
+@@ -1,6 +1,8 @@
+ // 関連物体を折りたたみ一覧で表示し、選択操作をコールバックへ返す。
+ import { COLLAPSE_COLLAPSED_GLYPH, COLLAPSE_EXPANDED_GLYPH, DomLongPress } from '../widgets';
+-import { bindActivation, bindKeyboardActivation, expandHitTarget, stopDragPropagation } from '../widgets/widget-base';
++import {
++  bindActivation, bindKeyboardActivation, buildSpan, expandHitTarget, stopDragPropagation,
++} from '../widgets/widget-base';
+ import type { ReclampingWindow } from './draggable-window';
+ import type { PropertyWindowRelatedItem } from './property-window-content';
+ 
+@@ -43,8 +45,7 @@ export class PropertyWindowRelatedItems {
+     titleEl.setAttribute('role', 'button');
+     titleEl.tabIndex = 0;
+     titleEl.setAttribute('aria-expanded', String(this.expanded));
+-    const titleLabel = document.createElement('span');
+-    titleLabel.className = 'w-hit';
++    const titleLabel = buildSpan('w-hit', '');
+     expandHitTarget(titleLabel);
+     titleEl.appendChild(titleLabel);
+     stopDragPropagation(titleEl);
+@@ -63,9 +64,7 @@ export class PropertyWindowRelatedItems {
+       row.dataset['index'] = String(index++).padStart(2, '0');
+       row.setAttribute('role', 'button');
+       row.tabIndex = 0;
+-      const rowLabel = document.createElement('span');
+-      rowLabel.className = 'w-hit';
+-      rowLabel.textContent = it.label;
++      const rowLabel = buildSpan('w-hit', it.label);
+       expandHitTarget(rowLabel);
+       row.appendChild(rowLabel);
+       row.title = 'ダブルクリック: フォーカス · 右クリック: プロパティ';
+diff --git a/src/hud-kit/windows/property-window.ts b/src/hud-kit/windows/property-window.ts
+index 186354968..fa042c2e2 100644
+--- a/src/hud-kit/windows/property-window.ts
++++ b/src/hud-kit/windows/property-window.ts
+@@ -15,6 +15,7 @@ import { PropertyWindowRename } from './property-window-rename';
+ import type {
+   PropertyRow, PropertyWindowContent, PropertyWindowItem, PropertyWindowRelatedItem,
+ } from './property-window-content';
++import { buildSpan } from '../widgets/widget-base';
+ 
+ const STYLE = `
+ #hud .prop-window-title-input {
+@@ -251,12 +252,8 @@ export class PropertyWindow<A extends string = string> {
+ 
+     const kind = document.createElement('div');
+     kind.className = 'prop-window-kind';
+-    const kindCode = document.createElement('span');
+-    kindCode.className = 'prop-window-kind-code';
+-    kindCode.textContent = content.kindCode ?? 'DAT';
+-    const kindLabel = document.createElement('span');
+-    kindLabel.className = 'prop-window-kind-label';
+-    kindLabel.textContent = content.kindLabel ?? 'TECHNICAL SHEET';
++    const kindCode = buildSpan('prop-window-kind-code', content.kindCode ?? 'DAT');
++    const kindLabel = buildSpan('prop-window-kind-label', content.kindLabel ?? 'TECHNICAL SHEET');
+     kind.append(kindCode, kindLabel);
+     this.win.body.appendChild(kind);
+ 
+diff --git a/src/launcher/save-browser/save-browser.ts b/src/launcher/save-browser/save-browser.ts
+index e4800ff9c..f4aa24d81 100644
+--- a/src/launcher/save-browser/save-browser.ts
++++ b/src/launcher/save-browser/save-browser.ts
+@@ -7,7 +7,7 @@ import { SYSTEM_MODAL_GROUP } from '../../hud-kit/overlay-manager';
+ import type { OverlayHandle, OverlayManager } from '../../hud-kit/overlay-manager';
+ import { ConfirmationOverlay } from '../../hud-kit/windows/confirmation-overlay';
+ import { TextPromptOverlay } from '../../hud-kit/windows/text-prompt-overlay';
+-import { CloseButton, TabBar } from '../../hud-kit/widgets';
++import { buildSpan, CloseButton, TabBar } from '../../hud-kit/widgets';
+ import { injectOnce } from '../../hud-kit/inject-style';
+ import { injectCommonUiStyle } from '../../hud-kit/style/common-ui-style';
+ import { MQ_COMPACT } from '../../hud-kit/breakpoints';
+@@ -163,12 +163,8 @@ export class SaveBrowser implements OverlayHandle {
+     const kicker = document.createElement('div');
+     kicker.className = 'sb-kicker';
+     kicker.innerHTML = '<span class="sb-code">ARC</span><span>MISSION ARCHIVE</span>';
+-    const title = document.createElement('span');
+-    title.className = 'sb-title';
+-    title.textContent = 'MISSION ARCHIVE';
+-    const subtitle = document.createElement('span');
+-    subtitle.className = 'sb-subtitle';
+-    subtitle.textContent = 'SAVE SLOTS / SNAPSHOT HISTORY';
++    const title = buildSpan('sb-title', 'MISSION ARCHIVE');
++    const subtitle = buildSpan('sb-subtitle', 'SAVE SLOTS / SNAPSHOT HISTORY');
+     heading.append(kicker, title, subtitle);
+     header.appendChild(heading);
+     const closeBtn = new CloseButton(() => this.close());
+diff --git a/src/launcher/save-browser/slot-pane.ts b/src/launcher/save-browser/slot-pane.ts
+index 0935e48a1..7a9109563 100644
+--- a/src/launcher/save-browser/slot-pane.ts
++++ b/src/launcher/save-browser/slot-pane.ts
+@@ -2,7 +2,7 @@
+ import type { SaveSlotMeta } from '../save/slot-data';
+ import { fmtDateTime } from '../../hud-kit/format';
+ import { Button } from '../../hud-kit/widgets';
+-import { bindActivation } from '../../hud-kit/widgets/widget-base';
++import { bindActivation, buildSpan } from '../../hud-kit/widgets/widget-base';
+ import { injectOnce } from '../../hud-kit/inject-style';
+ import { MQ_COMPACT } from '../../hud-kit/breakpoints';
+ import { mainBtn, smallBtn, stageLabel } from './save-browser-ui';
+@@ -107,13 +107,12 @@ function buildSlotRow(
+   // 名前と、最後に遊んだステージ・日時・保有件数の要約を1行で並べる。
+   const info = document.createElement('div');
+   info.className = 'sb-slot-info';
+-  const name = document.createElement('span');
+-  name.className = 'sb-slot-name';
+-  name.textContent = s.name;
+-  const meta = document.createElement('span');
+-  meta.className = 'sb-slot-meta';
++  const name = buildSpan('sb-slot-name', s.name);
+   const lastStage = s.lastRun === null ? '未プレイ' : stageLabel(s.lastRun.stageId);
+-  meta.textContent = `${active ? 'ACTIVE · ' : ''}${lastStage} · ${fmtDateTime(s.lastPlayedAtReal / 1000)} · ${totalSnapshots} SNAPSHOTS`;
++  const meta = buildSpan(
++    'sb-slot-meta',
++    `${active ? 'ACTIVE · ' : ''}${lastStage} · ${fmtDateTime(s.lastPlayedAtReal / 1000)} · ${totalSnapshots} SNAPSHOTS`,
++  );
+   info.append(name, meta);
+   row.appendChild(info);
+ 
+diff --git a/src/launcher/start-epoch-form.ts b/src/launcher/start-epoch-form.ts
+index 94e73b4df..497740203 100644
+--- a/src/launcher/start-epoch-form.ts
++++ b/src/launcher/start-epoch-form.ts
+@@ -1,6 +1,6 @@
+ // クリエイティブモードの開始日時の入力欄(GAME.md 9.0)。年/月/日/時/分の5欄を持ち、
+ // 有効な日時のときだけ開始ボタンを押せる。開始すると、入力した日時をランの元期として通知する。
+-import { Button, ValueInput } from '../hud-kit/widgets';
++import { Button, buildSpan, ValueInput } from '../hud-kit/widgets';
+ import { calendarDateToJulianDate, julianDateToCalendarDate, parseCalendarDate } from '../physics/time';
+ import type { StageClass } from '../game/stages/stage-types';
+ import type { TdbJulianDate } from '../physics/time';
+@@ -39,8 +39,7 @@ export class StartEpochForm {
+     this.inputs = FIELD_LABELS.map((label) => {
+       const field = document.createElement('label');
+       field.className = 'ss-datetime-field';
+-      const span = document.createElement('span');
+-      span.textContent = label;
++      const span = buildSpan('', label);
+       const input = new ValueInput({ type: 'number', step: 1 }, () => this.validate());
+       input.element.addEventListener('input', () => this.validate());
+       field.append(span, input.element);
+-- 
+2.43.0
+

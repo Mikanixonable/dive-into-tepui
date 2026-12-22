@@ -1,0 +1,121 @@
+From f297e0ff4954f6716a1821167ff19195bd1bfcbe Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Fri, 18 Dec 2026 04:54:41 +0000
+Subject: [PATCH 19/82] =?UTF-8?q?refactor(hud):=20=E3=83=87=E3=83=90?=
+ =?UTF-8?q?=E3=83=83=E3=82=B0=E6=83=85=E5=A0=B1=E7=AA=93=E3=81=AE=E5=B9=B3?=
+ =?UTF-8?q?=E5=9D=87=E3=83=BB=E6=9C=80=E5=A4=A7=E8=A1=8C=E3=81=A8=E7=B5=B1?=
+ =?UTF-8?q?=E8=A8=88=E5=88=9D=E6=9C=9F=E5=8C=96=E3=82=92=E9=9B=86=E7=B4=84?=
+ =?UTF-8?q?=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+update/sync 区間行は key 接頭辞・ラベル表・group だけが違い、GPU パス行も同じ平均・最大の形式だったため avgMaxRow へ寄せた。open/flush で完全一致していた統計初期化の列は resetAllStats へ寄せた。表示文字列・key・group・初期化対象は不変。
+---
+ src/game/hud/windows/debug-info-window.ts | 58 +++++++----------------
+ 1 file changed, 18 insertions(+), 40 deletions(-)
+
+diff --git a/src/game/hud/windows/debug-info-window.ts b/src/game/hud/windows/debug-info-window.ts
+index 81cc091fe..6c64b5417 100644
+--- a/src/game/hud/windows/debug-info-window.ts
++++ b/src/game/hud/windows/debug-info-window.ts
+@@ -177,15 +177,7 @@ export class DebugInfoWindow {
+       return;
+     }
+     // 閉じている間は計測が止まっているので、集計期間はここから数え直す。
+-    this.resetStats(this.updateStats);
+-    this.resetStats(this.syncStats);
+-    this.resetStats(this.renderStats);
+-    this.resetStats(this.drawCallStats);
+-    this.resetStats(this.triangleStats);
+-    for (const s of this.sectionStats) this.resetStats(s);
+-    for (const s of this.syncSectionStats) this.resetStats(s);
+-    for (const s of this.gpuStats) this.resetStats(s);
+-    for (const s of this.rateStats) this.resetStats(s);
++    this.resetAllStats();
+     this.sections.enabled = true;
+     this.syncSections.enabled = true;
+     this.gpu.enabled = true;
+@@ -276,6 +268,16 @@ export class DebugInfoWindow {
+     stats.samples.length = 0;
+   }
+ 
++  // 全ての統計を初期化する。
++  private resetAllStats(): void {
++    for (const s of [this.updateStats, this.syncStats, this.renderStats, this.drawCallStats, this.triangleStats]) {
++      this.resetStats(s);
++    }
++    for (const stats of [this.sectionStats, this.syncSectionStats, this.gpuStats, this.rateStats]) {
++      for (const s of stats) this.resetStats(s);
++    }
++  }
++
+   // フェーズ1つ分の avg/p95/max 行。
+   private phaseRow(key: string, label: string, stats: PhaseStats, frames: number): PropertyRow {
+     const sorted = [...stats.samples].sort((a, b) => a - b);
+@@ -301,45 +303,21 @@ export class DebugInfoWindow {
+     this.rows = this.buildRows(counts, n, now - this.lastFlush);
+     if (this.activeTab === 'metrics') this.win.syncRows(this.rows);
+     // 次の集計期間へ向けてリセットする。
+-    this.resetStats(this.updateStats);
+-    this.resetStats(this.syncStats);
+-    this.resetStats(this.renderStats);
+-    this.resetStats(this.drawCallStats);
+-    this.resetStats(this.triangleStats);
+-    for (const s of this.sectionStats) this.resetStats(s);
+-    for (const s of this.syncSectionStats) this.resetStats(s);
+-    for (const s of this.gpuStats) this.resetStats(s);
+-    for (const s of this.rateStats) this.resetStats(s);
++    this.resetAllStats();
+     this.frames = 0;
+     this.lastFlush = now;
+   }
+ 
+-  // update の区間1つ分の平均・最大の行。通らなかった区間も 0.0ms として出す。
+-  private sectionRow(index: number, stats: PhaseStats, frames: number): PropertyRow {
+-    const label = SECTION_LABELS[index] ?? 'その他';
+-    return {
+-      key: `usec-${index}`, label, group: 'update内訳',
+-      value: `${barText(stats.sum / frames)} max ${stats.max.toFixed(1)}`,
+-    };
+-  }
+-
+-  // sync の区間1つ分の平均・最大の行。形式は update 内訳と同じ。
+-  private syncSectionRow(index: number, stats: PhaseStats, frames: number): PropertyRow {
+-    const label = SYNC_SECTION_LABELS[index] ?? 'その他';
+-    return {
+-      key: `ssec-${index}`, label, group: 'sync内訳',
+-      value: `${barText(stats.sum / frames)} max ${stats.max.toFixed(1)}`,
+-    };
++  // 平均・最大の行。通らなかった区間も 0.0ms として出す。
++  private avgMaxRow(key: string, label: string, group: string, stats: PhaseStats, frames: number): PropertyRow {
++    return { key, label, group, value: `${barText(stats.sum / frames)} max ${stats.max.toFixed(1)}` };
+   }
+ 
+   // 描画パス1つ分の GPU 時間の行。時刻印がまだ届いていない間は取得中と出す。
+   private gpuPassRow(index: number, stats: PhaseStats, frames: number): PropertyRow {
+     const label = `GPU ${GPU_PASS_LABELS[index] ?? index}`;
+     if (!this.gpu.supported) return { key: `gpu-${index}`, label, group: '描画', value: '未対応' };
+-    return {
+-      key: `gpu-${index}`, label, group: '描画',
+-      value: `${barText(stats.sum / frames)} max ${stats.max.toFixed(1)}`,
+-    };
++    return this.avgMaxRow(`gpu-${index}`, label, '描画', stats, frames);
+   }
+ 
+   // 集計期間 elapsedMs / frames 本のフレームから、窓に並べる行一式を組む。
+@@ -372,9 +350,9 @@ export class DebugInfoWindow {
+       this.phaseRow('sync', 'sync', this.syncStats, frames),
+       this.phaseRow('render', 'render', this.renderStats, frames),
+ 
+-      ...this.sectionStats.map((s, i) => this.sectionRow(i, s, frames)),
++      ...this.sectionStats.map((s, i) => this.avgMaxRow(`usec-${i}`, SECTION_LABELS[i] ?? 'その他', 'update内訳', s, frames)),
+ 
+-      ...this.syncSectionStats.map((s, i) => this.syncSectionRow(i, s, frames)),
++      ...this.syncSectionStats.map((s, i) => this.avgMaxRow(`ssec-${i}`, SYNC_SECTION_LABELS[i] ?? 'その他', 'sync内訳', s, frames)),
+ 
+       ...this.gpuStats.map((s, i) => this.gpuPassRow(i, s, frames)),
+       this.countRow('draw-calls', 'draw calls', '描画', this.drawCallStats, frames),
+-- 
+2.43.0
+

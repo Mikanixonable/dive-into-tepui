@@ -1,0 +1,213 @@
+From c3d0139d72f99d7e6de24876193ed736c7517405 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Mon, 21 Dec 2026 23:04:57 +0000
+Subject: [PATCH 67/82] =?UTF-8?q?refactor:=20=E5=8F=82=E7=85=A7=E3=82=BC?=
+ =?UTF-8?q?=E3=83=AD=E3=81=AE=E5=85=AC=E9=96=8B=E3=83=BB=E4=BF=9D=E8=AD=B7?=
+ =?UTF-8?q?=E3=83=A1=E3=83=B3=E3=83=905=E4=BB=B6=E3=82=92=E9=99=A4?=
+ =?UTF-8?q?=E5=8E=BB=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Conductor.elapsedSec、PanelChrome.setSummary、BakedField.readCenterTexel、ShipCapabilities.propellantKg、DynamicMotion.setMassProperties は src/tests/tools のどこからも呼ばれていない(型情報の参照解析と .名前 の grep で実測)
+- setSummary に付随する要約要素と is-summary の CSS、elapsedSec / setMassProperties でだけ使っていた import も合わせて除去
+- 要約要素は常時空で display:none だったため見た目は不変
+---
+ src/audio/bgm/conductor.ts           | 12 ++----------
+ src/game/dynamic/dynamic-motion.ts   | 11 +----------
+ src/game/hud/panel-chrome.ts         | 20 +++++---------------
+ src/game/hud/style/skeleton-style.ts |  3 +--
+ src/game/ship/ship-capabilities.ts   | 10 ----------
+ src/render/baked-field.ts            | 15 ---------------
+ 6 files changed, 9 insertions(+), 62 deletions(-)
+
+diff --git a/src/audio/bgm/conductor.ts b/src/audio/bgm/conductor.ts
+index d986b8924..be61d3d66 100644
+--- a/src/audio/bgm/conductor.ts
++++ b/src/audio/bgm/conductor.ts
+@@ -1,10 +1,10 @@
+ // BGM 再生の進行管理。再生トラックの選択・遷移タイミング制御、および先読み発音スケジューリングを行う。
+ // トラックごとの個別発音処理は TrackPlayback が担当する。
+-import { clamp, positiveModulo } from '../../math/scalar';
++import { clamp } from '../../math/scalar';
+ import { BGM_TRACKS } from './tracks/tracks';
+ import { createComposer } from './composer-factory';
+ import { TrackPlayback } from './track-playback';
+-import { stepAtTime, trackCycleDurationSec } from './track-cycle';
++import { stepAtTime } from './track-cycle';
+ 
+ const START_DELAY_SEC = 0.15; // 再生開始から最初のステップまでの余裕
+ const FADE_IN_SEC = 4;
+@@ -35,14 +35,6 @@ export class Conductor {
+     return this.playback !== null;
+   }
+ 
+-  // 現在トラックの1サイクル内における経過秒数。周回概念を持たないトラック（antipode）では 0。
+-  public get elapsedSec(): number {
+-    const duration = trackCycleDurationSec(BGM_TRACKS[this.trackIdx]!);
+-    if (duration <= 0) return 0;
+-    const elapsed = this.ctx.currentTime - this.trackStartTime;
+-    return positiveModulo(elapsed, duration);
+-  }
+-
+   // 曲を開いて刻み始める。trackIdx を省くと無作為に選ぶ。
+   public start(trackIdx?: number): void {
+     if (BGM_TRACKS.length === 0) return;
+diff --git a/src/game/dynamic/dynamic-motion.ts b/src/game/dynamic/dynamic-motion.ts
+index 668c1646f..d2c1e051e 100644
+--- a/src/game/dynamic/dynamic-motion.ts
++++ b/src/game/dynamic/dynamic-motion.ts
+@@ -2,7 +2,7 @@ import { Q_IDENTITY } from '../../math/quat';
+ import { hitsSphere, type Ray } from '../../math/ray';
+ import type { SphereHit } from '../../math/triangle-mesh';
+ import type { ContactGeometry } from '../../physics/collision-response';
+-import { sameVec, type Vec3, v3 } from '../../math/vec3';
++import { type Vec3, v3 } from '../../math/vec3';
+ import { type Attitude, type RotatingFrame, stepAttitude, stepAttitudeInFrame } from '../../physics/attitude';
+ import { localOrbitPeriod } from '../../physics/attractor';
+ import type { CelestialBody } from '../../physics/celestial-body';
+@@ -261,15 +261,6 @@ export class DynamicMotion {
+     this.invalidatePrediction();
+   }
+ 
+-  // 質量 mass [kg] と主慣性モーメント inertia を置き換え、変わったなら予測弧を捨てる(弾道係数が
+-  // 質量で変わる)。構成で質量の決まる継承先は、構成を変えたときに呼ぶこと。
+-  protected setMassProperties(mass: number, inertia: Vec3): void {
+-    if (mass === this._mass && sameVec(inertia, this._att.inertia)) return;
+-    this._mass = mass;
+-    this._att = { ...this._att, inertia };
+-    this.invalidatePrediction();
+-  }
+-
+   // pos に置いた判定形状へ ray が当たるか。既定の形状は半径 radius の球。
+   public intersectsRay(ray: Ray, pos: Vec3): boolean {
+     const custom = this.behavior.hitBodyByRay;
+diff --git a/src/game/hud/panel-chrome.ts b/src/game/hud/panel-chrome.ts
+index 5cbb1e737..7124d7375 100644
+--- a/src/game/hud/panel-chrome.ts
++++ b/src/game/hud/panel-chrome.ts
+@@ -107,14 +107,13 @@ export class PanelChrome {
+   public readonly el: HTMLElement;
+   public readonly titleEl: HTMLHeadingElement;
+   public readonly body: HTMLElement;
+-  // 見出しの補足と、畳んだときの要約。setMeta / setSummary で書く。
++  // 見出しの補足。setMeta で書く。
+   private readonly metaEl: HTMLElement;
+-  private readonly summaryEl: HTMLElement;
+   // 折りたたみ配線の購読解除。dispose で呼ぶ。
+   private readonly unsubscribeCollapse: () => void;
+ 
+   // parent の子として id のパネルを組む。見出しは [記号][題名] ……… [補足][開閉] の並びで、code が記号、
+-  // title が題名。補足は `${id}-meta`、畳んだときの要約は `${id}-summary` の data-id で引ける。
++  // title が題名。補足は `${id}-meta` の data-id で引ける。
+   // 折りたたみ状態は現在のビューでのこの id の保存値、無ければ defaultCollapsed。
+   // persistent は見出しと本文のあいだへ置き、畳んでも残る内容(検索・絞り込みなど)。
+   public constructor(
+@@ -127,7 +126,7 @@ export class PanelChrome {
+     this.el.dataset['id'] = id;
+     this.el.className = 'panel panel-chrome';
+ 
+-    // 見出し行(記号・題名・補足・畳んだときの要約)と本文を組む。開閉ボタンは配線時に末尾へ足される。
++    // 見出し行(記号・題名・補足)と本文を組む。開閉ボタンは配線時に末尾へ足される。
+     const head = document.createElement('div');
+     head.className = 'ui-head';
+     const codeEl = document.createElement('span');
+@@ -139,13 +138,9 @@ export class PanelChrome {
+     const metaEl = document.createElement('span');
+     metaEl.className = 'ui-head-meta';
+     metaEl.dataset['id'] = `${id}-meta`;
+-    const summaryEl = document.createElement('span');
+-    summaryEl.className = 'ui-head-meta is-summary';
+-    summaryEl.dataset['id'] = `${id}-summary`;
+-    head.append(codeEl, this.titleEl, metaEl, summaryEl);
++    head.append(codeEl, this.titleEl, metaEl);
+     this.el.appendChild(head);
+     this.metaEl = metaEl;
+-    this.summaryEl = summaryEl;
+ 
+     if (persistent !== undefined) this.el.appendChild(persistent);
+ 
+@@ -188,16 +183,11 @@ export class PanelChrome {
+     this.el.classList.toggle('hidden', hidden);
+   }
+ 
+-  // 見出しの補足へ text を書く。畳んだときは補足が隠れ、要約が代わりに出る。
++  // 見出しの補足へ text を書く。畳んだときは補足が隠れる。
+   public setMeta(text: string): void {
+     this.metaEl.textContent = text;
+   }
+ 
+-  // 畳んだときに見出しへ出す要約を text にする。空なら畳んだときに補足は出ない。
+-  public setSummary(text: string): void {
+-    this.summaryEl.textContent = text;
+-  }
+-
+   // 折りたたみ配線の購読をやめ、パネル要素を取り除く。常設パネルは破棄されないので呼ばない。
+   public dispose(): void {
+     this.unsubscribeCollapse();
+diff --git a/src/game/hud/style/skeleton-style.ts b/src/game/hud/style/skeleton-style.ts
+index be969ecdc..953e84a4e 100644
+--- a/src/game/hud/style/skeleton-style.ts
++++ b/src/game/hud/style/skeleton-style.ts
+@@ -126,10 +126,9 @@ ${opaqueGlassFallbackStyle('#hud-topbar, #hud-map-scale, #hud-chase-reset, #hud-
+ #hud .ui-head-meta {
+   color: var(--role-label); font-size: var(--font-xxs); font-variant-numeric: tabular-nums; white-space: nowrap;
+ }
+-#hud .ui-head-meta:empty, #hud .ui-head-meta.is-summary { display: none; }
++#hud .ui-head-meta:empty { display: none; }
+ #hud .panel:has(> .panel-chrome-body.collapsed) .ui-head { margin-bottom: 0; }
+ #hud .panel:has(> .panel-chrome-body.collapsed) .ui-head-meta { display: none; }
+-#hud .panel:has(> .panel-chrome-body.collapsed) .ui-head-meta.is-summary:not(:empty) { display: inline; }
+ /* 本文の幅(レールの幅)で主読み値の並びを切り替えるため、本文を幅の基準にする。 */
+ #hud .panel-chrome-body { container-type: inline-size; }
+ #hud .row { display: flex; justify-content: space-between; gap: var(--space-5); }
+diff --git a/src/game/ship/ship-capabilities.ts b/src/game/ship/ship-capabilities.ts
+index ce1c35f66..dcc003fb7 100644
+--- a/src/game/ship/ship-capabilities.ts
++++ b/src/game/ship/ship-capabilities.ts
+@@ -128,16 +128,6 @@ export class ShipCapabilities {
+     return this.assembly.consumeFuel(kind, amount);
+   }
+ 
+-  // kind の燃料タンクに残っている推進剤の質量 [kg]。表示単位を各タンクの fuelMassPerUnit で換算する。
+-  public propellantKg(kind: FuelKind): number {
+-    let kg = 0;
+-    for (const module of this.modules('tank', true)) {
+-      if (module.fuelKind !== kind) continue;
+-      kg += module.fuel * (this.assembly.definition(module.id)?.abilities.fuelMassPerUnit ?? 1);
+-    }
+-    return kg;
+-  }
+-
+   // kind の燃料 1 unit あたりの質量 [kg/unit]。残量に応じた加重平均で、空なら容量に応じた加重平均、
+   // タンクがなければ 1。
+   public fuelMassPerUnit(kind: FuelKind): number {
+diff --git a/src/render/baked-field.ts b/src/render/baked-field.ts
+index 8fc1c96b8..7675c2dcd 100644
+--- a/src/render/baked-field.ts
++++ b/src/render/baked-field.ts
+@@ -83,21 +83,6 @@ export class BakedField {
+     return texture(this.target.textures[output]!, this.projection.uvAt(direction)).level(level);
+   }
+ 
+-  // 写しの中心 texel 1 個を CPU へ読み戻す。半精度 RGBA の 4 成分を、半精度の
+-  // ビット列のまま返す。中心は投影のちょうど真ん中なので、uv の向きは結果に効かない。
+-  public async readCenterTexel(renderer: WebGPURenderer): Promise<Uint16Array> {
+-    const x = Math.floor(this.projection.width / 2);
+-    const y = Math.floor(this.projection.height / 2);
+-    const pixels = await renderer.readRenderTargetPixelsAsync(this.target, x, y, 1, 1);
+-    const half = pixels instanceof Uint16Array
+-      ? pixels
+-      : new Uint16Array(pixels.buffer, pixels.byteOffset, pixels.byteLength / 2);
+-    if (half.length < 4) {
+-      throw new Error(`readCenterTexel: expected 4 half-float components, got ${half.length}`);
+-    }
+-    return half;
+-  }
+-
+   // 保持している GPU 資源を解放する。
+   public dispose(): void {
+     this.target.dispose();
+-- 
+2.43.0
+

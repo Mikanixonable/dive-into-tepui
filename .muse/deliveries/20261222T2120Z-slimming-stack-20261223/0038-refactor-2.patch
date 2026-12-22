@@ -1,0 +1,232 @@
+From 9c0e0ae1b302fd2b04eaff39382a12c4a7654676 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sat, 19 Dec 2026 18:57:11 +0000
+Subject: [PATCH 38/82] =?UTF-8?q?refactor:=20=E8=BB=8C=E9=81=93=E3=82=AC?=
+ =?UTF-8?q?=E3=82=A4=E3=83=892=E3=83=A2=E3=83=87=E3=83=AB=E3=81=AE?=
+ =?UTF-8?q?=E5=89=AF=E5=A4=A9=E4=BD=93=E3=83=95=E3=83=AC=E3=83=BC=E3=83=A0?=
+ =?UTF-8?q?=E8=A7=A3=E6=B1=BA=E3=81=A8=E5=8F=82=E7=85=A7=E7=B7=9A=E3=82=B9?=
+ =?UTF-8?q?=E3=82=BF=E3=82=A4=E3=83=AB=E3=82=92=E4=B8=80=E6=9C=AC=E5=8C=96?=
+ =?UTF-8?q?=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../orbit-guide/orbit-guide-frame.ts          | 17 ++++++++
+ .../orbit-guide/orbit-guide-model.ts          | 39 +++++--------------
+ .../orbit-guide/zero-velocity-model.ts        | 19 +++------
+ src/render/lines/line-style.ts                |  5 +++
+ 4 files changed, 38 insertions(+), 42 deletions(-)
+ create mode 100644 src/game/celestial/orbit-guide/orbit-guide-frame.ts
+
+diff --git a/src/game/celestial/orbit-guide/orbit-guide-frame.ts b/src/game/celestial/orbit-guide/orbit-guide-frame.ts
+new file mode 100644
+index 000000000..4794ea205
+--- /dev/null
++++ b/src/game/celestial/orbit-guide/orbit-guide-frame.ts
+@@ -0,0 +1,17 @@
++// 軌道ガイドが描く CR3BP 系について、副天体まわりの量を組むための ECI 値一式を解決する。
++import { OrbitingMotion } from '../../../physics/celestial-motion';
++import { secondaryFrameOf, type SecondaryFrame } from '../../../physics/lagrange';
++import { guideSecondary } from '../../../physics/orbit-guide';
++import type { CatalogSystemId } from '../../../physics/orbit-catalog';
++import type { CelestialBodies } from '../celestial-bodies';
++
++// 系の副天体まわりの CR3BP 量を組むための、時刻 t の ECI 値一式。副天体が星系に居ない・
++// 公転していない・主天体が引けないなら null(その系のガイドは描かない)。
++export function guideSecondaryFrameOf(
++  celestialBodies: CelestialBodies, system: CatalogSystemId, t: number,
++): SecondaryFrame | null {
++  const motion = celestialBodies.findMotion(guideSecondary(system));
++  return motion instanceof OrbitingMotion
++    ? secondaryFrameOf(celestialBodies.celestialMotions, t, motion, t)
++    : null;
++}
+diff --git a/src/game/celestial/orbit-guide/orbit-guide-model.ts b/src/game/celestial/orbit-guide/orbit-guide-model.ts
+index 384655577..63adfeb6c 100644
+--- a/src/game/celestial/orbit-guide/orbit-guide-model.ts
++++ b/src/game/celestial/orbit-guide/orbit-guide-model.ts
+@@ -1,15 +1,14 @@
+ // マップビューのガイドとして描く、CR3BP 周期軌道族(ハロー・リヤプノフ・DRO 等)・リサジュー
+ // 軌道・地球専用の参照軌道の宣言を、軌道ガイド設定と表示時刻から組む。
+-import { OrbitingMotion } from '../../../physics/celestial-motion';
+-import { type CollinearPoint, type SecondaryFrame, secondaryFrameOf } from '../../../physics/lagrange';
++import type { CollinearPoint } from '../../../physics/lagrange';
+ import type { CelestialBodies } from '../celestial-bodies';
+ import type { Vec3 } from '../../../math/vec3';
+ import {
+-  catalogLoop, dawnDuskGuideLoop, type GuideLoop, guideSecondary, lissajousLoop,
++  catalogLoop, dawnDuskGuideLoop, type GuideLoop, lissajousLoop,
+   molniyaGuideLoop, sunSyncRepeatGroundTrackLoop, tundraGuideLoop,
+ } from '../../../physics/orbit-guide';
+ import type { CatalogSystemId } from '../../../physics/orbit-catalog';
+-import { LINE_RENDER_ORDER, type LineStyle } from '../../../render/lines/line-style';
++import { referenceLineStyle, type LineStyle } from '../../../render/lines/line-style';
+ import type { RenderStyle } from '../../../render/render-style';
+ import type { ViewMode } from '../../view/view-mode';
+ import { SCHEMATIC_LINE } from '../../../render/schematic-style';
+@@ -20,6 +19,7 @@ import type { GuideKindSettings, OrbitGuideSettings } from '../../viewer/orbit-g
+ import { GUIDE_SYSTEMS, type GuideGroupId } from './orbit-guide-groups';
+ import { combinedCandidateIds, parseGuideKindId } from './orbit-guide-kind-ids';
+ import { OrbitGuideCatalog } from './orbit-guide-catalog';
++import { guideSecondaryFrameOf } from './orbit-guide-frame';
+ import type { CelestialBody } from '../../../physics/celestial-body';
+ import type { DirectionMarkerMode } from '../../../render/celestial/orbit-guide/direction-markers';
+ 
+@@ -93,11 +93,6 @@ interface LineVisual {
+   readonly colorAt?: GuideLineDisplay['colorAt'];
+ }
+ 
+-// ガイド線の見た目。線ごとに変わるのは色と不透明度だけで、重なり順は全て参照線の位置。
+-function lineStyle(color: number, opacity: number): LineStyle {
+-  return { color, opacity, renderOrder: LINE_RENDER_ORDER.reference };
+-}
+-
+ // 線1本ぶんの、表示時刻に依らない識別情報。
+ function lineEntry(
+   family: GuideLineFamily, index: number, maxVertices: number | null,
+@@ -289,7 +284,7 @@ export class OrbitGuideModel {
+     // リサジュー軌道は、系の共線点まわりに振幅・位相・周回数から組む。
+     if (entry.source === 'lissajous') {
+       const l = settings.lissajous;
+-      const system = this.guideFrameOf(entry.system, t);
++      const system = guideSecondaryFrameOf(this.celestialBodies, entry.system, t);
+       if (system === null) return null;
+       return lissajousLoop(
+         system, entry.point,
+@@ -303,25 +298,11 @@ export class OrbitGuideModel {
+     const system = this.catalog.systemFor(entry.system);
+     if (!system) return null;
+     const s = sValueFor(kind, entry.index);
+-    const secondary = this.guideFrameOf(entry.system, t);
++    const secondary = guideSecondaryFrameOf(this.celestialBodies, entry.system, t);
+     if (secondary === null) return null;
+     return catalogLoop(secondary, system, entry.familyId, s);
+   }
+ 
+-  // 系の副天体まわりの CR3BP 量を組むための、その時刻の ECI 値一式。副天体が居ない・
+-  // 公転していない・主天体が引けないなら null(その系のガイドは描かない)。
+-  private guideFrameOf(system: CatalogSystemId, t: number): SecondaryFrame | null {
+-    const motion = this.guideSecondaryOf(system);
+-    return motion === null ? null
+-      : secondaryFrameOf(this.celestialBodies.celestialMotions, t, motion, t);
+-  }
+-
+-  // 系の副天体の運動。星系に居ない・公転していないなら null(その系のガイドは描かない)。
+-  private guideSecondaryOf(system: CatalogSystemId): OrbitingMotion | null {
+-    const motion = this.celestialBodies.findMotion(guideSecondary(system));
+-    return motion instanceof OrbitingMotion ? motion : null;
+-  }
+-
+   // 地球専用参照軌道1本の、時刻 t の曲線。地球を持たない星系では null(描かない)。
+   private referenceLoop(kind: ReferenceOrbitKind, t: number, settings: OrbitGuideSettings): GuideLoop | null {
+     const earth = this.earthMotion();
+@@ -386,7 +367,7 @@ export class OrbitGuideModel {
+         : entry.source === 'reference' ? settings[entry.familyId] : effectiveKind(settings, entry.familyId);
+       if (!kindSettings?.on) return null;
+       return {
+-        style: lineStyle(SCHEMATIC_LINE, 1),
++        style: referenceLineStyle(SCHEMATIC_LINE, 1),
+         direction: kindSettings.direction, animate: kindSettings.animate,
+         markerColor: SCHEMATIC_LINE,
+       };
+@@ -394,14 +375,14 @@ export class OrbitGuideModel {
+     if (entry.source === 'lissajous') {
+       const l = settings.lissajous;
+       return {
+-        style: lineStyle(l.colorStart, l.opacity),
++        style: referenceLineStyle(l.colorStart, l.opacity),
+         direction: l.direction, animate: l.animate, markerColor: l.colorStart,
+       };
+     }
+     if (entry.source === 'reference') {
+       const r = settings[entry.familyId];
+       return {
+-        style: lineStyle(r.colorStart, r.opacity),
++        style: referenceLineStyle(r.colorStart, r.opacity),
+         direction: r.direction, animate: r.animate, markerColor: r.colorStart,
+       };
+     }
+@@ -417,7 +398,7 @@ export class OrbitGuideModel {
+ 
+     return {
+       // 頂点カラーはマテリアル色に乗算されるので、族の色は頂点側だけに載せて線は白に置く。
+-      style: lineStyle(0xffffff, opacity),
++      style: referenceLineStyle(0xffffff, opacity),
+       direction: kind.direction, animate: kind.animate,
+       markerColor: familyGradientColor(kind.colorStart, kind.colorEnd, gradientT),
+       // 線の中でも始点→終点でわずかに明度を振り、向きの手がかりにする。
+diff --git a/src/game/celestial/orbit-guide/zero-velocity-model.ts b/src/game/celestial/orbit-guide/zero-velocity-model.ts
+index bd4c75733..aa9a24be2 100644
+--- a/src/game/celestial/orbit-guide/zero-velocity-model.ts
++++ b/src/game/celestial/orbit-guide/zero-velocity-model.ts
+@@ -1,17 +1,16 @@
+ // マップビューのガイドとして描く、CR3BP のゼロ速度曲線の宣言を組む。断面(系×面)ごと・
+ // ヤコビ定数ごと・連結成分ごとに1本の曲線を組む。
+-import { OrbitingMotion } from '../../../physics/celestial-motion';
+-import { secondaryFrameOf } from '../../../physics/lagrange';
+ import type { CelestialBodies } from '../celestial-bodies';
+ import { v3, type Vec3 } from '../../../math/vec3';
+-import { guideSecondary, rotatingFrame } from '../../../physics/orbit-guide';
++import { rotatingFrame } from '../../../physics/orbit-guide';
+ import { zeroVelocityCurveSet, type SectionPlane } from '../../../physics/zero-velocity';
+ import type { CatalogSystemId } from '../../../physics/orbit-catalog';
+-import { LINE_RENDER_ORDER, type LineStyle } from '../../../render/lines/line-style';
++import { referenceLineStyle } from '../../../render/lines/line-style';
+ import type { ViewMode } from '../../view/view-mode';
+ import type { ZeroVelocityDisplay } from '../../../render/celestial/orbit-guide/zero-velocity-view';
+ import type { ZeroVelocitySettings } from '../../viewer/orbit-guide-settings';
+ import { catalogSystemScale } from './orbit-guide-catalog';
++import { guideSecondaryFrameOf } from './orbit-guide-frame';
+ 
+ const COLOR_ZERO_VELOCITY_LINE = 0xd97a94;
+ 
+@@ -64,11 +63,6 @@ interface EmbeddedContour {
+   readonly shape: ZeroVelocityDisplay['shape'];
+ }
+ 
+-// ゼロ速度曲線の見た目。線ごとに変わるのは不透明度だけ。
+-function lineStyle(opacity: number): LineStyle {
+-  return { color: COLOR_ZERO_VELOCITY_LINE, opacity, renderOrder: LINE_RENDER_ORDER.reference };
+-}
+-
+ // 等高線の点列を、origin からの相対位置を持つ節点列の曲線に組む。等高線は滑らかな関数 2Ω の
+ // 等位集合なので、隣接点の中心差分を接線にすれば節点の間をエルミートで埋められる。closed なら
+ // 末尾に始点を足して輪を閉じ、端の接線も輪を跨いで取る。
+@@ -150,7 +144,7 @@ export class ZeroVelocityModel {
+     }
+ 
+     if (timeMoved || settings !== this.displayedSettings) {
+-      const style = lineStyle(settings.opacity);
++      const style = referenceLineStyle(COLOR_ZERO_VELOCITY_LINE, settings.opacity);
+       this.displays = this.contours.map(({ origin, shape }) => ({ origin, shape, style }));
+       this.displayedSettings = settings;
+     }
+@@ -199,9 +193,8 @@ export class ZeroVelocityModel {
+       let frame = frames.get(system);
+       if (frame === undefined) {
+         const mu = this.muFor(system);
+-        const motion = this.celestialBodies.findMotion(guideSecondary(system));
+-        const secondary = mu === null || !(motion instanceof OrbitingMotion) ? null
+-          : secondaryFrameOf(this.celestialBodies.celestialMotions, displayTime, motion, displayTime);
++        const secondary = mu === null ? null
++          : guideSecondaryFrameOf(this.celestialBodies, system, displayTime);
+         frame = secondary === null || mu === null ? null : rotatingFrame(secondary, mu);
+         frames.set(system, frame);
+       }
+diff --git a/src/render/lines/line-style.ts b/src/render/lines/line-style.ts
+index 4993e7b70..5a5aebb61 100644
+--- a/src/render/lines/line-style.ts
++++ b/src/render/lines/line-style.ts
+@@ -24,3 +24,8 @@ export interface LineStyle {
+   readonly renderOrder: number;
+   readonly dash?: LineDash;
+ }
++
++// 天体の参照線の見た目。線ごとに変わるのは色と不透明度だけで、重なり順は参照線の位置に固定する。
++export function referenceLineStyle(color: string | number, opacity: number): LineStyle {
++  return { color, opacity, renderOrder: LINE_RENDER_ORDER.reference };
++}
+-- 
+2.43.0
+

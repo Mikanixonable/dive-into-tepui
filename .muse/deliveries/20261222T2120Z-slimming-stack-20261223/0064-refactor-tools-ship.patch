@@ -1,0 +1,88 @@
+From 9ea6cfd937b4981e07a856d717cbc28717091774 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Mon, 21 Dec 2026 16:55:53 +0000
+Subject: [PATCH 64/82] =?UTF-8?q?refactor(tools):=20ship/=20=E3=82=92?=
+ =?UTF-8?q?=E3=83=A2=E3=83=87=E3=83=AB=E5=B1=A4=E3=81=AE=E5=88=A4=E5=AE=9A?=
+ =?UTF-8?q?=E5=AF=BE=E8=B1=A1=E3=81=B8=E5=8A=A0=E3=81=88=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+src/game/ship/ は船体の正本(assembly・module instance)と進行の規則を
+持ち、直列化されてセーブに入るのに、進行の置き場の表から漏れていた。
+dynamic/・player/・stages/ と同じく進行として判定する。
+
+ship/ の中の表示の導出・入力の解釈・建造セッションの操作途中状態は、
+plan/・creative/ と同じく MISPLACED_PRESENTATION_FILES へ列挙して
+判定から外す。建造の規則・命令・船体の正本は進行として判定する。
+
+対象化で新たに出た違反のうち、この変更で直せなかった4件は
+許可リストへ載せる(消していく残り):
+- TankInstance.fuel / WeaponInstance.rounds / WeaponInstance.mags:
+  module instance は素の可変レコードで、hp・temperature 等も同じ形。
+  所有者の命令へ閉じるには instance 全体の作り替えが要る。
+- ModularShip.constructor(init): 新規配置と直列化記録の union を受けて
+  分岐する。復元済みの部品へ解決してから構築する形への作り替えが要る。
+---
+ tools/boundary-allowlist.json | 15 ++++++++++++++-
+ tools/check-boundaries.mjs    | 17 +++++++++++++++++
+ 2 files changed, 31 insertions(+), 1 deletion(-)
+
+diff --git a/tools/boundary-allowlist.json b/tools/boundary-allowlist.json
+index 0967ef424..331d3a4b0 100644
+--- a/tools/boundary-allowlist.json
++++ b/tools/boundary-allowlist.json
+@@ -1 +1,14 @@
+-{}
++{
++  "モデル層の可変な公開欄の禁止": {
++    "src/game/ship/ship-module-instance.ts": [
++      "TankInstance.fuel",
++      "WeaponInstance.mags",
++      "WeaponInstance.rounds"
++    ]
++  },
++  "直列化された形をコンストラクタで受ける禁止": {
++    "src/game/ship/modular-ship.ts": [
++      "ModularShip.constructor(init)"
++    ]
++  }
++}
+diff --git a/tools/check-boundaries.mjs b/tools/check-boundaries.mjs
+index 6166cf70b..f03206bcf 100644
+--- a/tools/check-boundaries.mjs
++++ b/tools/check-boundaries.mjs
+@@ -55,6 +55,7 @@ const PROGRESS_ROOTS = [
+   'src/game/plan/',
+   'src/game/creative/',
+   'src/game/enemy-assembly/',
++  'src/game/ship/',
+   'src/game/control-selection.ts',
+ ];
+ 
+@@ -81,6 +82,22 @@ const MISPLACED_PRESENTATION_FILES = [
+   'src/game/creative/object-placer-panel.ts',
+   'src/game/creative/slider-field.ts',
+   'src/game/creative/stage-controls-panel.ts',
++  // ship/ のうち表示の導出・入力の解釈・建造セッションの操作途中状態。船体の正本と
++  // 建造の規則・命令そのものは進行として判定する。
++  'src/game/ship/construction-dock.ts',
++  'src/game/ship/modular-ship-markers.ts',
++  'src/game/ship/modular-ship-render-source.ts',
++  'src/game/ship/ship-render-adapter.ts',
++  'src/game/ship/ship-construction.ts',
++  'src/game/ship/ship-construction-blueprints.ts',
++  'src/game/ship/ship-construction-candidates.ts',
++  'src/game/ship/ship-construction-commands.ts',
++  'src/game/ship/ship-construction-entry.ts',
++  'src/game/ship/ship-construction-history.ts',
++  'src/game/ship/ship-construction-panel-model.ts',
++  'src/game/ship/ship-construction-pointer.ts',
++  'src/game/ship/ship-construction-rotation.ts',
++  'src/game/ship/ship-construction-view.ts',
+ ];
+ 
+ // src/game/ の中にある表示の導出の置き場(1.3)。
+-- 
+2.43.0
+

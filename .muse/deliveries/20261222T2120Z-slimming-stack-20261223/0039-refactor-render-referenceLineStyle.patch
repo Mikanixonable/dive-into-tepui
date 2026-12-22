@@ -1,0 +1,88 @@
+From e1461c3e8697bc24c6cf82e46645b899362057e2 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sat, 19 Dec 2026 20:58:03 +0000
+Subject: [PATCH 39/82] =?UTF-8?q?refactor(render):=20=E5=A4=A9=E4=BD=93?=
+ =?UTF-8?q?=E3=81=AE=E5=8F=82=E7=85=A7=E7=B7=9A=E3=82=B9=E3=82=BF=E3=82=A4?=
+ =?UTF-8?q?=E3=83=AB=E3=82=92=20referenceLineStyle=20=E3=81=B8=E5=AF=84?=
+ =?UTF-8?q?=E3=81=9B=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- celestial-view の参照軌道線: 同名の private メソッドを解体し、呼び出し側で referenceLineStyle を直接使う
+- geostationary-overlay の同期軌道リング: 手組みの LineStyle を referenceLineStyle へ置換
+- どちらも天体の参照線で、色と不透明度だけが変わる同概念。挙動不変
+---
+ src/render/celestial/entity/celestial-view.ts | 19 +++++++------------
+ .../celestial/entity/geostationary-overlay.ts |  4 ++--
+ 2 files changed, 9 insertions(+), 14 deletions(-)
+
+diff --git a/src/render/celestial/entity/celestial-view.ts b/src/render/celestial/entity/celestial-view.ts
+index d5797e8ea..42597992e 100644
+--- a/src/render/celestial/entity/celestial-view.ts
++++ b/src/render/celestial/entity/celestial-view.ts
+@@ -22,7 +22,7 @@ import type { ShadowCloud } from '../../pipeline/shadow/cloud-shadow-renderer';
+ import type { CloudPresentation } from '../../earth-weather/cloud/cloud-presentation';
+ import type { CelestialBody } from '../../../physics/celestial-body';
+ import { EllipseLine } from '../../lines/ellipse-line';
+-import { LINE_RENDER_ORDER, type LineStyle } from '../../lines/line-style';
++import { referenceLineStyle } from '../../lines/line-style';
+ 
+ // 参照軌道線の色と、カメラ距離 [m] で濃さを上げるフェード帯(NEAR で 0、FAR で最大)。
+ const SATELLITE_REFERENCE_LINE_COLOR = 0xaab3c0;
+@@ -168,7 +168,12 @@ export abstract class CelestialView {
+       this.disposeReferenceLine();
+       return;
+     }
+-    const style = this.referenceLineStyle(motion, camera.position, displayTime);
++    // 参照線の見た目。色は天体の種別、不透明度はカメラからの距離フェードが決める。
++    const style = referenceLineStyle(
++      motion.kind === 'satellite'
++        ? SATELLITE_REFERENCE_LINE_COLOR : PLANET_REFERENCE_LINE_COLOR,
++      this.referenceLineOpacityFrom(motion, camera.position, displayTime),
++    );
+     if (this.referenceLineValue === null) {
+       this.referenceLineValue = new EllipseLine(style);
+       scene.add(this.referenceLineValue.line);
+@@ -180,16 +185,6 @@ export abstract class CelestialView {
+     this.referenceLineValue.sync(elements, style, camera);
+   }
+ 
+-  // 参照線の見た目。色は天体の種別、不透明度はカメラからの距離フェードが決める。
+-  private referenceLineStyle(motion: CelestialMotion, cameraPos: Vec3, displayTime: number): LineStyle {
+-    return {
+-      color: motion.kind === 'satellite'
+-        ? SATELLITE_REFERENCE_LINE_COLOR : PLANET_REFERENCE_LINE_COLOR,
+-      opacity: this.referenceLineOpacityFrom(motion, cameraPos, displayTime),
+-      renderOrder: LINE_RENDER_ORDER.reference,
+-    };
+-  }
+-
+   // 描画中の参照軌道線を ECI 点列として返す。線が無いあいだは空。
+   public referenceLineSamples(count: number): readonly Vec3[] {
+     return this.referenceLineValue?.samplePoints(count) ?? [];
+diff --git a/src/render/celestial/entity/geostationary-overlay.ts b/src/render/celestial/entity/geostationary-overlay.ts
+index c55cc5877..f5c09dde0 100644
+--- a/src/render/celestial/entity/geostationary-overlay.ts
++++ b/src/render/celestial/entity/geostationary-overlay.ts
+@@ -4,7 +4,7 @@ import type * as THREE from 'three/webgpu';
+ import { type OrbitalElements, orbitalElementsFromClassical } from '../../../physics/elements';
+ import { add, len, scale, sub, type Vec3 } from '../../../math/vec3';
+ import { clamp01 } from '../../../math/scalar';
+-import { LINE_RENDER_ORDER, type LineStyle } from '../../lines/line-style';
++import { referenceLineStyle, type LineStyle } from '../../lines/line-style';
+ import type { CameraFrame } from '../../camera/camera-frame';
+ import { EllipseLine } from '../../lines/ellipse-line';
+ import type { MapOverlayLabel } from './celestial-view';
+@@ -21,7 +21,7 @@ const RING_COLOR = 0x8b93a0;
+ 
+ // リングの見た目。fade は中心天体からの距離による減衰 [0,1]。
+ function ringStyle(fade: number): LineStyle {
+-  return { color: RING_COLOR, opacity: RING_OPACITY * fade, renderOrder: LINE_RENDER_ORDER.reference };
++  return referenceLineStyle(RING_COLOR, RING_OPACITY * fade);
+ }
+ 
+ // ラベルを置く軌道上の真近点角 [rad]。
+-- 
+2.43.0
+

@@ -1,0 +1,548 @@
+From c636b181eadf5506e8da2fa55bba3c4f69fe2f0e Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sun, 20 Dec 2026 16:56:54 +0000
+Subject: [PATCH 50/82] =?UTF-8?q?refactor(game):=20=E8=A1=A8=E7=A4=BA?=
+ =?UTF-8?q?=E3=83=91=E3=83=8D=E3=83=AB=E4=B8=80=E5=BC=8F=E3=81=A8=E8=A8=88?=
+ =?UTF-8?q?=E7=94=BB=E3=83=91=E3=83=8D=E3=83=AB=E3=81=AE=E5=BE=8C=E4=BB=98?=
+ =?UTF-8?q?=E3=81=91=E3=82=B3=E3=83=BC=E3=83=AB=E3=83=90=E3=83=83=E3=82=AF?=
+ =?UTF-8?q?=E6=AC=84=E3=82=92=E3=82=B3=E3=83=B3=E3=82=B9=E3=83=88=E3=83=A9?=
+ =?UTF-8?q?=E3=82=AF=E3=82=BF=E6=B3=A8=E5=85=A5=E3=81=B8=E7=95=B3=E3=82=80?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+ViewOptionsPanel(6欄)と内側の GuideTab(3欄)・OrbitGuideTab(2欄)・
+ZeroVelocitySection(2欄)・PlanPanel(2欄)は非公開の Callbacks 束を、
+TargetTab(onToggle)は単一コールバックをコンストラクタで受け取る形に
+した。いずれも生成直後に一度だけ代入される欄で、null の期間に呼ばれる
+経路は無かった。単なる転送だった箇所はコールバックをそのまま渡し、
+呼び出し側の配線は生成箇所へ寄せた。挙動は変えていない。
+---
+ src/game/hud/panels/guide-tab.ts             | 23 +++---
+ src/game/hud/panels/orbit-guide-tab.ts       | 22 ++++--
+ src/game/hud/panels/plan-panel.ts            | 17 ++--
+ src/game/hud/panels/target-tab.ts            | 12 +--
+ src/game/hud/panels/view-options-control.ts  | 83 ++++++++++----------
+ src/game/hud/panels/view-options-panel.ts    | 50 ++++++------
+ src/game/hud/panels/zero-velocity-section.ts | 33 +++++---
+ src/game/plan/plan-editor.ts                 |  7 +-
+ 8 files changed, 139 insertions(+), 108 deletions(-)
+
+diff --git a/src/game/hud/panels/guide-tab.ts b/src/game/hud/panels/guide-tab.ts
+index 59b5300ce..02e1c9e4e 100644
+--- a/src/game/hud/panels/guide-tab.ts
++++ b/src/game/hud/panels/guide-tab.ts
+@@ -58,13 +58,17 @@ function appendColumnLegend(parent: HTMLElement, columns: readonly ViewOptionCol
+   parent.appendChild(heading);
+ }
+ 
+-export class GuideTab {
++// タブ操作の受け手。確定した値を所有者へ知らせる。
++interface GuideTabCallbacks {
+   // 天球グリッド・星空のトグルが切り替わるたびに、その項目と ON/OFF で呼ばれる。
+-  public onGridToggle: ((key: keyof CelestialGridVisibility, on: boolean) => void) | null = null;
++  readonly onGridToggle: (key: keyof CelestialGridVisibility, on: boolean) => void;
+   // ゼロ速度曲線節が編集されるたびに、書き換わった項目だけを載せて呼ばれる。
+-  public onZeroVelocityChange: ((change: Partial<ZeroVelocitySettings>) => void) | null = null;
++  readonly onZeroVelocityChange: (change: Partial<ZeroVelocitySettings>) => void;
+   // ゼロ速度曲線節のラグランジュ点ボタンが押されたときに、その点で呼ばれる。
+-  public onSnapToLagrange: ((point: LagrangeLabel) => void) | null = null;
++  readonly onSnapToLagrange: (point: LagrangeLabel) => void;
++}
++
++export class GuideTab {
+ 
+   private readonly gridButtons: readonly (readonly [keyof CelestialGridVisibility, Button])[];
+   private readonly gridCategoryButtons: readonly (readonly [keyof CelestialGridVisibility, Button, HTMLElement])[];
+@@ -73,7 +77,7 @@ export class GuideTab {
+   private readonly zeroVelocitySection: ZeroVelocitySection;
+ 
+   // parent(ガイドタブの本体)の末尾へタブの内容を組み込む。
+-  public constructor(parent: HTMLElement) {
++  public constructor(parent: HTMLElement, private readonly callbacks: GuideTabCallbacks) {
+     const gridButtons: (readonly [keyof CelestialGridVisibility, Button])[] = [];
+     const gridCategories: (readonly [keyof CelestialGridVisibility, Button, HTMLElement])[] = [];
+ 
+@@ -125,9 +129,10 @@ export class GuideTab {
+     starsRow.appendChild(starsControls);
+     parent.appendChild(starsRow);
+ 
+-    this.zeroVelocitySection = new ZeroVelocitySection(DEFAULT_ORBIT_GUIDE_SETTINGS.zeroVelocity);
+-    this.zeroVelocitySection.onChange = (change) => this.onZeroVelocityChange?.(change);
+-    this.zeroVelocitySection.onSnapToLagrange = (point) => this.onSnapToLagrange?.(point);
++    this.zeroVelocitySection = new ZeroVelocitySection(DEFAULT_ORBIT_GUIDE_SETTINGS.zeroVelocity, {
++      onChange: this.callbacks.onZeroVelocityChange,
++      onSnapToLagrange: this.callbacks.onSnapToLagrange,
++    });
+     parent.appendChild(this.zeroVelocitySection.element);
+ 
+     this.gridButtons = gridButtons;
+@@ -167,7 +172,7 @@ export class GuideTab {
+       const next = !(this.gridCurrent.get(key) ?? false);
+       this.gridCurrent.set(key, next);
+       btn.setOn(next);
+-      this.onGridToggle?.(key, next);
++      this.callbacks.onGridToggle(key, next);
+     });
+     btn.element.title = description;
+     btn.element.setAttribute('aria-label', description);
+diff --git a/src/game/hud/panels/orbit-guide-tab.ts b/src/game/hud/panels/orbit-guide-tab.ts
+index 54037aa62..9ce13b0cc 100644
+--- a/src/game/hud/panels/orbit-guide-tab.ts
++++ b/src/game/hud/panels/orbit-guide-tab.ts
+@@ -85,10 +85,16 @@ function syncSharedKindFields(row: SharedKindFields, settings: GuideKindSharedSe
+   row.reversedRow.classList.toggle('hidden', single);
+ }
+ 
++// タブ操作の受け手。確定した値を所有者へ知らせる。
++interface OrbitGuideTabCallbacks {
++  // 操作で設定が変わるたびに、次の設定で呼ばれる。
++  readonly onSettingsChange: (settings: OrbitGuideSettings) => void;
++  // 群タブが選ばれたときに、選ばれたタブで呼ばれる。
++  readonly onGroupTabChange: (tab: OrbitGuideGroupTab) => void;
++}
++
+ export class OrbitGuideTab {
+   public readonly element: HTMLElement;
+-  // 操作で設定が変わるたびに、次の設定で呼ばれる。
+-  public onSettingsChange: ((settings: OrbitGuideSettings) => void) | null = null;
+ 
+   private current: OrbitGuideSettings = DEFAULT_ORBIT_GUIDE_SETTINGS;
+   private readonly kindDefs: ReadonlyMap<GuideGroupId, readonly KindDef[]>;
+@@ -119,11 +125,11 @@ export class OrbitGuideTab {
+   private readonly groupTabBar: TabBar<OrbitGuideGroupTab>;
+   private readonly groupTabBodies: ReadonlyMap<OrbitGuideGroupTab, HTMLElement>;
+   private readonly lineCountEl: HTMLElement;
+-  // 群タブが選ばれたときに、選ばれたタブで呼ばれる。
+-  public onGroupTabChange: ((tab: OrbitGuideGroupTab) => void) | null = null;
+-
+   // availableFamilies から種類・小題の定義一覧を組み、群タブと各行の DOM を組み立てる。
+-  public constructor(availableFamilies: ReadonlyMap<CatalogSystemId, readonly string[]>) {
++  public constructor(
++    availableFamilies: ReadonlyMap<CatalogSystemId, readonly string[]>,
++    private readonly callbacks: OrbitGuideTabCallbacks,
++  ) {
+     const defs = buildKindDefs(availableFamilies);
+     this.kindDefs = defs.kinds;
+     this.combinedDefs = defs.combined;
+@@ -136,7 +142,7 @@ export class OrbitGuideTab {
+ 
+     this.groupTabBar = new TabBar<OrbitGuideGroupTab>(
+       ORBIT_GUIDE_GROUP_TABS.map((tab) => [tab, GROUP_TAB_LABEL[tab]] as const),
+-      (tab) => this.onGroupTabChange?.(tab),
++      (tab) => this.callbacks.onGroupTabChange(tab),
+     );
+     this.groupTabBar.element.setAttribute('aria-label', '軌道の種類の群');
+     this.element.appendChild(this.groupTabBar.element);
+@@ -468,7 +474,7 @@ export class OrbitGuideTab {
+   private commit(next: OrbitGuideSettings): void {
+     this.current = next;
+     this.syncAll();
+-    this.onSettingsChange?.(this.current);
++    this.callbacks.onSettingsChange(this.current);
+   }
+ 
+   // 正本(this.current)から全ての行の見た目を引き直す。
+diff --git a/src/game/hud/panels/plan-panel.ts b/src/game/hud/panels/plan-panel.ts
+index f7ae9f627..62a568f84 100644
+--- a/src/game/hud/panels/plan-panel.ts
++++ b/src/game/hud/panels/plan-panel.ts
+@@ -105,10 +105,14 @@ function planPanelHtml(
+   return s;
+ }
+ 
++// パネル入力の受け手。確定した値を所有者へ知らせる。
++interface PlanPanelCallbacks {
++  readonly onDvInputChange: (pro: number, nrm: number, rad: number) => void;
++  readonly onPositionInputChange: (secondsFromNow: number) => void;
++}
++
+ export class PlanPanel {
+   public readonly dvButtons: DvButtons;
+-  public onDvInputChange: ((pro: number, nrm: number, rad: number) => void) | null = null;
+-  public onPositionInputChange: ((secondsFromNow: number) => void) | null = null;
+ 
+   private readonly chrome: PanelChrome;
+   private readonly body: HTMLElement;
+@@ -126,7 +130,10 @@ export class PlanPanel {
+   private readonly positionInput: ValueInput;
+ 
+   // パネルの DOM を組み立て、右レールへ追加する。collapse は折りたたみトグルの配線役。
+-  public constructor(panelRoot: HTMLElement, collapse: PanelCollapse) {
++  public constructor(
++    panelRoot: HTMLElement, collapse: PanelCollapse,
++    private readonly callbacks: PlanPanelCallbacks,
++  ) {
+     // 殻は常設パネルと同じ PanelChrome。折りたたみトグルが付き、既定は展開。
+     this.chrome = new PanelChrome(
+       hudRail(panelRoot, 'right'), collapse, 'hud-plan', 'PLN', 'MANEUVER PLAN',
+@@ -169,7 +176,7 @@ export class PlanPanel {
+     const positionRow = document.createElement('div');
+     positionRow.className = 'w-group';
+     this.positionInput = buildNumericInput(positionRow, 'ΔT', 'var(--text)', () => {
+-      this.onPositionInputChange?.(Number(this.positionInput.element.value));
++      this.callbacks.onPositionInputChange(Number(this.positionInput.element.value));
+     });
+     this.editForm.appendChild(positionRow);
+ 
+@@ -183,7 +190,7 @@ export class PlanPanel {
+ 
+     // 3成分をまとめて通知する(空欄は 0)
+     const onInputChange = () => {
+-      this.onDvInputChange?.(
++      this.callbacks.onDvInputChange(
+         parseFloat(this.proInput.element.value) || 0,
+         parseFloat(this.nrmInput.element.value) || 0,
+         parseFloat(this.radInput.element.value) || 0,
+diff --git a/src/game/hud/panels/target-tab.ts b/src/game/hud/panels/target-tab.ts
+index cf39c904e..d23f8507a 100644
+--- a/src/game/hud/panels/target-tab.ts
++++ b/src/game/hud/panels/target-tab.ts
+@@ -57,8 +57,6 @@ function appendSectionDivider(parent: HTMLElement, title: string): void {
+ }
+ 
+ export class TargetTab {
+-  // ラベルか軌道線のトグルが切り替わるたびに、そのキーと新しい状態で呼ばれる。
+-  public onToggle: ((key: keyof MapDisplayToggles, on: boolean) => void) | null = null;
+ 
+   private readonly parts: ChipPart[] = [];
+   // 各トグルの現在値の鏡映し。押したときの次の状態と、なぞりで揃える要否を決めるのに使う。
+@@ -67,8 +65,12 @@ export class TargetTab {
+   // なぞりを終えた直後に起点へ届く click を1回だけ読み捨てる。
+   private swallowClick: ChipPart | null = null;
+ 
+-  // parent(対象タブの本体)の末尾へタブの内容を組み込む。
+-  public constructor(parent: HTMLElement) {
++  // parent(対象タブの本体)の末尾へタブの内容を組み込む。onToggle はラベルか軌道線の
++  // トグルが切り替わるたびに、そのキーと新しい状態で呼ばれる。
++  public constructor(
++    parent: HTMLElement,
++    private readonly onToggle: (key: keyof MapDisplayToggles, on: boolean) => void,
++  ) {
+     const groups: readonly { readonly title: string; readonly chips: readonly TargetClassChip[] }[] = [
+       { title: '天体', chips: BODY_CLASS_CHIPS },
+       { title: '機体と設備', chips: ENTITY_CHIPS },
+@@ -167,7 +169,7 @@ export class TargetTab {
+     if (this.isOn(key) === on) return;
+     this.state.set(key, on);
+     this.parts.find((p) => p.key === key)?.button.setOn(on);
+-    this.onToggle?.(key, on);
++    this.onToggle(key, on);
+   }
+ 
+   // トグル key のいまの状態。
+diff --git a/src/game/hud/panels/view-options-control.ts b/src/game/hud/panels/view-options-control.ts
+index 26ada59a8..5bf513353 100644
+--- a/src/game/hud/panels/view-options-control.ts
++++ b/src/game/hud/panels/view-options-control.ts
+@@ -19,49 +19,46 @@ export class ViewOptionsControl {
+     root: HTMLElement, collapse: PanelCollapse, settings: ViewOptionsSettings,
+     orbitGuide: OrbitGuideSource, orbitGuideCommands: OrbitGuideCommands,
+   ) {
+-    this.panel = new ViewOptionsPanel(root, collapse, catalogFamilyIndex());
+-
+-    // 対象クラスのラベル・軌道線。互いに独立したトグルとして書き戻す。
+-    this.panel.onMapDisplayToggle = (key, on) => {
+-      const next = { ...settings.mapDisplay.current, [key]: on };
+-      settings.onMapDisplayChange(next);
+-      this.panel.setMapDisplayToggles(next);
+-    };
+-    this.panel.setMapDisplayToggles(settings.mapDisplay.current);
+-
+-    this.panel.onRenderStyleChange = (style) => {
+-      settings.onRenderStyleChange(style);
+-      this.panel.setRenderStyle(style);
+-    };
+-    this.panel.setRenderStyle(settings.renderStyle.current);
+-
+-    // 天球グリッド。行見出しと面・極・網は、互いに独立したトグルとして書き戻す。
+-    this.panel.onGridToggle = (key, on) => {
+-      const next = { ...settings.grid.current, [key]: on };
+-      settings.onGridChange(next);
+-      this.panel.setGridVisibility(next);
+-    };
+-    this.panel.setGridVisibility(settings.grid.current);
+-
+-    // 軌道ガイド(ゼロ速度曲線を含む)。編集結果は範囲・本数を丸めてから書き戻す。
+-    this.panel.onOrbitGuideChange = (edited) => {
+-      const next = normalizeOrbitGuideSettings(edited);
+-      orbitGuideCommands.setSettings(next);
+-      this.panel.setOrbitGuideSettings(next);
+-    };
+-    this.panel.setOrbitGuideSettings(orbitGuide.settings);
+-
+-    // タブの選択。セーブを跨いで共通なので、これも設定として書き戻す。
+-    this.panel.onTabChange = (tab) => {
+-      settings.onTabChange(tab);
+-      this.panel.setSelectedTab(tab);
+-    };
+-    this.panel.setSelectedTab(settings.tab.current);
+-    this.panel.onOrbitGuideGroupTabChange = (tab) => {
+-      settings.onOrbitGuideGroupTabChange(tab);
+-      this.panel.setOrbitGuideGroupTab(tab);
+-    };
+-    this.panel.setOrbitGuideGroupTab(settings.orbitGuideGroupTab.current);
++    const panel = new ViewOptionsPanel(root, collapse, catalogFamilyIndex(), {
++      // 対象クラスのラベル・軌道線。互いに独立したトグルとして書き戻す。
++      onMapDisplayToggle: (key, on) => {
++        const next = { ...settings.mapDisplay.current, [key]: on };
++        settings.onMapDisplayChange(next);
++        panel.setMapDisplayToggles(next);
++      },
++      onRenderStyleChange: (style) => {
++        settings.onRenderStyleChange(style);
++        panel.setRenderStyle(style);
++      },
++      // 天球グリッド。行見出しと面・極・網は、互いに独立したトグルとして書き戻す。
++      onGridToggle: (key, on) => {
++        const next = { ...settings.grid.current, [key]: on };
++        settings.onGridChange(next);
++        panel.setGridVisibility(next);
++      },
++      // 軌道ガイド(ゼロ速度曲線を含む)。編集結果は範囲・本数を丸めてから書き戻す。
++      onOrbitGuideChange: (edited) => {
++        const next = normalizeOrbitGuideSettings(edited);
++        orbitGuideCommands.setSettings(next);
++        panel.setOrbitGuideSettings(next);
++      },
++      // タブの選択。セーブを跨いで共通なので、これも設定として書き戻す。
++      onTabChange: (tab) => {
++        settings.onTabChange(tab);
++        panel.setSelectedTab(tab);
++      },
++      onOrbitGuideGroupTabChange: (tab) => {
++        settings.onOrbitGuideGroupTabChange(tab);
++        panel.setOrbitGuideGroupTab(tab);
++      },
++    });
++    this.panel = panel;
++    panel.setMapDisplayToggles(settings.mapDisplay.current);
++    panel.setRenderStyle(settings.renderStyle.current);
++    panel.setGridVisibility(settings.grid.current);
++    panel.setOrbitGuideSettings(orbitGuide.settings);
++    panel.setSelectedTab(settings.tab.current);
++    panel.setOrbitGuideGroupTab(settings.orbitGuideGroupTab.current);
+   }
+ 
+   // パネルを出すかどうかを切り替える。
+diff --git a/src/game/hud/panels/view-options-panel.ts b/src/game/hud/panels/view-options-panel.ts
+index f7818f7d5..261549717 100644
+--- a/src/game/hud/panels/view-options-panel.ts
++++ b/src/game/hud/panels/view-options-panel.ts
+@@ -33,17 +33,21 @@ function buildTabBody(tab: ViewOptionsTab): HTMLElement {
+   return el;
+ }
+ 
+-export class ViewOptionsPanel {
++// パネル操作の受け手。確定した値を所有者へ知らせる。
++interface ViewOptionsPanelCallbacks {
+   // 対象タブのラベルか軌道線を切り替えるたびに、そのキーと新しい状態で呼ばれる。
+-  public onMapDisplayToggle: ((key: keyof MapDisplayToggles, on: boolean) => void) | null = null;
+-  public onGridToggle: ((key: keyof CelestialGridVisibility, on: boolean) => void) | null = null;
++  readonly onMapDisplayToggle: (key: keyof MapDisplayToggles, on: boolean) => void;
++  readonly onGridToggle: (key: keyof CelestialGridVisibility, on: boolean) => void;
+   // 軌道ガイドタブかゼロ速度曲線節を編集するたびに、編集後の軌道ガイド設定全体で呼ばれる。
+-  public onOrbitGuideChange: ((settings: OrbitGuideSettings) => void) | null = null;
++  readonly onOrbitGuideChange: (settings: OrbitGuideSettings) => void;
+   // タブが選ばれたときに、選ばれたタブで呼ばれる。
+-  public onTabChange: ((tab: ViewOptionsTab) => void) | null = null;
++  readonly onTabChange: (tab: ViewOptionsTab) => void;
+   // 軌道ガイドタブの群タブが選ばれたときに、選ばれたタブで呼ばれる。
+-  public onOrbitGuideGroupTabChange: ((tab: OrbitGuideGroupTab) => void) | null = null;
+-  public onRenderStyleChange: ((style: RenderStyle) => void) | null = null;
++  readonly onOrbitGuideGroupTabChange: (tab: OrbitGuideGroupTab) => void;
++  readonly onRenderStyleChange: (style: RenderStyle) => void;
++}
++
++export class ViewOptionsPanel {
+ 
+   private readonly tabBar: TabBar<ViewOptionsTab>;
+   private readonly tabBodies: ReadonlyMap<ViewOptionsTab, HTMLElement>;
+@@ -59,7 +63,8 @@ export class ViewOptionsPanel {
+   public constructor(
+     root: HTMLElement,
+     collapse: PanelCollapse,
+-    availableFamilies: ReadonlyMap<CatalogSystemId, readonly string[]> = new Map(),
++    availableFamilies: ReadonlyMap<CatalogSystemId, readonly string[]>,
++    private readonly callbacks: ViewOptionsPanelCallbacks,
+   ) {
+     // 殻は常設パネルと同じ PanelChrome。折りたたみの選択がまだ保存されていない
+     // ときの既定値は展開(UI-DESIGN §5「表示/非表示と折りたたみは別軸」)。
+@@ -86,11 +91,11 @@ export class ViewOptionsPanel {
+     renderChoices.setAttribute('role', 'group');
+     renderChoices.setAttribute('aria-label', '描画方式');
+     const realistic = new Button('REALISTIC', () => {
+-      this.onRenderStyleChange?.('realistic');
++      this.callbacks.onRenderStyleChange('realistic');
+       this.setRenderStyle('realistic');
+     }, undefined, 'dense');
+     const schematic = new Button('SCHEMATIC', () => {
+-      this.onRenderStyleChange?.('schematic');
++      this.callbacks.onRenderStyleChange('schematic');
+       this.setRenderStyle('schematic');
+     }, undefined, 'dense');
+     realistic.element.classList.add('view-options-render-choice');
+@@ -103,30 +108,31 @@ export class ViewOptionsPanel {
+     renderRow.append(renderLabel, renderChoices);
+     body.appendChild(renderRow);
+ 
+-    this.tabBar = new TabBar<ViewOptionsTab>(TAB_ITEMS, (tab) => this.onTabChange?.(tab));
++    this.tabBar = new TabBar<ViewOptionsTab>(TAB_ITEMS, (tab) => this.callbacks.onTabChange(tab));
+     this.tabBar.element.setAttribute('aria-label', '表示するものの種類');
+     body.appendChild(this.tabBar.element);
+ 
+     // 各タブの本体を組み、内装はタブ部品へ委譲する。
+     const targetBody = buildTabBody('target');
+     body.appendChild(targetBody);
+-    this.targetTab = new TargetTab(targetBody);
+-    this.targetTab.onToggle = (key, on) => this.onMapDisplayToggle?.(key, on);
++    this.targetTab = new TargetTab(targetBody, this.callbacks.onMapDisplayToggle);
+ 
+     const guideBody = buildTabBody('guide');
+     body.appendChild(guideBody);
+-    this.guideTab = new GuideTab(guideBody);
+-    this.guideTab.onGridToggle = (key, on) => this.onGridToggle?.(key, on);
+-    this.guideTab.onZeroVelocityChange = (change) => this.commitZeroVelocity(change);
+-    this.guideTab.onSnapToLagrange = (point) => this.commitZeroVelocity({
+-      jacobi: zeroVelocityJacobiAt(this.orbitGuideTab.settings.zeroVelocity, point),
++    this.guideTab = new GuideTab(guideBody, {
++      onGridToggle: this.callbacks.onGridToggle,
++      onZeroVelocityChange: (change) => this.commitZeroVelocity(change),
++      onSnapToLagrange: (point) => this.commitZeroVelocity({
++        jacobi: zeroVelocityJacobiAt(this.orbitGuideTab.settings.zeroVelocity, point),
++      }),
+     });
+ 
+     const orbitBody = buildTabBody('orbit');
+     body.appendChild(orbitBody);
+-    this.orbitGuideTab = new OrbitGuideTab(availableFamilies);
+-    this.orbitGuideTab.onSettingsChange = (settings) => this.commitOrbitGuide(settings);
+-    this.orbitGuideTab.onGroupTabChange = (tab) => this.onOrbitGuideGroupTabChange?.(tab);
++    this.orbitGuideTab = new OrbitGuideTab(availableFamilies, {
++      onSettingsChange: (settings) => this.commitOrbitGuide(settings),
++      onGroupTabChange: this.callbacks.onOrbitGuideGroupTabChange,
++    });
+     orbitBody.appendChild(this.orbitGuideTab.element);
+ 
+     this.tabBodies = new Map([['target', targetBody], ['guide', guideBody], ['orbit', orbitBody]]);
+@@ -136,7 +142,7 @@ export class ViewOptionsPanel {
+   // 編集後の軌道ガイド設定を、軌道ガイドタブとゼロ速度曲線節の両方へ揃えてから通知する。
+   private commitOrbitGuide(next: OrbitGuideSettings): void {
+     this.setOrbitGuideSettings(next);
+-    this.onOrbitGuideChange?.(next);
++    this.callbacks.onOrbitGuideChange(next);
+   }
+ 
+   // ゼロ速度曲線の設定を change の項目だけ書き換え、軌道ガイド設定全体として通知する。
+diff --git a/src/game/hud/panels/zero-velocity-section.ts b/src/game/hud/panels/zero-velocity-section.ts
+index 9879f91e6..19798ba17 100644
+--- a/src/game/hud/panels/zero-velocity-section.ts
++++ b/src/game/hud/panels/zero-velocity-section.ts
+@@ -41,12 +41,16 @@ export function zeroVelocityJacobiAt(s: ZeroVelocitySettings, point: LagrangeLab
+   return lagrangePointJacobi(system, point);
+ }
+ 
+-export class ZeroVelocitySection {
+-  public readonly element: HTMLElement;
++// 節の操作の受け手。確定した値を所有者へ知らせる。
++interface ZeroVelocitySectionCallbacks {
+   // 書き換わった項目だけを載せて呼ばれる。
+-  public onChange: ((change: Partial<ZeroVelocitySettings>) => void) | null = null;
++  readonly onChange: (change: Partial<ZeroVelocitySettings>) => void;
+   // ラグランジュ点ボタンが押されたときに、その点で呼ばれる。
+-  public onSnapToLagrange: ((point: LagrangeLabel) => void) | null = null;
++  readonly onSnapToLagrange: (point: LagrangeLabel) => void;
++}
++
++export class ZeroVelocitySection {
++  public readonly element: HTMLElement;
+ 
+   private readonly switches: readonly (readonly [keyof ZeroVelocitySettings, ToggleSwitch])[];
+   private readonly multipleSwitch: ToggleSwitch;
+@@ -59,7 +63,10 @@ export class ZeroVelocitySection {
+   private readonly opacityField: ValueField;
+ 
+   // initial の状態で節の DOM 一式を組み立てる。
+-  public constructor(initial: ZeroVelocitySettings) {
++  public constructor(
++    initial: ZeroVelocitySettings,
++    private readonly callbacks: ZeroVelocitySectionCallbacks,
++  ) {
+     // 節見出し。
+     this.element = document.createElement('div');
+     this.element.className = 'orbit-guide-section-divider-wrap';
+@@ -70,11 +77,11 @@ export class ZeroVelocitySection {
+ 
+     // 断面ゲートと表示方式。
+     this.switches = this.buildGateSwitches(this.element);
+-    this.multipleSwitch = new ToggleSwitch('多数の曲線を表示', (multiple) => this.onChange?.({ multiple }));
++    this.multipleSwitch = new ToggleSwitch('多数の曲線を表示', (multiple) => this.callbacks.onChange({ multiple }));
+     this.element.appendChild(this.multipleSwitch.element);
+ 
+     // ヤコビ定数とラグランジュ点スナップ。
+-    this.jacobiField = buildValueField('ヤコビ定数', JACOBI_MAPPING, (jacobi) => this.onChange?.({ jacobi }));
++    this.jacobiField = buildValueField('ヤコビ定数', JACOBI_MAPPING, (jacobi) => this.callbacks.onChange({ jacobi }));
+     this.element.appendChild(this.jacobiField.row);
+     this.buildLagrangeRow(this.element);
+ 
+@@ -86,7 +93,7 @@ export class ZeroVelocitySection {
+     this.countField = range.countField;
+     this.countRow = range.countField.row;
+ 
+-    this.opacityField = buildValueField('透明度', OPACITY_MAPPING, (opacity) => this.onChange?.({ opacity }));
++    this.opacityField = buildValueField('透明度', OPACITY_MAPPING, (opacity) => this.callbacks.onChange({ opacity }));
+     this.element.appendChild(this.opacityField.row);
+ 
+     this.sync(initial);
+@@ -96,7 +103,7 @@ export class ZeroVelocitySection {
+   private buildGateSwitches(parent: HTMLElement): readonly (readonly [keyof ZeroVelocitySettings, ToggleSwitch])[] {
+     const switches: (readonly [keyof ZeroVelocitySettings, ToggleSwitch])[] = [];
+     for (const [key, label] of ZERO_VELOCITY_SECTION_ROWS) {
+-      const sw = new ToggleSwitch(label, (on) => this.onChange?.({ [key]: on }));
++      const sw = new ToggleSwitch(label, (on) => this.callbacks.onChange({ [key]: on }));
+       parent.appendChild(sw.element);
+       switches.push([key, sw]);
+     }
+@@ -108,7 +115,7 @@ export class ZeroVelocitySection {
+     const row = document.createElement('div');
+     row.className = 'w-group orbit-guide-toggle-row';
+     for (const point of LAGRANGE_POINTS) {
+-      const btn = new Button(point, () => this.onSnapToLagrange?.(point));
++      const btn = new Button(point, () => this.callbacks.onSnapToLagrange(point));
+       row.appendChild(btn.element);
+     }
+     parent.appendChild(row);
+@@ -119,9 +126,9 @@ export class ZeroVelocitySection {
+     const row = document.createElement('div');
+     row.className = 'orbit-guide-zero-velocity-range';
+     // 下限・上限は互いに独立して動かせる。大小関係を整えるのは設定を組み直す側が行う。
+-    const minField = buildValueField('ヤコビ定数(下限)', JACOBI_MAPPING, (v) => this.onChange?.({ jacobiMin: v }));
+-    const maxField = buildValueField('ヤコビ定数(上限)', JACOBI_MAPPING, (v) => this.onChange?.({ jacobiMax: v }));
+-    const countField = buildValueField('本数', ZERO_VELOCITY_COUNT_MAPPING, (count) => this.onChange?.({ count: Math.round(count) }));
++    const minField = buildValueField('ヤコビ定数(下限)', JACOBI_MAPPING, (v) => this.callbacks.onChange({ jacobiMin: v }));
++    const maxField = buildValueField('ヤコビ定数(上限)', JACOBI_MAPPING, (v) => this.callbacks.onChange({ jacobiMax: v }));
++    const countField = buildValueField('本数', ZERO_VELOCITY_COUNT_MAPPING, (count) => this.callbacks.onChange({ count: Math.round(count) }));
+     row.appendChild(minField.row);
+     row.appendChild(maxField.row);
+     row.appendChild(countField.row);
+diff --git a/src/game/plan/plan-editor.ts b/src/game/plan/plan-editor.ts
+index 43987d89f..55bc673a2 100644
+--- a/src/game/plan/plan-editor.ts
++++ b/src/game/plan/plan-editor.ts
+@@ -116,9 +116,10 @@ export class PlanEditor {
+     );
+ 
+     // 計画パネルと、その入力欄の反映先
+-    this.panel = new PlanPanel(this.hud.mapRoot, this.hud.panelCollapse);
+-    this.panel.onDvInputChange = (pro, nrm, rad) => this.setNodeDvLocal(pro, nrm, rad);
+-    this.panel.onPositionInputChange = (secondsFromNow) => this.setSelectedNodeTime(secondsFromNow);
++    this.panel = new PlanPanel(this.hud.mapRoot, this.hud.panelCollapse, {
++      onDvInputChange: (pro, nrm, rad) => this.setNodeDvLocal(pro, nrm, rad),
++      onPositionInputChange: (secondsFromNow) => this.setSelectedNodeTime(secondsFromNow),
++    });
+ 
+     // メニューとギズモのコールバック
+     this.orbitMenu.onSelect = (act, state) => {
+-- 
+2.43.0
+

@@ -1,0 +1,653 @@
+From c0566eb7d1807fcc13b51f8d61300176931c9f69 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sun, 20 Dec 2026 22:59:56 +0000
+Subject: [PATCH 53/82] =?UTF-8?q?refactor(hud):=20=E6=B1=8E=E7=94=A8?=
+ =?UTF-8?q?=E3=82=A6=E3=82=A3=E3=83=B3=E3=83=89=E3=82=A6=E7=BE=A4=E3=81=AE?=
+ =?UTF-8?q?=E5=BE=8C=E4=BB=98=E3=81=91=E3=82=B3=E3=83=BC=E3=83=AB=E3=83=90?=
+ =?UTF-8?q?=E3=83=83=E3=82=AF=E6=AC=84=E3=82=92=E3=82=B3=E3=83=B3=E3=82=B9?=
+ =?UTF-8?q?=E3=83=88=E3=83=A9=E3=82=AF=E3=82=BF=E6=B3=A8=E5=85=A5=E3=81=B8?=
+ =?UTF-8?q?=E7=95=B3=E3=82=80?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+DraggableWindow の3欄(onClose / onClipChange / onShortcut)、
+PropertyWindow の onClose と onSelect 転送アクセサ、ContextMenu の2欄
+(onSelect / onClose)、PropertyWindowItems の onSelect を、
+それぞれ DraggableWindowCallbacks / PropertyWindowCallbacks /
+ContextMenuCallbacks 束と単一ハンドラのコンストラクタ注入へ畳んだ。
+onClose と ContextMenu の onSelect は全利用箇所が渡すため必須とし、
+?.() が4箇所消えた。任意の受け口(onClipChange / onShortcut /
+ContextMenu の onClose / 項目の onSelect)は束の任意欄か null 注入のまま
+残る。
+
+WindowLedger は組み立て後に entry.win.onClose を上書きしていたため、
+build へ onClose を渡して窓の組み立て時に受け取らせる形にした。
+台帳から外す処理そのものは従来どおり。PropertyWindow は項目一覧を
+DraggableWindow より先に組み、ショートカット配送とクリップ追従を
+束の中で直接配線するので、転送クロージャも消えた。挙動は変えていない。
+---
+ src/game/hud/orbit/orbit-analysis-window.ts   |  2 +-
+ src/game/hud/view-badge.ts                    |  8 +-
+ src/game/hud/windows/debug-info-window.ts     | 15 +--
+ .../hud/windows/navigation-command-window.ts  |  2 +-
+ src/game/pickable/module-windows.ts           | 92 ++++++++++---------
+ src/game/pickable/object-windows.ts           | 23 +++--
+ src/game/pickable/orbit-line-windows.ts       |  4 +-
+ src/game/plan/node-gizmo.ts                   | 13 +--
+ src/game/plan/plan-editor.ts                  | 13 +--
+ src/hud-kit/windows/context-menu.ts           | 21 +++--
+ src/hud-kit/windows/draggable-window.ts       | 32 ++++---
+ src/hud-kit/windows/property-window-items.ts  | 10 +-
+ src/hud-kit/windows/property-window.ts        | 53 ++++++-----
+ src/hud-kit/windows/window-ledger.ts          |  8 +-
+ 14 files changed, 158 insertions(+), 138 deletions(-)
+
+diff --git a/src/game/hud/orbit/orbit-analysis-window.ts b/src/game/hud/orbit/orbit-analysis-window.ts
+index f5b9a4e72..4c4f9ffa0 100644
+--- a/src/game/hud/orbit/orbit-analysis-window.ts
++++ b/src/game/hud/orbit/orbit-analysis-window.ts
+@@ -54,9 +54,9 @@ export class OrbitAnalysisWindow {
+     this.win = new DraggableWindow(
+       clientX, clientY,
+       { title: '軌道分析', initiallyClipped: true, unclippedWindowGroup: UNCLIPPED_WINDOW_GROUP }, overlayManager,
++      { onClose },
+     );
+     this.win.element.classList.add('orbit-analysis');
+-    this.win.onClose = onClose;
+ 
+     // 3タブを積み、選択中の1つだけが見える状態にする。
+     this.tabs = [this.altitudeTab, new ApproachTab(), new ProjectionTab()];
+diff --git a/src/game/hud/view-badge.ts b/src/game/hud/view-badge.ts
+index 6785ed2c1..b66c829c7 100644
+--- a/src/game/hud/view-badge.ts
++++ b/src/game/hud/view-badge.ts
+@@ -75,7 +75,10 @@ export class ViewBadge {
+     container: HTMLElement, overlayManager: OverlayManager,
+     private readonly commands: Pick<ViewCommands, 'select'>,
+   ) {
+-    this.menu = new ContextMenu<true, ViewMode>(overlayManager);
++    this.menu = new ContextMenu<true, ViewMode>(overlayManager, {
++      onSelect: (act) => { this.commands.select(act); },
++      onClose: () => this.viewButton.element.setAttribute('aria-expanded', 'false'),
++    });
+     // モード名・ビュー切替ボタンと、現在値がある対象欄を横に並べる。
+     container.setAttribute('role', 'navigation');
+     container.setAttribute('aria-label', 'ビュー切り替え');
+@@ -94,9 +97,6 @@ export class ViewBadge {
+     this.controlEl = appendField(container, 'Control');
+     this.targetEl = appendField(container, 'Target');
+     this.el = container;
+-
+-    this.menu.onSelect = (act) => { this.commands.select(act); };
+-    this.menu.onClose = () => this.viewButton.element.setAttribute('aria-expanded', 'false');
+   }
+ 
+   // 遷移メニューを片付け、container へ足した中身を取り除く。
+diff --git a/src/game/hud/windows/debug-info-window.ts b/src/game/hud/windows/debug-info-window.ts
+index 6c64b5417..e9f91a3d4 100644
+--- a/src/game/hud/windows/debug-info-window.ts
++++ b/src/game/hud/windows/debug-info-window.ts
+@@ -189,13 +189,14 @@ export class DebugInfoWindow {
+       kindLabel: 'PERFORMANCE',
+       rows: this.rows,
+       items: [],
+-    }, this.overlayManager);
+-    this.win.onClose = () => {
+-      this.win = null;
+-      this.sections.enabled = false;
+-      this.syncSections.enabled = false;
+-      this.gpu.enabled = false;
+-    };
++    }, this.overlayManager, {
++      onClose: () => {
++        this.win = null;
++        this.sections.enabled = false;
++        this.syncSections.enabled = false;
++        this.gpu.enabled = false;
++      },
++    });
+     this.win.setControls(this.controls);
+     this.selectTab('metrics');
+   }
+diff --git a/src/game/hud/windows/navigation-command-window.ts b/src/game/hud/windows/navigation-command-window.ts
+index 658b524fc..8b2835d1b 100644
+--- a/src/game/hud/windows/navigation-command-window.ts
++++ b/src/game/hud/windows/navigation-command-window.ts
+@@ -61,9 +61,9 @@ export class NavigationCommandWindow {
+         unclippedWindowGroup: UNCLIPPED_WINDOW_GROUP,
+       },
+       overlayManager,
++      { onClose: callbacks.onClose },
+     );
+     this.win.element.classList.add('navigation-command');
+-    this.win.onClose = callbacks.onClose;
+ 
+     const body = document.createElement('div');
+     body.className = 'navigation-command-body';
+diff --git a/src/game/pickable/module-windows.ts b/src/game/pickable/module-windows.ts
+index e253b0451..7741036c6 100644
+--- a/src/game/pickable/module-windows.ts
++++ b/src/game/pickable/module-windows.ts
+@@ -67,53 +67,55 @@ export class ModuleWindows implements ModuleWindowOpener {
+     const module = ship.assembly.module(moduleId);
+     if (module === null) return;
+     const key = `${ship.id}:${moduleId}`;
+-    this.windows.open(key, clientX, clientY, () => {
+-    const win = new PropertyWindow<ModuleAction>(
+-      clientX, clientY, moduleContent(ship, module), this.hud.overlayManager,
++    this.windows.open(key, clientX, clientY, (onClose) => {
++    const win: PropertyWindow<ModuleAction> = new PropertyWindow<ModuleAction>(
++      clientX, clientY, moduleContent(ship, module), this.hud.overlayManager, {
++        onClose,
++        onSelect: (act) => {
++          if (ship.assembly.module(moduleId) === null) return;
++          // 確認不要な操作はそのまま命令へ送る。
++          if (act === 'deployModule' || act === 'stowModule' || act === 'toggleBoosterModule'
++            || act === 'repairDockedModules' || act === 'selectCockpitModule') {
++            this.submit(entry, act);
++          } else if (act === 'decoupleModule') {
++            this.confirmation.open({ message: `${moduleId} を作動させますか？` }, (confirmed) => {
++              if (!confirmed) return;
++              this.submit(entry, 'decoupleModule');
++            });
++          } else if (act === 'dockModule') {
++            if (entry.candidates === null) entry.candidates = this.dockingCandidates(ship, moduleId);
++            else entry.candidates = null;
++            this.syncEntry(entry);
++          } else if (act === 'cancelDockCandidates') {
++            entry.candidates = null;
++            this.syncEntry(entry);
++          } else if (act.startsWith('dockCandidate:')) {
++            // 評価済みの候補から選んだ相手へ、接舷の命令を送る。
++            const index = Number(act.slice('dockCandidate:'.length));
++            const candidate = entry.candidates?.[index];
++            if (candidate === undefined) return;
++            const completion = new CommandCompletion();
++            this.pending.add({ entry, action: 'dockCandidate', completion, closeOnSuccess: [...this.windows.values()] });
++            this.commands.dock(ship, moduleId, candidate.ship, candidate.moduleId, completion);
++          } else if (act === 'startConstructionModule') {
++            if (!this.enterCombatView()) {
++              this.hud.hint('戦闘ビューへ切り替えられません', undefined, 'warn');
++            } else if (this.constructionEntry.startAt(ship, moduleId)) {
++              this.close();
++              this.closeOtherWindows();
++            }
++          } else if (act === 'undockModule') {
++            if (this.undockProducesMaterial(ship, moduleId)) {
++              this.confirmation.open(
++                { message: 'コックピットがないため操縦不能な物資として分離します。続けますか？' },
++                (confirmed) => { if (confirmed) this.submit(entry, 'undockModule'); },
++              );
++            } else this.submit(entry, 'undockModule');
++          }
++        },
++      },
+     );
+     const entry: ModuleWindowEntry = { win, ship, moduleId, candidates: null };
+-    win.onSelect = (act) => {
+-      if (ship.assembly.module(moduleId) === null) return;
+-      // 確認不要な操作はそのまま命令へ送る。
+-      if (act === 'deployModule' || act === 'stowModule' || act === 'toggleBoosterModule'
+-        || act === 'repairDockedModules' || act === 'selectCockpitModule') {
+-        this.submit(entry, act);
+-      } else if (act === 'decoupleModule') {
+-        this.confirmation.open({ message: `${moduleId} を作動させますか？` }, (confirmed) => {
+-          if (!confirmed) return;
+-          this.submit(entry, 'decoupleModule');
+-        });
+-      } else if (act === 'dockModule') {
+-        if (entry.candidates === null) entry.candidates = this.dockingCandidates(ship, moduleId);
+-        else entry.candidates = null;
+-        this.syncEntry(entry);
+-      } else if (act === 'cancelDockCandidates') {
+-        entry.candidates = null;
+-        this.syncEntry(entry);
+-      } else if (act.startsWith('dockCandidate:')) {
+-        // 評価済みの候補から選んだ相手へ、接舷の命令を送る。
+-        const index = Number(act.slice('dockCandidate:'.length));
+-        const candidate = entry.candidates?.[index];
+-        if (candidate === undefined) return;
+-        const completion = new CommandCompletion();
+-        this.pending.add({ entry, action: 'dockCandidate', completion, closeOnSuccess: [...this.windows.values()] });
+-        this.commands.dock(ship, moduleId, candidate.ship, candidate.moduleId, completion);
+-      } else if (act === 'startConstructionModule') {
+-        if (!this.enterCombatView()) {
+-          this.hud.hint('戦闘ビューへ切り替えられません', undefined, 'warn');
+-        } else if (this.constructionEntry.startAt(ship, moduleId)) {
+-          this.close();
+-          this.closeOtherWindows();
+-        }
+-      } else if (act === 'undockModule') {
+-        if (this.undockProducesMaterial(ship, moduleId)) {
+-          this.confirmation.open(
+-            { message: 'コックピットがないため操縦不能な物資として分離します。続けますか？' },
+-            (confirmed) => { if (confirmed) this.submit(entry, 'undockModule'); },
+-          );
+-        } else this.submit(entry, 'undockModule');
+-      }
+-    };
+     return entry;
+     });
+   }
+diff --git a/src/game/pickable/object-windows.ts b/src/game/pickable/object-windows.ts
+index 5cec52aaf..4ef75edb0 100644
+--- a/src/game/pickable/object-windows.ts
++++ b/src/game/pickable/object-windows.ts
+@@ -37,8 +37,9 @@ export class ObjectWindows implements PropertyWindowOpener {
+     private readonly displayWindowController: Pick<DisplayWindowController, 'current'>,
+     private readonly actions: ObjectWindowActions,
+   ) {
+-    this.menu = new ContextMenu<InspectedObject, MenuAction>(hud.overlayManager);
+-    this.menu.onSelect = (act, target) => this.actions.runAct(target, act);
++    this.menu = new ContextMenu<InspectedObject, MenuAction>(hud.overlayManager, {
++      onSelect: (act, target) => this.actions.runAct(target, act),
++    });
+   }
+ 
+   // 指定された ID の敵のプロパティウィンドウを開く。既に消えていれば開かない。
+@@ -57,20 +58,22 @@ export class ObjectWindows implements PropertyWindowOpener {
+   // 開いていればその窓をクリック位置へ動かして最前面に出す。
+   public open(clientX: number, clientY: number, target: InspectedObject): void {
+     const key = target.id;
+-    this.windows.open(key, clientX, clientY, () => {
++    this.windows.open(key, clientX, clientY, (onClose) => {
+       const content = this.actions.buildContent(
+         target, this.displayWindowController.current.simTime, this,
+       );
+-      const w = new PropertyWindow<MenuAction>(
++      const w: PropertyWindow<MenuAction> = new PropertyWindow<MenuAction>(
+         clientX, clientY, content,
+-        this.hud.overlayManager, UNCLIPPED_WINDOW_GROUP,
++        this.hud.overlayManager, {
++          onClose,
++          onSelect: (act, keepOpen) => {
++            this.actions.runAct(entry.target, act);
++            // 「削除」は対象自体が消えるので、クリップ済みの窓でも閉じる。
++            if (act === 'delete' || (!w.clipped && !keepOpen)) this.windows.close(key);
++          },
++        }, UNCLIPPED_WINDOW_GROUP,
+       );
+       const entry: WindowEntry = { win: w, target };
+-      w.onSelect = (act, keepOpen) => {
+-        this.actions.runAct(entry.target, act);
+-        // 「削除」は対象自体が消えるので、クリップ済みの窓でも閉じる。
+-        if (act === 'delete' || (!w.clipped && !keepOpen)) this.windows.close(key);
+-      };
+       return entry;
+     });
+   }
+diff --git a/src/game/pickable/orbit-line-windows.ts b/src/game/pickable/orbit-line-windows.ts
+index fc534b6a0..6de24c7da 100644
+--- a/src/game/pickable/orbit-line-windows.ts
++++ b/src/game/pickable/orbit-line-windows.ts
+@@ -33,7 +33,7 @@ export class OrbitLineWindows {
+ 
+   // 軌道線のウィンドウを開く。既に開いていれば、それをクリック位置へ動かして最前面に出す。
+   public open(clientX: number, clientY: number, orbit: LinePickable): void {
+-    this.windows.open(orbit.key, clientX, clientY, () => ({
++    this.windows.open(orbit.key, clientX, clientY, (onClose) => ({
+       win: new PropertyWindow<MenuAction>(clientX, clientY, {
+         title: KIND_LABEL[orbit.kind],
+         kindCode: 'ORB',
+@@ -45,7 +45,7 @@ export class OrbitLineWindows {
+         items: [],
+         relatedItems: this.relatedItems(orbit),
+         relatedTitle: '所属',
+-      }, this.hud.overlayManager),
++      }, this.hud.overlayManager, { onClose }),
+     }));
+   }
+ 
+diff --git a/src/game/plan/node-gizmo.ts b/src/game/plan/node-gizmo.ts
+index 852d692a5..72374d258 100644
+--- a/src/game/plan/node-gizmo.ts
++++ b/src/game/plan/node-gizmo.ts
+@@ -107,13 +107,14 @@ export class NodeGizmo {
+     this.axisLayer = document.createElement('div');
+     this.root.appendChild(this.axisLayer);
+ 
+-    this.menu = new ContextMenu<number, MenuAction>(overlayManager);
+     // メニュー選択を対応するノード操作コールバックへ橋渡しする。
+-    this.menu.onSelect = (act, idx) => {
+-      if (act === 'warp') this.onMenuWarpTo?.(idx);
+-      else if (act === 'delete') this.onMenuDelete?.(idx);
+-      else if (act === 'focus') this.onMenuFocus?.(idx);
+-    };
++    this.menu = new ContextMenu<number, MenuAction>(overlayManager, {
++      onSelect: (act, idx) => {
++        if (act === 'warp') this.onMenuWarpTo?.(idx);
++        else if (act === 'delete') this.onMenuDelete?.(idx);
++        else if (act === 'focus') this.onMenuFocus?.(idx);
++      },
++    });
+   }
+ 
+   // 指定ノードに対するコンテキストメニューを開く。
+diff --git a/src/game/plan/plan-editor.ts b/src/game/plan/plan-editor.ts
+index 55bc673a2..c1a124879 100644
+--- a/src/game/plan/plan-editor.ts
++++ b/src/game/plan/plan-editor.ts
+@@ -107,7 +107,12 @@ export class PlanEditor {
+   ) {
+     // マップ上の操作物(ノードギズモ・軌道メニュー・3D 矢印・Δv アーム)
+     this.nodeGizmo = new NodeGizmo(this.hud.layers.marker, this.hud.overlayManager);
+-    this.orbitMenu = new ContextMenu<KinematicState, MenuAction>(this.hud.overlayManager);
++    this.orbitMenu = new ContextMenu<KinematicState, MenuAction>(this.hud.overlayManager, {
++      onSelect: (act, state) => {
++        if (act === 'warp') this.warpTo(state.t);
++        else if (act === 'delete') this.deleteSelectedNodeOrPlan();
++      },
++    });
+     this.gizmo3d = new PlanGizmo3D(scene);
+     this.axisDrag = new AxisDragGizmo(
+       (state) => bodyStateFor(state, this.celestialBodies),
+@@ -121,11 +126,7 @@ export class PlanEditor {
+       onPositionInputChange: (secondsFromNow) => this.setSelectedNodeTime(secondsFromNow),
+     });
+ 
+-    // メニューとギズモのコールバック
+-    this.orbitMenu.onSelect = (act, state) => {
+-      if (act === 'warp') this.warpTo(state.t);
+-      else if (act === 'delete') this.deleteSelectedNodeOrPlan();
+-    };
++    // ギズモのコールバック
+     this.wireNodeGizmo();
+   }
+ 
+diff --git a/src/hud-kit/windows/context-menu.ts b/src/hud-kit/windows/context-menu.ts
+index cfbb1ddb3..e044d566e 100644
+--- a/src/hud-kit/windows/context-menu.ts
++++ b/src/hud-kit/windows/context-menu.ts
+@@ -73,6 +73,14 @@ export interface MenuItem<A extends string = string> {
+   readonly keepOpen?: boolean;
+ }
+ 
++// メニューの操作の受け口。組み立て時に渡す。
++export interface ContextMenuCallbacks<T, A extends string = string> {
++  // 項目が選ばれたときに、項目の act と開いた対象を渡して呼ばれる。
++  readonly onSelect: (act: A, target: T) => void;
++  // 開いていたメニューが閉じたときに呼ばれる。
++  readonly onClose?: () => void;
++}
++
+ export class ContextMenu<T, A extends string = string> implements OverlayHandle {
+   private static nextId = 0;
+   private readonly overlayId: string;
+@@ -86,12 +94,13 @@ export class ContextMenu<T, A extends string = string> implements OverlayHandle
+   private previouslyFocused: HTMLElement | null = null;
+   private disposed = false;
+   private readonly unsubscribeViewport: () => void;
+-  public onSelect: ((act: A, target: T) => void) | null = null;
+-  public onClose: (() => void) | null = null;
+ 
+   // メニュー要素を組み立て、overlayManager へ登録する。要素は open されるまで DOM へ挿さず、
+   // overlayManager が popup の層へ置く。
+-  public constructor(private readonly overlayManager: OverlayManager) {
++  public constructor(
++    private readonly overlayManager: OverlayManager,
++    private readonly callbacks: ContextMenuCallbacks<T, A>,
++  ) {
+     this.overlayId = `ctx-menu-${ContextMenu.nextId++}`;
+     injectCommonUiStyle();
+     injectOnce('ctx-menu', STYLE);
+@@ -120,7 +129,7 @@ export class ContextMenu<T, A extends string = string> implements OverlayHandle
+       if (it.shortcut !== code) continue;
+       const t = this.target;
+       this.close();
+-      if (t !== null && it.act !== undefined) this.onSelect?.(it.act, t);
++      if (t !== null && it.act !== undefined) this.callbacks.onSelect(it.act, t);
+       return true;
+     }
+     return false;
+@@ -179,7 +188,7 @@ export class ContextMenu<T, A extends string = string> implements OverlayHandle
+       bindActivation(item, () => {
+         const t = this.target;
+         this.close();
+-        if (t !== null && it.act !== undefined) this.onSelect?.(it.act, t);
++        if (t !== null && it.act !== undefined) this.callbacks.onSelect(it.act, t);
+       });
+       item.addEventListener('focus', () => this.setRovingItem(item));
+       this.el.appendChild(item);
+@@ -242,7 +251,7 @@ export class ContextMenu<T, A extends string = string> implements OverlayHandle
+     const focusTarget = this.previouslyFocused;
+     this.previouslyFocused = null;
+     if (focusTarget?.isConnected) focusTarget.focus({ preventScroll: true });
+-    if (wasOpen) this.onClose?.();
++    if (wasOpen) this.callbacks.onClose?.();
+   }
+ 
+   // 開いていれば閉じ、要素とビューポート変化の購読を取り除く。以後このインスタンスは使えない。
+diff --git a/src/hud-kit/windows/draggable-window.ts b/src/hud-kit/windows/draggable-window.ts
+index a2fef10ff..9336e0949 100644
+--- a/src/hud-kit/windows/draggable-window.ts
++++ b/src/hud-kit/windows/draggable-window.ts
+@@ -81,6 +81,17 @@ export interface ReclampingWindow {
+   reclamp(): void;
+ }
+ 
++// ウィンドウの操作の受け口。組み立て時に渡す。
++export interface DraggableWindowCallbacks {
++  // 閉じられた(dispose 済み)ことを知らせる。ESC・外側クリック・✕ ボタンの
++  // どの経路で閉じても等しく発火する。
++  readonly onClose: () => void;
++  // クリップ状態が変わったときに呼ばれる。一覧表示等の追従に利用する。
++  readonly onClipChange?: (clipped: boolean) => void;
++  // 項目ショートカットの一致判定。一致したら true を返す。
++  readonly onShortcut?: (code: string) => boolean;
++}
++
+ export class DraggableWindow implements OverlayHandle {
+   private static nextId = 0;
+   private static readonly UNSET = Symbol('unset');
+@@ -98,19 +109,12 @@ export class DraggableWindow implements OverlayHandle {
+ 
+   private readonly unsubscribeViewport: () => void;
+ 
+-  // 閉じられた(dispose 済み)ことを通知するコールバック。ESC・外側クリック・✕ ボタンの
+-  // どの経路で閉じても等しく発火する。
+-  public onClose: (() => void) | null = null;
+-  // クリップ状態変更の通知コールバック。一覧表示等の追従に利用する。
+-  public onClipChange: ((clipped: boolean) => void) | null = null;
+-  // 項目ショートカットの一致判定コールバック。一致したら true を返す。
+-  public onShortcut: ((code: string) => boolean) | null = null;
+-
+   // clientX/clientY を左上角として開く。visual-viewport.ts のビューポート変化通知を購読し、
+   // overlayManager へ登録する。要素は overlayManager が window の層へ置く。
+   public constructor(
+     clientX: number, clientY: number,
+     private readonly options: DraggableWindowOptions, private readonly overlayManager: OverlayManager,
++    private readonly callbacks: DraggableWindowCallbacks,
+   ) {
+     this.overlayId = `dg-window-${DraggableWindow.nextId++}`;
+     this._clipped = options.initiallyClipped ?? false;
+@@ -190,10 +194,10 @@ export class DraggableWindow implements OverlayHandle {
+ 
+   // OverlayHandle 実装: クリップ中は受け付けない — 一時ウィンドウは高々1枚なので、
+   // クリップされていないウィンドウどうしがキーを取り合うことはない。項目の一致判定は
+-  // onShortcut コールバックへ委譲する。
++  // callbacks.onShortcut へ委譲する。
+   public handleShortcut(code: string): boolean {
+     if (this._clipped) return false;
+-    return this.onShortcut?.(code) ?? false;
++    return this.callbacks.onShortcut?.(code) ?? false;
+   }
+ 
+   // 現在のクリップ状態から overlayManager へ渡す宣言を組む。unclippedWindowGroup が無ければ
+@@ -241,13 +245,13 @@ export class DraggableWindow implements OverlayHandle {
+   }
+ 
+   // ボタンの見た目を切り替え、overlayManager 上の宣言を今のクリップ状態へ更新したうえで
+-  // onClipChange を発火する。
++  // callbacks.onClipChange を発火する。
+   public setClipped(clipped: boolean): void {
+     if (clipped === this._clipped) return;
+     this._clipped = clipped;
+     this.clipBtn.element.classList.toggle('clipped', clipped);
+     this.overlayManager.reconfigure(this.overlayId, this.currentSpec());
+-    this.onClipChange?.(clipped);
++    this.callbacks.onClipChange?.(clipped);
+   }
+ 
+   // window レイヤ内で最前面にする。台帳の順も一緒に動くので、ESC・ショートカットの
+@@ -283,10 +287,10 @@ export class DraggableWindow implements OverlayHandle {
+     this.element.remove();
+   }
+ 
+-  // OverlayHandle 実装: ✕ ボタンと同一経路で破棄し、onClose を発火する。
++  // OverlayHandle 実装: ✕ ボタンと同一経路で破棄し、callbacks.onClose を発火する。
+   // ESC・外側クリックいずれで閉じてもここを経由するため、発火経路は一本化される。
+   public close(): void {
+     this.dispose();
+-    this.onClose?.();
++    this.callbacks.onClose();
+   }
+ }
+diff --git a/src/hud-kit/windows/property-window-items.ts b/src/hud-kit/windows/property-window-items.ts
+index 649b76310..96a6ddc26 100644
+--- a/src/hud-kit/windows/property-window-items.ts
++++ b/src/hud-kit/windows/property-window-items.ts
+@@ -12,12 +12,12 @@ export class PropertyWindowItems<A extends string = string> {
+   private lastItemsKey = '';
+   // 直近の sync で受けた項目。ショートカット配送はここを走査する。
+   private items: readonly PropertyWindowItem<A>[] = [];
+-  // 項目クリックまたは一致したショートカットのたびに呼ばれる。keepOpen は選択された項目自身の
+-  // PropertyWindowItem.keepOpen の値。
+-  public onSelect: ((act: A, keepOpen: boolean) => void) | null = null;
+-
+   // 操作項目一覧を差し込む要素を用意する。中身は sync が呼ばれるまで空。
+-  public constructor() {
++  // onSelect は項目クリックまたは一致したショートカットのたびに呼ばれる受け口で、
++  // keepOpen は選択された項目自身の PropertyWindowItem.keepOpen の値。null なら何もしない。
++  public constructor(
++    private readonly onSelect: ((act: A, keepOpen: boolean) => void) | null,
++  ) {
+     this.element = document.createElement('div');
+     this.element.className = 'prop-window-items';
+   }
+diff --git a/src/hud-kit/windows/property-window.ts b/src/hud-kit/windows/property-window.ts
+index ac6896d0a..a9a0b8128 100644
+--- a/src/hud-kit/windows/property-window.ts
++++ b/src/hud-kit/windows/property-window.ts
+@@ -192,6 +192,16 @@ const STYLE = `
+ }
+ `;
+ 
++// ウィンドウの操作の受け口。組み立て時に渡す。
++export interface PropertyWindowCallbacks<A extends string = string> {
++  // 閉じられた(dispose 済み)ことを知らせる。ESC・外側クリック・✕ ボタンのどの経路で
++  // 閉じても等しく発火する。
++  readonly onClose: () => void;
++  // 項目クリックまたは一致したショートカットのたびに呼ばれる。keepOpen は選択された
++  // 項目自身の keepOpen の値。
++  readonly onSelect?: (act: A, keepOpen: boolean) => void;
++}
++
+ export class PropertyWindow<A extends string = string> {
+   private readonly win: DraggableWindow;
+   private readonly rows: PropertyWindowRows;
+@@ -200,35 +210,33 @@ export class PropertyWindow<A extends string = string> {
+   private readonly rename: PropertyWindowRename;
+   private readonly controlsEl: HTMLDivElement;
+ 
+-  // 閉じられた(dispose 済み)ことを知らせる。ESC・外側クリック・✕ ボタンのどの経路で
+-  // 閉じても等しく発火する。
+-  public onClose: (() => void) | null = null;
+-
+   // clientX/clientY を左上角として開き、content の内容で組み立てる。
+   // unclippedWindowGroup を渡すと、クリップされていない間だけ OverlayManager 上の排他グループに
+   // 参加する一時ウィンドウになる(ESC・外側クリックで自動的に閉じ、同グループの他方も追い出す)。
+   // 省略すると ESC・外側クリックのどちらでも閉じない常設ウィンドウになる。
+   public constructor(
+     clientX: number, clientY: number, content: PropertyWindowContent<A>,
+-    overlayManager: OverlayManager, unclippedWindowGroup?: string,
++    overlayManager: OverlayManager, callbacks: PropertyWindowCallbacks<A>,
++    unclippedWindowGroup?: string,
+   ) {
+     injectOnce('property-window', STYLE);
++    // 項目のショートカット配送は DraggableWindow からの呼び出しなので、項目一覧を先に組む。
++    this.items = new PropertyWindowItems<A>(callbacks.onSelect ?? null);
+     this.win = new DraggableWindow(clientX, clientY, {
+       title: content.title, subtitle: content.subtitle, icon: content.icon, unclippedWindowGroup,
+-    }, overlayManager);
+-    this.win.onClose = () => this.onClose?.();
+-    this.win.onClipChange = (clipped) => {
+-      if (content.monitorWhenClipped === true) {
+-        this.win.element.classList.toggle('property-window-monitor', clipped);
+-        this.win.reclamp();
+-      }
+-    };
++    }, overlayManager, {
++      onClose: callbacks.onClose,
++      onClipChange: (clipped) => {
++        if (content.monitorWhenClipped === true) {
++          this.win.element.classList.toggle('property-window-monitor', clipped);
++          this.win.reclamp();
++        }
++      },
++      onShortcut: (code) => this.items.dispatchShortcut(code),
++    });
+ 
+-    // 4つの副概念を組み立てる。項目のショートカット配送だけは DraggableWindow からの
+-    // 呼び出しなのでここで配線する。
++    // 残りの副概念を組み立てる。
+     this.rows = new PropertyWindowRows(this.win);
+-    this.items = new PropertyWindowItems<A>();
+-    this.win.onShortcut = (code) => this.items.dispatchShortcut(code);
+     this.relatedItems = new PropertyWindowRelatedItems(this.win);
+     this.rename = new PropertyWindowRename(this.win, content.title, content.onRename ?? null);
+ 
+@@ -264,15 +272,6 @@ export class PropertyWindow<A extends string = string> {
+     return this.win.contains(target);
+   }
+ 
+-  // 項目クリックまたは一致したショートカットのたびに呼ばれる。
+-  public get onSelect(): ((act: A, keepOpen: boolean) => void) | null {
+-    return this.items.onSelect;
+-  }
+-
+-  public set onSelect(value: ((act: A, keepOpen: boolean) => void) | null) {
+-    this.items.onSelect = value;
+-  }
+-
+   // タイトル・サブタイトルを DraggableWindow へ差分更新で渡す。
+   public syncHeader(title: string, subtitle: string | null): void {
+     this.rename.updateTitle(title);
+@@ -337,7 +336,7 @@ export class PropertyWindow<A extends string = string> {
+     this.win.dispose();
+   }
+ 
+-  // ✕ ボタンと同一経路で破棄し、onClose を発火する。
++  // ✕ ボタンと同一経路で破棄し、組み立て時に渡された onClose を発火する。
+   // ESC・外側クリックいずれで閉じてもここを経由するため、発火経路は一本化される。
+   public close(): void {
+     this.win.close();
+diff --git a/src/hud-kit/windows/window-ledger.ts b/src/hud-kit/windows/window-ledger.ts
+index 0383f5dcb..2557988e2 100644
+--- a/src/hud-kit/windows/window-ledger.ts
++++ b/src/hud-kit/windows/window-ledger.ts
+@@ -6,17 +6,17 @@ export class WindowLedger<A extends string, E extends { readonly win: PropertyWi
+   private readonly entries = new Map<string, E>();
+ 
+   // key の窓を開く。既に開いていれば (clientX, clientY) へ動かして最前面に出すだけにする。
+-  // build は新しく開くときの窓と台帳項を組む(組む中で onSelect などを付けてよい)。
+-  public open(key: string, clientX: number, clientY: number, build: () => E): void {
++  // build は新しく開くときの窓と台帳項を組む。引数の onClose は窓の組み立て時に渡す
++  // 受け口で、閉じた窓を台帳から外す。
++  public open(key: string, clientX: number, clientY: number, build: (onClose: () => void) => E): void {
+     const existing = this.entries.get(key);
+     if (existing !== undefined) {
+       existing.win.moveTo(clientX, clientY);
+       existing.win.bringToFront();
+       return;
+     }
+-    const entry = build();
++    const entry = build(() => { this.entries.delete(key); });
+     this.entries.set(key, entry);
+-    entry.win.onClose = () => { this.entries.delete(key); };
+   }
+ 
+   public get(key: string): E | null { return this.entries.get(key) ?? null; }
+-- 
+2.43.0
+

@@ -1,0 +1,686 @@
+From cb9a178876d9f54ed6612a0444791e8c79e997c6 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Tue, 22 Dec 2026 02:58:32 +0000
+Subject: [PATCH 70/82] =?UTF-8?q?refactor:=20=E5=BA=A6=E3=81=A8=E3=83=A9?=
+ =?UTF-8?q?=E3=82=B8=E3=82=A2=E3=83=B3=E3=81=AE=E3=82=A4=E3=83=B3=E3=83=A9?=
+ =?UTF-8?q?=E3=82=A4=E3=83=B3=E6=8F=9B=E7=AE=9745=E7=AE=87=E6=89=80?=
+ =?UTF-8?q?=E3=82=92=20math/angle=20=E3=81=AE=E5=AE=9A=E6=95=B0=E3=81=B8?=
+ =?UTF-8?q?=E9=9B=86=E7=B4=84=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+* Math.PI / 180 形を DEG_TO_RAD 倍、* 180 / Math.PI 形を RAD_TO_DEG 倍へ置換する。演算順序が変わるため結果は最大で相対 2.3e-16 程度(1 ulp)ずれる場合がある。雲系(earth-weather)と、緯度幅の割合であって換算でない orbit-projection-chart の /180 は対象外。
+---
+ src/game/camera/hit-shake.ts                     |  3 ++-
+ src/game/dynamic/entity/enemy-fire-controller.ts |  3 ++-
+ src/game/hud/orbit/orbit-analysis-data.ts        |  4 ++--
+ src/game/marker/marker-placement.ts              |  5 +++--
+ src/game/orbit-info.ts                           |  4 ++--
+ src/game/pickable/module-windows.ts              |  3 ++-
+ src/game/plan/plan-node-execution.ts             |  4 ++--
+ src/game/player/belt-physics.ts                  |  7 ++++---
+ src/game/ship/ship-connection-rules.ts           |  4 ++--
+ src/game/stages/enemy-generator.ts               |  5 +++--
+ src/game/stages/stage.ts                         |  3 ++-
+ src/game/stages/stage5.ts                        |  3 ++-
+ src/game/sun-glare-spread.ts                     |  4 ++--
+ src/game/viewer/camera-selection.ts              |  3 ++-
+ src/physics/celestial-body-def.ts                |  4 ++--
+ src/physics/earth-reference-orbits.ts            |  6 +++---
+ src/physics/ecliptic.ts                          |  2 +-
+ src/physics/elements.ts                          |  4 ++--
+ src/physics/orbit-guide.ts                       |  3 ++-
+ src/physics/player-shape.ts                      |  3 ++-
+ src/render/celestial/aurora-field.ts             | 12 ++++++------
+ src/render/celestial/aurora.ts                   |  5 +++--
+ src/render/celestial/body-graticule.ts           |  5 +++--
+ src/render/celestial/celestial-grid.ts           |  9 +++++----
+ src/render/curve.ts                              |  4 ++--
+ src/render/dynamic/player/plume-shape.ts         |  5 +++--
+ src/render/pipeline/scene-change-tracker.ts      |  3 ++-
+ src/render/solar-spectrum.ts                     |  3 ++-
+ 28 files changed, 70 insertions(+), 53 deletions(-)
+
+diff --git a/src/game/camera/hit-shake.ts b/src/game/camera/hit-shake.ts
+index d34b3a16d..e03e79067 100644
+--- a/src/game/camera/hit-shake.ts
++++ b/src/game/camera/hit-shake.ts
+@@ -1,13 +1,14 @@
+ // 被弾の瞬間に戦闘ビューの視点を短く揺らす演出(SPEC CAMERA.md「6. 被弾の揺れ」)。
+ // kick で揺れを立て、offset が実時間で減衰した回転オフセットを返す。揺れるのは表示の
+ // 視点だけで、照準・ガンサイト・機首の向きには掛からない。
++import { DEG_TO_RAD } from '../../math/angle';
+ import { norm, cross, add, sub, scale, len } from '../../math/vec3';
+ import { qFromAxisAngle, qMul, qRotate } from '../../math/quat';
+ import type { Viewpoint } from '../../math/projection';
+ 
+ const SHAKE_SECONDS = 0.3;
+ // 最大角 [rad]。ガンサイトズーム中は画角の比でさらに小さくする。
+-const SHAKE_MAX_RAD = (1.4 * Math.PI) / 180;
++const SHAKE_MAX_RAD = 1.4 * DEG_TO_RAD;
+ 
+ // 揺れの回転成分 [rad]。
+ interface ShakeOffset {
+diff --git a/src/game/dynamic/entity/enemy-fire-controller.ts b/src/game/dynamic/entity/enemy-fire-controller.ts
+index 7bf61c267..faa0a10ee 100644
+--- a/src/game/dynamic/entity/enemy-fire-controller.ts
++++ b/src/game/dynamic/entity/enemy-fire-controller.ts
+@@ -1,4 +1,5 @@
+ // 敵1体の射撃制御。照準・発射機会・バーストの進行とプラズマ弾の生成、その途中経過の直列化。
++import { DEG_TO_RAD } from '../../../math/angle';
+ import { sunGlareSpreadScale } from '../../sun-glare-spread';
+ import type { CelestialBodies } from '../../celestial/celestial-bodies';
+ import type { ModularShip } from '../../ship/modular-ship';
+@@ -124,7 +125,7 @@ export class EnemyFireController {
+     // 太陽の眩しさで広がる散布界を狙いに足す
+     const spreadScale = sunGlareSpreadScale(r, aimDir, celestialBodies, simTime);
+     const perp = randPerp(aimDir);
+-    const spreadAng = (Math.random() * PLASMA_SPREAD_DEG * spreadScale * Math.PI) / 180;
++    const spreadAng = Math.random() * PLASMA_SPREAD_DEG * spreadScale * DEG_TO_RAD;
+     const actualAim = rotateAxis(aimDir, perp, spreadAng);
+     const bV = add(v, scale(actualAim, PLASMA_BULLET_SPEED));
+     const bullet = Bullet.create(
+diff --git a/src/game/hud/orbit/orbit-analysis-data.ts b/src/game/hud/orbit/orbit-analysis-data.ts
+index 041aeea6a..f57e4569a 100644
+--- a/src/game/hud/orbit/orbit-analysis-data.ts
++++ b/src/game/hud/orbit/orbit-analysis-data.ts
+@@ -5,7 +5,7 @@ import { orbitalElementsOf, semiMajorFromPeriod } from '../../../physics/element
+ import type { OrbitalElements } from '../../../physics/elements';
+ import { latLonOf } from '../../../physics/body-orientation';
+ import type { KinematicState } from '../../../physics/kinematic-state';
+-import { wrapAnglePi } from '../../../math/angle';
++import { RAD_TO_DEG, wrapAnglePi } from '../../../math/angle';
+ import { type Vec3, dot, len, sub } from '../../../math/vec3';
+ import type { DynamicEntity } from '../../dynamic/entity/dynamic-entity';
+ import type { CelestialBodies } from '../../celestial/celestial-bodies';
+@@ -210,7 +210,7 @@ function projectionSampleAt(
+   const orientation = center.motion.orientationAt(t);
+   if (orientation === null) return null;
+   const { latRad, lonRad } = latLonOf(sub(state.r, centerState.r), orientation.axis, orientation.spinAngle);
+-  return { latDeg: (latRad * 180) / Math.PI, lonDeg: (lonRad * 180) / Math.PI };
++  return { latDeg: latRad * RAD_TO_DEG, lonDeg: lonRad * RAD_TO_DEG };
+ }
+ 
+ // 投影タブ: stateAt が返す位置を、center の自転を通じて緯度経度へ変換した点列。
+diff --git a/src/game/marker/marker-placement.ts b/src/game/marker/marker-placement.ts
+index 09695f7f0..3d91f1433 100644
+--- a/src/game/marker/marker-placement.ts
++++ b/src/game/marker/marker-placement.ts
+@@ -1,5 +1,6 @@
+ // マーカーの持ち主が共有する、ワールド座標から宣言の画面座標への写し。実在の点・方向・
+ // 画面外の方位・進行方向の向きの4通りを扱う。
++import { RAD_TO_DEG } from '../../math/angle';
+ import { addScaled, len, norm, sub, type Vec3 } from '../../math/vec3';
+ import { strongestAttractor } from '../../physics/attractor';
+ import type { CelestialBody } from '../../physics/celestial-body';
+@@ -52,7 +53,7 @@ export function bearingPlacement(
+     x: cx + ring * Math.cos(ang),
+     y: cy + ring * Math.sin(ang),
+     // atan2 の 0° は右向きなので、上向きグリフには +90°。
+-    rotationDeg: (ang * 180) / Math.PI + 90,
++    rotationDeg: ang * RAD_TO_DEG + 90,
+   };
+ }
+ 
+@@ -72,5 +73,5 @@ export function headingRotationDeg(
+   const dx = p1.x - p0.x;
+   const dy = p1.y - p0.y;
+   if (Math.hypot(dx, dy) < 0.1) return null;
+-  return (Math.atan2(dy, dx) * 180) / Math.PI + 90;
++  return Math.atan2(dy, dx) * RAD_TO_DEG + 90;
+ }
+diff --git a/src/game/orbit-info.ts b/src/game/orbit-info.ts
+index 2e77360d0..01ebb26dc 100644
+--- a/src/game/orbit-info.ts
++++ b/src/game/orbit-info.ts
+@@ -1,5 +1,5 @@
+ // 軌道エンティティの基準・軌道要素・相対情報を導出する純粋関数群。
+-import { acosClamped } from '../math/angle';
++import { RAD_TO_DEG, acosClamped } from '../math/angle';
+ import { strongestAttractor } from '../physics/attractor';
+ import { apsisAltitudes } from '../physics/elements';
+ import { kinematicState } from '../physics/kinematic-state';
+@@ -48,7 +48,7 @@ export function orbitInfo(
+ 
+ // hHatA と hHatB(いずれも単位角運動量ベクトル)がなす角を [deg] で返す。2つの軌道面の相対傾斜角。
+ export function relativeInclinationDeg(hHatA: Vec3, hHatB: Vec3): number {
+-  return (acosClamped(dot(hHatA, hHatB)) * 180) / Math.PI;
++  return acosClamped(dot(hHatA, hHatB)) * RAD_TO_DEG;
+ }
+ 
+ interface RelativeInfo {
+diff --git a/src/game/pickable/module-windows.ts b/src/game/pickable/module-windows.ts
+index a57d6f39e..82500cf9e 100644
+--- a/src/game/pickable/module-windows.ts
++++ b/src/game/pickable/module-windows.ts
+@@ -1,4 +1,5 @@
+ // 搭載モジュールごとのプロパティウィンドウの寿命と、確認・接舷候補の操作を管理する。
++import { RAD_TO_DEG } from '../../math/angle';
+ import { errorMessageOr } from '../../math/error-message';
+ import { PropertyWindow } from '../../hud-kit/windows/property-window';
+ import { WindowLedger } from '../../hud-kit/windows/window-ledger';
+@@ -181,7 +182,7 @@ export class ModuleWindows implements ModuleWindowOpener {
+       { label: '接舷候補を閉じる', act: 'cancelDockCandidates', keepOpen: true },
+       ...candidates.map((candidate, index) => ({
+         label: candidate.eligible
+-          ? `${candidate.label} (${candidate.distance.toFixed(1)} m / ${(candidate.angle * 180 / Math.PI).toFixed(1)}° / ${candidate.relativeSpeed.toFixed(2)} m/s)`
++          ? `${candidate.label} (${candidate.distance.toFixed(1)} m / ${(candidate.angle * RAD_TO_DEG).toFixed(1)}° / ${candidate.relativeSpeed.toFixed(2)} m/s)`
+           : `${candidate.label} — ${candidate.reason ?? '接舷不可'}`,
+         act: `dockCandidate:${index}` as const,
+         disabled: !candidate.eligible,
+diff --git a/src/game/plan/plan-node-execution.ts b/src/game/plan/plan-node-execution.ts
+index 7b4178710..42b5cdba5 100644
+--- a/src/game/plan/plan-node-execution.ts
++++ b/src/game/plan/plan-node-execution.ts
+@@ -1,5 +1,5 @@
+ // 直近ノードの実行の規則: 実行時刻を過ぎたノードの消化と、接近・達成の記録。
+-import { acosClamped } from '../../math/angle';
++import { RAD_TO_DEG, acosClamped } from '../../math/angle';
+ import {
+   deserializeKinematicState, sameKinematicState, serializeKinematicState,
+   type KinematicState, type SerializedKinematicState,
+@@ -117,6 +117,6 @@ function orbitalElementsClose(a: OrbitalElements, b: OrbitalElements): boolean {
+   return (
+     Math.abs(a.a - b.a) / b.a < NODE_TOL_SMA &&
+     Math.abs(a.e - b.e) < NODE_TOL_ECC &&
+-    (acosClamped(dot(a.hHat, b.hHat)) * 180) / Math.PI < NODE_TOL_PLANE_DEG
++    acosClamped(dot(a.hHat, b.hHat)) * RAD_TO_DEG < NODE_TOL_PLANE_DEG
+   );
+ }
+diff --git a/src/game/player/belt-physics.ts b/src/game/player/belt-physics.ts
+index 56af78efb..85a959bcc 100644
+--- a/src/game/player/belt-physics.ts
++++ b/src/game/player/belt-physics.ts
+@@ -1,4 +1,5 @@
+ // マガジンベルトの鎖のたわみ・ねじれを機体座標系で解き、接触判定の代理を置く。
++import { DEG_TO_RAD } from '../../math/angle';
+ import { pointVelocityAt, type Attitude } from '../../physics/attitude';
+ import { LOCAL_RIGHT, qFromUnitVectors, qInvert, qMul, qRotate, type Quat } from '../../math/quat';
+ import { clamp, lerp } from '../../math/scalar';
+@@ -238,9 +239,9 @@ export class BeltPhysics {
+   // 根本から2番目のつなぎ目は、次にリンク0へ昇格する前に直立させるため feed に応じて上限を0へ絞る。
+   // 鎖はアンカー anchor から伸ばす。
+   private advanceOrientationConstraints(dt: number, att: Attitude, feed: number, anchor: Vec3): void {
+-    const maxRoll = (MAG_CHAIN_MAX_ROLL_DEG * Math.PI) / 180;
+-    const maxPitchRad = (MAG_CHAIN_MAX_PITCH_DEG * Math.PI) / 180;
+-    const maxYawRad = (MAG_CHAIN_MAX_YAW_DEG * Math.PI) / 180;
++    const maxRoll = MAG_CHAIN_MAX_ROLL_DEG * DEG_TO_RAD;
++    const maxPitchRad = MAG_CHAIN_MAX_PITCH_DEG * DEG_TO_RAD;
++    const maxYawRad = MAG_CHAIN_MAX_YAW_DEG * DEG_TO_RAD;
+     const secondLinkNarrowing = clamp(1 - feed, 0, 1);
+     const rollLerp = Math.min(1, dt * MAG_CHAIN_ROLL_RATE);
+     let prevPoint = anchor;
+diff --git a/src/game/ship/ship-connection-rules.ts b/src/game/ship/ship-connection-rules.ts
+index b0df55a46..a361a5044 100644
+--- a/src/game/ship/ship-connection-rules.ts
++++ b/src/game/ship/ship-connection-rules.ts
+@@ -1,7 +1,7 @@
+ // 接舷・分離の可否判定と、その物理量の純粋な規則。
+ // 命令の適用は modular-ship-connection-operations が担う。
+ import { LOCAL_FORWARD, qMul, qRotate, type Quat } from '../../math/quat';
+-import { acosClamped } from '../../math/angle';
++import { DEG_TO_RAD, acosClamped } from '../../math/angle';
+ import { add, addScaled, dot, len, norm, scale, sub, type Vec3 } from '../../math/vec3';
+ import { pointVelocityAt } from '../../physics/attitude';
+ import type { ModularShip } from './modular-ship';
+@@ -13,7 +13,7 @@ import { shipPhysicsShape } from './ship-physics-shape';
+ // 接舷部の world pose と、距離・向き・相対速度に基づく接舷可否を求める。
+ 
+ const DOCKING_MAX_DISTANCE = 3;
+-const DOCKING_MAX_ANGLE = 10 * Math.PI / 180;
++const DOCKING_MAX_ANGLE = 10 * DEG_TO_RAD;
+ const DOCKING_MAX_RELATIVE_SPEED = 1;
+ 
+ interface DockingPortPose {
+diff --git a/src/game/stages/enemy-generator.ts b/src/game/stages/enemy-generator.ts
+index ee29ce9b7..34e51889f 100644
+--- a/src/game/stages/enemy-generator.ts
++++ b/src/game/stages/enemy-generator.ts
+@@ -2,6 +2,7 @@
+ // **軌道は、置く位置で最も強く引く天体を中心とする二体の幾何で置く、ゲームバランスのための簡易な置き方。**
+ // 高度はその天体の表面半径の球面から測る(扁平な天体の基準楕円体とのずれ — 地球の極で 21km — は
+ // 出現高度の余裕に埋もれる)。
++import { DEG_TO_RAD } from '../../math/angle';
+ import { addPrimaryRelative, kinematicState, type KinematicState } from '../../physics/kinematic-state';
+ import { strongestAttractor } from '../../physics/attractor';
+ import { frameOfCelestialBody, toFrameState } from '../../physics/frame';
+@@ -77,7 +78,7 @@ export function generateCrossingEnemy(
+ ): Enemy {
+   const center = strongestAttractor(referenceState.r, attractors, referenceState.t);
+   const phased = phasedState(referenceState, center, dAlong);
+-  const rel = kinematicState<'primaryRel'>(referenceState.t, phased.r, rotateAxis(phased.v, norm(phased.r), (0.4 * Math.PI) / 180));
++  const rel = kinematicState<'primaryRel'>(referenceState.t, phased.r, rotateAxis(phased.v, norm(phased.r), 0.4 * DEG_TO_RAD));
+   return generateDriftingEnemy(name, addPrimaryRelative(center.stateAt(referenceState.t), rel), accent, orbitLineColor, scene, idAllocators);
+ }
+ 
+@@ -104,7 +105,7 @@ export function generateMolniyaEnemy(
+   const rp = center.def.radius + 1200e3;
+   const ra = center.def.radius + 39400e3;
+   const { a, e } = semiMajorEccentricityFromApsides(rp, ra);
+-  const orbit = stateFromOrbitalElements(referenceState.t, a, e, (63.4 * Math.PI) / 180, raan, -Math.PI / 2, nu, center.def.mu);
++  const orbit = stateFromOrbitalElements(referenceState.t, a, e, 63.4 * DEG_TO_RAD, raan, -Math.PI / 2, nu, center.def.mu);
+   const rel = kinematicState<'primaryRel'>(referenceState.t, orbit.r, orbit.v);
+   return generateDriftingEnemy(name, addPrimaryRelative(center.stateAt(referenceState.t), rel), accent, orbitLineColor, scene, idAllocators);
+ }
+diff --git a/src/game/stages/stage.ts b/src/game/stages/stage.ts
+index 834d82671..440f2ed1c 100644
+--- a/src/game/stages/stage.ts
++++ b/src/game/stages/stage.ts
+@@ -1,5 +1,6 @@
+ // 全ステージ共通の骨格。撃破数による勝利判定・常時解放・HUD補助表示なしを既定実装として持ち、
+ // 必要なステージだけ override する。
++import { DEG_TO_RAD } from '../../math/angle';
+ import { isModularShip, ModularShip, type ModularShipInit } from '../ship/modular-ship';
+ import { dropMaterialOf, DROP_MAGS, Logistics } from './stage-utils/logistics';
+ import { ScoreCounter } from './stage-utils/score-counter';
+@@ -275,7 +276,7 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
+     const center = this._celestialSystem.origin.motion;
+     const radius = center.def.radius + PLAYER_INITIAL_ALT;
+     const speed = Math.sqrt(center.def.mu / radius);
+-    const inc = (PLAYER_INITIAL_INC_DEG * Math.PI) / 180;
++    const inc = PLAYER_INITIAL_INC_DEG * DEG_TO_RAD;
+     // 位相0の位置方向 r̂ と進行方向 t̂。位相 θ では
+     // pos = 半径*(r̂ cosθ + t̂ sinθ), vel = 速さ*(t̂ cosθ − r̂ sinθ)。
+     const rHat = v3(1, 0, 0);
+diff --git a/src/game/stages/stage5.ts b/src/game/stages/stage5.ts
+index e15dd7765..0d4bb012b 100644
+--- a/src/game/stages/stage5.ts
++++ b/src/game/stages/stage5.ts
+@@ -1,4 +1,5 @@
+ // Stage 5: 第五ステージ(月補給拠点)。ステージ4クリアで解放。
++import { DEG_TO_RAD } from '../../math/angle';
+ import { Stage, STORY_EPOCH } from './stage';
+ import type { ClearCounts, CommonStageState, SerializedStage, StageDeps } from './stage-types';
+ import { KEY_MAPPING as K} from '../../input-devices/key-mapping';
+@@ -47,7 +48,7 @@ interface SerializedStage5 extends SerializedStage {
+ export function lunarCircularState(moon: CelestialMotion, t: number, nu: number): KinematicState {
+ const a = moon.def.radius + MOON_DEPOT_ALTITUDE;
+ const orbit = stateFromOrbitalElements(
+-t, a, 0, (MOON_DEPOT_INC_DEG * Math.PI) / 180, 0, 0, nu, moon.def.mu,
++t, a, 0, MOON_DEPOT_INC_DEG * DEG_TO_RAD, 0, 0, nu, moon.def.mu,
+ );
+ const rel = kinematicState<'primaryRel'>(t, orbit.r, orbit.v);
+ return addPrimaryRelative(moon.stateAt(t), rel);
+diff --git a/src/game/sun-glare-spread.ts b/src/game/sun-glare-spread.ts
+index e892b6d09..ab012f1f2 100644
+--- a/src/game/sun-glare-spread.ts
++++ b/src/game/sun-glare-spread.ts
+@@ -1,4 +1,4 @@
+-import { acosClamped } from '../math/angle';
++import { RAD_TO_DEG, acosClamped } from '../math/angle';
+ import { lerp } from '../math/scalar';
+ import { dot, type Vec3 } from '../math/vec3';
+ import { sunlitFactor } from '../physics/shadow';
+@@ -13,7 +13,7 @@ export function sunGlareSpreadScale(
+   if (starId === null) return 1;
+ 
+   const sunDir = celestialBodies.sunDirFrom(pos, t);
+-  const angle = (acosClamped(dot(aimDir, sunDir)) * 180) / Math.PI;
++  const angle = acosClamped(dot(aimDir, sunDir)) * RAD_TO_DEG;
+   const litScale = angle <= 5 ? 2
+     : angle <= 30 ? 1 + (30 - angle) / 25
+     : angle >= 160 ? 0.5
+diff --git a/src/game/viewer/camera-selection.ts b/src/game/viewer/camera-selection.ts
+index 1ce1a844e..2eaae62f8 100644
+--- a/src/game/viewer/camera-selection.ts
++++ b/src/game/viewer/camera-selection.ts
+@@ -1,4 +1,5 @@
+ // 戦闘・マップの2台のカメラ視点を所有し、進行に合わせる規則と直列化をまとめる。
++import { DEG_TO_RAD } from '../../math/angle';
+ import { frameRoleAnchorId } from '../../physics/frame';
+ import {
+   type CameraFrameSample,
+@@ -43,7 +44,7 @@ function combatCameraConfig(): FocusCameraConfig {
+     view: 'combat',
+     focusLossPolicy: 'hold',
+     initial: {
+-      angles: { yaw: -Math.PI / 2, pitch: 0.3 - (10 * Math.PI) / 180, roll: 0 },
++      angles: { yaw: -Math.PI / 2, pitch: 0.3 - 10 * DEG_TO_RAD, roll: 0 },
+       dist: COMBAT_CAMERA_INIT_DIST,
+       fovDeg: COMBAT_CAMERA_FOV,
+       focus: { kind: 'object', id: frameRoleAnchorId('controlled') },
+diff --git a/src/physics/celestial-body-def.ts b/src/physics/celestial-body-def.ts
+index 9466d923a..26666cf62 100644
+--- a/src/physics/celestial-body-def.ts
++++ b/src/physics/celestial-body-def.ts
+@@ -4,7 +4,7 @@ import { JULIAN_CENTURY, type KeplerOrbit, keplerOrbitForSimZero } from './keple
+ import { type SatelliteOrbit, satelliteOrbitForSimZero } from './satellite-orbit';
+ import { SECONDS_PER_DAY } from './time';
+ import { type Vec3, v3 } from '../math/vec3';
+-import { RAD_TO_DEG } from '../math/angle';
++import { DEG_TO_RAD, RAD_TO_DEG } from '../math/angle';
+ import type { AtmosphereDef } from './atmosphere';
+ import type { CelestialBody } from './celestial-body';
+ 
+@@ -161,7 +161,7 @@ export function spinRateOf(def: CelestialBodyDef): number | null {
+   const pole = def.pole;
+   if (pole === undefined) return null;
+   if (pole.kind === 'eciPole') return pole.spinRate;
+-  if (pole.kind === 'iau') return (pole.wRateDegPerDay * Math.PI) / 180 / SECONDS_PER_DAY;
++  if (pole.kind === 'iau') return pole.wRateDegPerDay * DEG_TO_RAD / SECONDS_PER_DAY;
+   // カッシーニ状態の同期回転は衛星だけが持つ。
+   return 'kepler' in def.orbit ? def.orbit.kepler.lRate : null;
+ }
+diff --git a/src/physics/earth-reference-orbits.ts b/src/physics/earth-reference-orbits.ts
+index 2aeab4dbf..1bffcbaca 100644
+--- a/src/physics/earth-reference-orbits.ts
++++ b/src/physics/earth-reference-orbits.ts
+@@ -5,14 +5,14 @@ import {
+   meanMotionFromSemiMajor, orbitalElementsFromClassical, type OrbitalElements, semiMajorFromMeanMotion,
+   semiMajorFromPeriod,
+ } from './elements';
+-import { acosClamped } from '../math/angle';
++import { RAD_TO_DEG, acosClamped } from '../math/angle';
+ import type { CelestialBody } from './celestial-body';
+ 
+ // 太陽に対する昇交点の歳差が一致すべき角速度の基準となる回帰年 [s]。
+ const TROPICAL_YEAR_SEC = 365.2422 * 86400;
+ 
+ // 臨界傾斜角(近地点引数の長期摂動が止まる傾斜角、cos²i = 1/5) [deg]。モルニヤ・ツンドラ軌道が使う。
+-const CRITICAL_INCLINATION_DEG = (acosClamped(1 / Math.sqrt(5)) * 180) / Math.PI;
++const CRITICAL_INCLINATION_DEG = acosClamped(1 / Math.sqrt(5)) * RAD_TO_DEG;
+ const J2_MEAN_MOTION_ITERATIONS = 6;
+ 
+ // 円軌道の接触軌道要素で、ケプラー平均運動 nK と J2 の一次平均運動 nbar を結ぶ係数。
+@@ -48,7 +48,7 @@ function sunSynchronousElements(
+   cosInc = sunRate / finalPrecessionPerRad;
+   if (!(cosInc >= -1 && cosInc <= 1)) return null;
+   if (a <= planet.def.radius) return null; // 解の高度が地表以下(中心天体に埋まる非物理的な解)。
+-  const incDeg = (acosClamped(cosInc) * 180) / Math.PI;
++  const incDeg = acosClamped(cosInc) * RAD_TO_DEG;
+   return orbitalElementsFromClassical(
+     a, 0, incDeg, raanOffsetDeg, 0, planet, planet.stateAt(planetPivot));
+ }
+diff --git a/src/physics/ecliptic.ts b/src/physics/ecliptic.ts
+index fb6c59ae9..a624d8f4e 100644
+--- a/src/physics/ecliptic.ts
++++ b/src/physics/ecliptic.ts
+@@ -6,7 +6,7 @@ import { type Quat, qFromAxisAngle } from '../math/quat';
+ import { DEG_TO_RAD } from '../math/angle';
+ import { type Vec3, v3 } from '../math/vec3';
+ 
+-export const ECLIPTIC_OBLIQUITY_RAD = (23.439291 * Math.PI) / 180;
++export const ECLIPTIC_OBLIQUITY_RAD = 23.439291 * DEG_TO_RAD;
+ 
+ const COS_ECLIPTIC_OBLIQUITY = Math.cos(ECLIPTIC_OBLIQUITY_RAD);
+ const SIN_ECLIPTIC_OBLIQUITY = Math.sin(ECLIPTIC_OBLIQUITY_RAD);
+diff --git a/src/physics/elements.ts b/src/physics/elements.ts
+index ab5aa2599..80acc6998 100644
+--- a/src/physics/elements.ts
++++ b/src/physics/elements.ts
+@@ -1,7 +1,7 @@
+ // 古典軌道要素(OrbitalElements)の定義と、状態ベクトル⇄要素の変換・要素上のケプラー幾何。
+ // 軌道要素は「どの天体を中心に取ったか」まで含めて初めて意味が定まるため、OrbitalElements 自身が
+ // 中心天体とその瞬間の状態を保持する。THREE/DOM 非依存の純粋関数群。
+-import { DEG_TO_RAD, acosClamped } from '../math/angle';
++import { RAD_TO_DEG, DEG_TO_RAD, acosClamped } from '../math/angle';
+ import { positiveModulo } from '../math/scalar';
+ import { frameOfCelestialBody, toFrameState } from './frame';
+ import { type KinematicState, kinematicState } from './kinematic-state';
+@@ -73,7 +73,7 @@ function orbitalElementsFromState(
+   const hHat = norm(h);
+   const pHat = e > 1e-8 ? norm(eVec) : norm(r);
+   const qHat = cross(hHat, pHat);
+-  const incDeg = (acosClamped(hHat.y) * 180) / Math.PI;
++  const incDeg = acosClamped(hHat.y) * RAD_TO_DEG;
+ 
+   const elliptic = e < 1 && isFinite(a) && a > 0;
+   const el: OrbitalElements = {
+diff --git a/src/physics/orbit-guide.ts b/src/physics/orbit-guide.ts
+index df3b7b9f4..0189a081d 100644
+--- a/src/physics/orbit-guide.ts
++++ b/src/physics/orbit-guide.ts
+@@ -1,6 +1,7 @@
+ // マップのガイドとして描く軌道の曲線(ECI [m])。焼き込みカタログ(orbit-catalog.ts)の
+ // 無次元形状を、その瞬間の実際の天体位置・公転面から組んだ回転座標系へ載せて返す。
+ // リサジュー軌道だけは連続な族として焼き込まないので、Richardson の解析近似から直に組む。
++import { RAD_TO_DEG } from '../math/angle';
+ import type { Vec3Tuple } from './cr3bp';
+ import { type CollinearFrame, collinearFrame, richardsonCoefficients, richardsonState } from './halo';
+ import type { CollinearPoint, SecondaryFrame } from './lagrange';
+@@ -246,7 +247,7 @@ export function dawnDuskGuideLoop(
+ ): GuideLoop | null {
+   const earthPos = earth.positionAt(earthPivot);
+   const sunDir = sunDirFrom(earthPos, earthPivot);
+-  const sunRaanDeg = (Math.atan2(-sunDir.z, sunDir.x) * 180) / Math.PI;
++  const sunRaanDeg = Math.atan2(-sunDir.z, sunDir.x) * RAD_TO_DEG;
+   return elementsLoop(
+     dawnDuskElements(repeatDays, revsPerRepeat, localTime, sunRaanDeg, earth, earthPivot), earthPos);
+ }
+diff --git a/src/physics/player-shape.ts b/src/physics/player-shape.ts
+index d413b6a6f..774adbaf4 100644
+--- a/src/physics/player-shape.ts
++++ b/src/physics/player-shape.ts
+@@ -1,4 +1,5 @@
+ // 自機の物理判定・部品配置・描画で共有する機体座標系の寸法。モデル生成でも同じ値を使う。
++import { DEG_TO_RAD } from '../math/angle';
+ 
+ // 放熱板の蛇腹の折り数(1モジュールあたり)。
+ export const RADIATOR_FOLD_COUNT = 6;
+@@ -33,7 +34,7 @@ export const RADIATOR_PANEL_WIDTH = 1.0 * Math.sqrt(10); // ≈ 3.162 m
+ export const RADIATOR_PANEL_THICKNESS = 0.08;
+ 
+ // 全開時に各折りが展開軸から残す傾き [rad]。
+-export const RADIATOR_DEPLOY_TILT = 15 * Math.PI / 180;
++export const RADIATOR_DEPLOY_TILT = 15 * DEG_TO_RAD;
+ 
+ // マガジン1本の厚み [m]。積み上げ間隔とベルト方向の寸法がこれで決まる。
+ export const MAG_THICKNESS = 1.0;
+diff --git a/src/render/celestial/aurora-field.ts b/src/render/celestial/aurora-field.ts
+index 3bf739a1e..bad297561 100644
+--- a/src/render/celestial/aurora-field.ts
++++ b/src/render/celestial/aurora-field.ts
+@@ -1,5 +1,5 @@
+ // 決定論的なオーロラ場モデル。地磁気座標系と発光計算を担当し、描画バッファは Aurora クラスが持つ。
+-import { asinClamped, wrapAngle } from '../../math/angle';
++import { DEG_TO_RAD, RAD_TO_DEG, asinClamped, wrapAngle } from '../../math/angle';
+ import { dot, v3, type Vec3 } from '../../math/vec3';
+ import { clamp01 } from '../../math/scalar';
+ 
+@@ -58,7 +58,7 @@ export class AuroraField {
+     const pulse = 0.55 + 0.2 * Math.sin(phase * 0.7 + phaseOffset * 2.1)
+       * Math.sin(phase * 0.23 + phaseOffset);
+     const altitudeScale = 0.7 + 0.3 * Math.sin(2 * theta + (geomSeed + phase) * 1.7);
+-    const magneticLat = (magneticLatitude * Math.PI) / 180;
++    const magneticLat = magneticLatitude * DEG_TO_RAD;
+     const { pole, north: poleNorth, east: poleEast } = this.poleFrame();
+     const localCos = Math.cos(magneticLat);
+     const localSin = Math.sin(magneticLat);
+@@ -68,8 +68,8 @@ export class AuroraField {
+     return {
+       magneticPoleLatitudeDeg: magneticPoleLatitudeDeg * sign,
+       magneticLocalTime: (localTimeAngle / (2 * Math.PI)) * 24,
+-      latitudeDeg: (asinClamped(y) * 180) / Math.PI,
+-      longitudeDeg: (Math.atan2(z, x) * 180) / Math.PI,
++      latitudeDeg: asinClamped(y) * RAD_TO_DEG,
++      longitudeDeg: Math.atan2(z, x) * RAD_TO_DEG,
+       altitudeScale,
+       intensity: activity * daySide * activityProxy * pulse,
+       greenEmission: clamp01(0.72 + 0.2 * Math.sin(19 * theta + (colorSeed + phase) * 4.1)),
+@@ -80,8 +80,8 @@ export class AuroraField {
+   // この極のオーバルが載る基準系。南極側(sign < 0)は極の緯度を反転し、経度を半周ずらす。
+   private poleFrame(): PoleFrame {
+     const { magneticPoleLatitudeDeg = 90, magneticPoleLongitudeDeg = 0, sign } = this.options;
+-    const poleLatitude = (magneticPoleLatitudeDeg * sign * Math.PI) / 180;
+-    const poleLongitude = ((magneticPoleLongitudeDeg + (sign < 0 ? 180 : 0)) * Math.PI) / 180;
++    const poleLatitude = magneticPoleLatitudeDeg * sign * DEG_TO_RAD;
++    const poleLongitude = (magneticPoleLongitudeDeg + (sign < 0 ? 180 : 0)) * DEG_TO_RAD;
+     return {
+       pole: sphericalVector(poleLatitude, poleLongitude),
+       north: sphericalVector(Math.PI / 2 - poleLatitude, poleLongitude + Math.PI),
+diff --git a/src/render/celestial/aurora.ts b/src/render/celestial/aurora.ts
+index 2c1dd73eb..eedbf90c6 100644
+--- a/src/render/celestial/aurora.ts
++++ b/src/render/celestial/aurora.ts
+@@ -1,5 +1,6 @@
+ // オーロラカーテン1層: 磁極を囲む波打つリング帯のメッシュ。同じ極に複数重ねて厚みを出す。
+ // 天体半径・オーバル緯度・発光高度・色は AuroraOptics で受ける。
++import { DEG_TO_RAD } from '../../math/angle';
+ import * as THREE from 'three/webgpu';
+ import { AuroraField } from './aurora-field';
+ import type { Vec3 } from '../../math/vec3';
+@@ -102,8 +103,8 @@ export class Aurora {
+       const th = (i / SEG) * Math.PI * 2;
+ 
+       const frame = this.field.frameAt(th, phase, solarMeridianRad, this.latOffsetDeg);
+-      const lat = (frame.latitudeDeg * Math.PI) / 180;
+-      const lon = (frame.longitudeDeg * Math.PI) / 180;
++      const lat = frame.latitudeDeg * DEG_TO_RAD;
++      const lon = frame.longitudeDeg * DEG_TO_RAD;
+       const cl = Math.cos(lat);
+       const dirX = cl * Math.cos(lon);
+       const dirY = Math.sin(lat);
+diff --git a/src/render/celestial/body-graticule.ts b/src/render/celestial/body-graticule.ts
+index f32140495..5e7761d7b 100644
+--- a/src/render/celestial/body-graticule.ts
++++ b/src/render/celestial/body-graticule.ts
+@@ -1,6 +1,7 @@
+ // 模式図スタイルで天体へ貼る経緯度グリッド線。頂点は自転前のモデル座標(+Y が自転軸、+Z が
+ // 本初子午線)で、半径 1 の球面の GRATICULE_RADIUS_RATIO 倍に置く。天体の位置・スケール・
+ // 自転姿勢を持つ group の子として置いて使う。
++import { DEG_TO_RAD } from '../../math/angle';
+ import * as THREE from 'three/webgpu';
+ import { markOverlay } from '../pipeline/lit-layer';
+ import {
+@@ -16,8 +17,8 @@ let sharedMaterial: THREE.LineBasicMaterial | null = null;
+ 
+ // 緯度・経度 [deg] から、半径 radiusRatio の球面上の点をモデル座標(経度 0 が +Z)で返す。
+ export function latLonPoint(latDeg: number, lonDeg: number, radiusRatio: number): THREE.Vector3 {
+-  const latRad = (latDeg * Math.PI) / 180;
+-  const lonRad = (lonDeg * Math.PI) / 180;
++  const latRad = latDeg * DEG_TO_RAD;
++  const lonRad = lonDeg * DEG_TO_RAD;
+   const c = radiusRatio * Math.cos(latRad);
+   return new THREE.Vector3(c * Math.sin(lonRad), radiusRatio * Math.sin(latRad), c * Math.cos(lonRad));
+ }
+diff --git a/src/render/celestial/celestial-grid.ts b/src/render/celestial/celestial-grid.ts
+index 6c9bc9bab..e395e032a 100644
+--- a/src/render/celestial/celestial-grid.ts
++++ b/src/render/celestial/celestial-grid.ts
+@@ -1,5 +1,6 @@
+ // 赤道面・黄道面の目安グリッド(基準円・経緯線の交点・両極マーカー)と座標ラベル、およびその
+ // 表示可否の状態。描画原点を中心とする星殻と同じ半径の殻へ、ECI の向きで描く。
++import { DEG_TO_RAD, RAD_TO_DEG } from '../../math/angle';
+ import * as THREE from 'three/webgpu';
+ import { ECLIPTIC_BASIS, EQUATOR_BASIS, type PlaneBasis } from '../plane-basis';
+ import { STAR_SHELL_RADIUS } from './starfield';
+@@ -188,7 +189,7 @@ class GridPlane {
+     const gridPoints: THREE.Vector3[] = [];
+     for (let lat = -75; lat <= 75; lat += GRID_LAT_STEP_DEG) {
+       for (let lon = 0; lon < 360; lon += GRID_LON_STEP_DEG) {
+-        gridPoints.push(...intersectionCrossPoints(basis, STAR_SHELL_RADIUS, (lat * Math.PI) / 180, (lon * Math.PI) / 180));
++        gridPoints.push(...intersectionCrossPoints(basis, STAR_SHELL_RADIUS, lat * DEG_TO_RAD, lon * DEG_TO_RAD));
+       }
+     }
+     for (const sign of [1, -1] as const) gridPoints.push(...poleCrossPoints(basis, STAR_SHELL_RADIUS, sign));
+@@ -283,8 +284,8 @@ class GridPlane {
+       const w = viewport.width, h = viewport.height;
+       const project = (p: THREE.Vector3) => new THREE.Vector3(p.x * scale, p.y * scale, p.z * scale).project(camera);
+       for (const item of this.gridLabels) {
+-        const latRad = item.lat * Math.PI / 180;
+-        const lonRad = item.lon * Math.PI / 180;
++        const latRad = item.lat * DEG_TO_RAD;
++        const lonRad = item.lon * DEG_TO_RAD;
+         const p = planePoint(this.basis, STAR_SHELL_RADIUS, latRad, lonRad);
+         const base = project(p);
+         if (base.z < -1 || base.z > 1) continue;
+@@ -298,7 +299,7 @@ class GridPlane {
+         const dxLat = (b.x - base.x) * w * .5, dyLat = -(b.y - base.y) * h * .5;
+         const hx = Math.abs(dxLon) >= Math.abs(dyLon) ? dxLon : dxLat;
+         const hy = Math.abs(dxLon) >= Math.abs(dyLon) ? dyLon : dyLat;
+-        let angle = Math.atan2(hy, hx) * 180 / Math.PI;
++        let angle = Math.atan2(hy, hx) * RAD_TO_DEG;
+         if (angle > 90) angle -= 180;
+         if (angle < -90) angle += 180;
+         if (sx < 8 || sx > w - 8 || sy < 8 || sy > h - 8) continue;
+diff --git a/src/render/curve.ts b/src/render/curve.ts
+index 8962c8109..0d40ff406 100644
+--- a/src/render/curve.ts
++++ b/src/render/curve.ts
+@@ -3,7 +3,7 @@
+ 
+ import * as THREE from 'three/webgpu';
+ import { MaxHeap } from '../math/max-heap';
+-import { acosClamped } from '../math/angle';
++import { DEG_TO_RAD, acosClamped } from '../math/angle';
+ import { clamp01 } from '../math/scalar';
+ import { lenSq3 } from '../math/vec3';
+ import { CameraScale } from './camera/camera-scale';
+@@ -24,7 +24,7 @@ const MAX_SAGITTA_PX = 0.5;
+ 
+ // 1辺あたりに許す折れ角の上限 [rad]。サジッタと並ぶもう一つの分割基準で、こちらは画面上の
+ // 大きさに依らず効くため、遠ズームでの粗さを決める。
+-const MAX_EDGE_TURN = (5 * Math.PI) / 180;
++const MAX_EDGE_TURN = 5 * DEG_TO_RAD;
+ 
+ // 初期分割数の下限。閉曲線を1区間のままにすると、t=0/1 が同一点で弦が縮退する。
+ const INITIAL_SEGMENTS = 8;
+diff --git a/src/render/dynamic/player/plume-shape.ts b/src/render/dynamic/player/plume-shape.ts
+index eff196c93..66f9b25c4 100644
+--- a/src/render/dynamic/player/plume-shape.ts
++++ b/src/render/dynamic/player/plume-shape.ts
+@@ -1,6 +1,7 @@
+ // 主推進器プルームの形状モデル。外気密度 [kg/m³] から、排気が満たす切頭円錐の広がり・
+ // 届く長さ・軸方向の減衰・径方向プロファイルの鋭さを決める。真空中の自由膨張(半角 40°
+ // 級の広い扇)から、海面密度で細く絞られた流れまで、外気密度の対数で連続に遷移する。
++import { DEG_TO_RAD } from '../../../math/angle';
+ import { lerp } from '../../../math/scalar';
+ 
+ // 排気領域の形状パラメータ。軸距離 s(出口断面から [m])に対し半径は
+@@ -26,8 +27,8 @@ const SHAPE_TRANSITION_DENSITY = 1e-4;
+ const SHAPE_SATURATED_DENSITY = 1.2;
+ 
+ // 真空側の半角は排気の自由膨張の扇(~40°)、稠密側は外圧に絞られた流れ(4°)。
+-const VACUUM_TAN_HALF_ANGLE = Math.tan((40 * Math.PI) / 180);
+-const DENSE_TAN_HALF_ANGLE = Math.tan((4 * Math.PI) / 180);
++const VACUUM_TAN_HALF_ANGLE = Math.tan(40 * DEG_TO_RAD);
++const DENSE_TAN_HALF_ANGLE = Math.tan(4 * DEG_TO_RAD);
+ // 排気が届く長さ [m]。真空側は密度が出口近傍に留まるため短い。
+ const VACUUM_LENGTH = 18;
+ const DENSE_LENGTH = 60;
+diff --git a/src/render/pipeline/scene-change-tracker.ts b/src/render/pipeline/scene-change-tracker.ts
+index 4c20a676b..02b79225a 100644
+--- a/src/render/pipeline/scene-change-tracker.ts
++++ b/src/render/pipeline/scene-change-tracker.ts
+@@ -1,6 +1,7 @@
+ // フレームごとに、パイプラインが受けた恒星光・天体照・影を落とす天体の宣言とカメラから場面の様子を写し、前の番号の様子と
+ // 比べて時間方向の蓄積の変化量 d を決める。宣言の差から導けない 2 つ — カメラの同一性の鍵と基準の受け手の姿勢 — は、
+ // 毎フレーム外から宣言を受ける。
++import { DEG_TO_RAD } from '../../math/angle';
+ import * as THREE from 'three/webgpu';
+ import type { Quat } from '../../math/quat';
+ import type { Vec3 } from '../../math/vec3';
+@@ -133,7 +134,7 @@ function lightsOf(
+ function projectionOf(camera: THREE.Camera): SampleProjection {
+   // three のカメラの型ごとに、画角か高さを読む。
+   if (camera instanceof THREE.PerspectiveCamera) {
+-    const fov = camera.fov * Math.PI / 180;
++    const fov = camera.fov * DEG_TO_RAD;
+     return {
+       kind: 'perspective', verticalFovRad: 2 * Math.atan(Math.tan(fov / 2) / camera.zoom), aspect: camera.aspect,
+     };
+diff --git a/src/render/solar-spectrum.ts b/src/render/solar-spectrum.ts
+index bad63959d..f1c9eef51 100644
+--- a/src/render/solar-spectrum.ts
++++ b/src/render/solar-spectrum.ts
+@@ -6,6 +6,7 @@
+ // ---- 分光の物理定数 ----------------------------------------------------------
+ 
+ // 太陽の有効温度 [K]。直射日光の分光分布の近似として黒体を採る。
++import { DEG_TO_RAD } from '../math/angle';
+ import { clamp01, lerp } from '../math/scalar';
+ 
+ const SOLAR_TEMPERATURE = 5772;
+@@ -60,7 +61,7 @@ const PRESSURE_SCALE_HEIGHT = 8e3; // [m]
+ // approximation formula」(Applied Optics 28) の式: 仰角 θ [deg] に対して
+ //   m = 1 / (sin θ + 0.50572·(θ + 6.07995°)⁻¹·⁶³⁶⁴)
+ function airMass(elevationDeg: number): number {
+-  return 1 / (Math.sin(elevationDeg * Math.PI / 180)
++  return 1 / (Math.sin(elevationDeg * DEG_TO_RAD)
+     + 0.50572 * Math.pow(elevationDeg + 6.07995, -1.6364));
+ }
+ 
+-- 
+2.43.0
+

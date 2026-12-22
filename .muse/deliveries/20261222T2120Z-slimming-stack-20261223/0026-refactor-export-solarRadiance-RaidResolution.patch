@@ -1,0 +1,48 @@
+From 8179a37eec2ad93b1586188c5f16d5829799c103 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Fri, 18 Dec 2026 18:55:55 +0000
+Subject: [PATCH 26/82] =?UTF-8?q?refactor:=20=E5=8F=82=E7=85=A7=E3=81=AE?=
+ =?UTF-8?q?=E3=81=AA=E3=81=84=20export=20solarRadiance=20=E3=81=A8=20RaidR?=
+ =?UTF-8?q?esolution=20=E3=82=92=E9=99=A4=E5=8E=BB=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ src/game/raid-forecast.ts    | 3 ---
+ src/render/solar-spectrum.ts | 5 -----
+ 2 files changed, 8 deletions(-)
+
+diff --git a/src/game/raid-forecast.ts b/src/game/raid-forecast.ts
+index a6d50f633..1c5f9a2cb 100644
+--- a/src/game/raid-forecast.ts
++++ b/src/game/raid-forecast.ts
+@@ -53,9 +53,6 @@ export interface RaidSpawnShip {
+ // 予報の進行。idle は一団が無く次の予報を待つ状態、forecasted は一団が予報され到達を待つ状態。
+ export type RaidPhase = 'idle' | 'forecasted';
+ 
+-// 一団の決着のしかた。全滅か、到達時刻の到来(到達か未達)か。
+-export type RaidResolution = 'destroyed' | 'arrived' | 'missed';
+-
+ // 予報の進行を1フレーム進める入力。
+ export interface RaidForecastInput {
+   readonly simTime: number;
+diff --git a/src/render/solar-spectrum.ts b/src/render/solar-spectrum.ts
+index 43c4e9b35..c6986d7b4 100644
+--- a/src/render/solar-spectrum.ts
++++ b/src/render/solar-spectrum.ts
+@@ -211,11 +211,6 @@ function integrateSpectrum(sample: (lambdaUm: number) => number): [number, numbe
+ 
+ // ---- 分光で焼く表への口 ------------------------------------------------------
+ 
+-// λ [µm] での黒体の太陽放射(相対値)。
+-export function solarRadiance(lambdaUm: number): number {
+-  return planck(lambdaUm, SOLAR_TEMPERATURE);
+-}
+-
+ // λ [µm] での海面 1013.25 hPa 全柱レイリー光学的厚み(Bodhaine et al. 1999)。
+ export function rayleighColumnDepth(lambdaUm: number): number {
+   return rayleighDepth(lambdaUm);
+-- 
+2.43.0
+

@@ -1,0 +1,629 @@
+From 2e660f0df4dae73728a0f5d0d0b2f1056a68a2a6 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Tue, 22 Dec 2026 17:00:53 +0000
+Subject: [PATCH 80/82] =?UTF-8?q?refactor:=20=E3=82=A4=E3=83=B3=E3=83=A9?=
+ =?UTF-8?q?=E3=82=A4=E3=83=B3=E3=81=AE86400/3600=E7=A7=92=E6=8F=9B?=
+ =?UTF-8?q?=E7=AE=9771=E7=AE=87=E6=89=80=E3=82=92=20physics/time=20?=
+ =?UTF-8?q?=E3=81=AE=E5=AE=9A=E6=95=B0=E3=81=B8=E9=9B=86=E7=B4=84=E3=81=99?=
+ =?UTF-8?q?=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+1日・1時間の秒数を表すインラインのリテラル（単体・n倍・除算・剰余・目盛りラダー・期間定数の定義）を、所有者 physics/time の SECONDS_PER_DAY と新設の SECONDS_PER_HOUR へ置換する。orbit-altitude-tab のローカル SECONDS_PER_HOUR 定義は畳んだ。SAMPLE_SPAN_SEC・DISPLAY_DUR_*・RAID_FORECAST_* など意味のある名前は残し、定義だけ定数経由にした。雲系（earth-weather 配下）と tests は対象外。guide-value-field の 3600 は deg×10 のスライダー上限で秒ではないため、lunar-mining の 3600 は import を持たない葉モジュールという明記を保つため、それぞれ残した。
+
+定数はリテラルと同値の整数で、演算の結合順序も変えていないため、結果はビット一致する。挙動・保存形式は不変。検証: typecheck・lint・check:boundaries 緑、test 1945/1945。
+---
+ src/game/calendar-ticks.ts                    | 29 ++++++++++---------
+ .../celestial/solar-system/earth-system.ts    |  7 +++--
+ .../solar-system/satellite-orbit-builders.ts  |  7 +++--
+ src/game/creative/object-placement.ts         |  3 +-
+ src/game/creative/placement-validation.ts     |  3 +-
+ src/game/dynamic/predicted-arc.ts             |  3 +-
+ src/game/hud/orbit/orbit-altitude-tab.ts      |  2 +-
+ src/game/hud/orbit/orbit-approach-tab.ts      |  3 +-
+ src/game/hud/panels/display-timeline-panel.ts |  3 +-
+ src/game/nav-target-presenter.ts              |  3 +-
+ src/game/plan/plan-display.ts                 |  5 ++--
+ src/game/raid-forecast.ts                     |  7 +++--
+ src/game/run-event-presenter.ts               |  3 +-
+ src/game/stages/stage-types.ts                |  4 +--
+ src/game/viewer/display-timeline-selection.ts | 13 +++++----
+ src/hud-kit/format.ts                         | 16 +++++-----
+ src/hud-kit/tick-scale.ts                     | 23 ++++++++-------
+ src/hud-kit/widgets/duration-value-input.ts   |  6 +++-
+ src/physics/earth-reference-orbits.ts         |  7 +++--
+ src/physics/kepler-orbit.ts                   |  3 +-
+ src/physics/time.ts                           | 10 +++++--
+ 21 files changed, 93 insertions(+), 67 deletions(-)
+
+diff --git a/src/game/calendar-ticks.ts b/src/game/calendar-ticks.ts
+index 851086794..e3816b0c7 100644
+--- a/src/game/calendar-ticks.ts
++++ b/src/game/calendar-ticks.ts
+@@ -1,5 +1,6 @@
+ // 計画軌道のルーラー目盛りを、暦(時・日・月・年)の区切りに合わせて生成する。
+ import { fmtDateTime, fmtDuration } from '../hud-kit/format';
++import { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../physics/time';
+ import type { TickLabelMode } from './viewer/display-timeline-selection';
+ 
+ // 目盛階数。数が大きいほど粗い単位 — 0:1時間 1:3時間 2:6時間 3:12時間 4:1日 5:1月 6:1年。
+@@ -12,21 +13,21 @@ interface CalendarTick {
+ 
+ // 階数ごとの目盛り間隔の目安 [秒]。本数の見積りにのみ使う(月・年は平均長)。
+ const NOMINAL_SEC: Record<TickRank, number> = {
+-  0: 3600,
+-  1: 3 * 3600,
+-  2: 6 * 3600,
+-  3: 12 * 3600,
+-  4: 86400,
++  0: SECONDS_PER_HOUR,
++  1: 3 * SECONDS_PER_HOUR,
++  2: 6 * SECONDS_PER_HOUR,
++  3: 12 * SECONDS_PER_HOUR,
++  4: SECONDS_PER_DAY,
+   5: 2629746, // 365.2425日/12ヶ月
+   6: 31556952, // 365.2425日
+ };
+ 
+ // 時間系階数(0〜3)の間隔 [秒]。いずれも1日を割り切るので UTC 日境界からの倍数で列挙できる。
+ const HOUR_FAMILY_STEP_SEC: Record<0 | 1 | 2 | 3, number> = {
+-  0: 3600,
+-  1: 3 * 3600,
+-  2: 6 * 3600,
+-  3: 12 * 3600,
++  0: SECONDS_PER_HOUR,
++  1: 3 * SECONDS_PER_HOUR,
++  2: 6 * SECONDS_PER_HOUR,
++  3: 12 * SECONDS_PER_HOUR,
+ };
+ 
+ // ある瞬間(UNIX秒)が満たす最も粗い階数を返す。calendarBoundaries が生成した境界にのみ使う前提で、
+@@ -64,7 +65,7 @@ function chooseRank(spanSec: number, maxCount: number, hourFamilyMaxCount: numbe
+ 
+ // 時間系階数(0〜3)の境界を UTC 日始まりからの倍数で列挙する。
+ function hourFamilyBoundaries(fromUnix: number, toUnix: number, stepSec: number): number[] {
+-  const dayStart = Math.floor(fromUnix / 86400) * 86400;
++  const dayStart = Math.floor(fromUnix / SECONDS_PER_DAY) * SECONDS_PER_DAY;
+   let t = dayStart + Math.ceil((fromUnix - dayStart) / stepSec) * stepSec;
+   const result: number[] = [];
+   while (t <= toUnix) {
+@@ -74,14 +75,14 @@ function hourFamilyBoundaries(fromUnix: number, toUnix: number, stepSec: number)
+   return result;
+ }
+ 
+-// 日境界(UTC 00:00)を列挙する。UTC には夏時間がないため単純に86400秒刻みでよい。
++// 日境界(UTC 00:00)を列挙する。UTC には夏時間がないため単純に1日刻みでよい。
+ function dayBoundaries(fromUnix: number, toUnix: number): number[] {
+-  let t = Math.floor(fromUnix / 86400) * 86400;
+-  if (t < fromUnix) t += 86400;
++  let t = Math.floor(fromUnix / SECONDS_PER_DAY) * SECONDS_PER_DAY;
++  if (t < fromUnix) t += SECONDS_PER_DAY;
+   const result: number[] = [];
+   while (t <= toUnix) {
+     result.push(t);
+-    t += 86400;
++    t += SECONDS_PER_DAY;
+   }
+   return result;
+ }
+diff --git a/src/game/celestial/solar-system/earth-system.ts b/src/game/celestial/solar-system/earth-system.ts
+index d578e913c..bb44123fc 100644
+--- a/src/game/celestial/solar-system/earth-system.ts
++++ b/src/game/celestial/solar-system/earth-system.ts
+@@ -14,6 +14,7 @@ import { SatelliteMotion, type StarMotion } from '../../../physics/celestial-mot
+ import { type PlanetDef, planetDefForSimZero, type SatelliteDef, satelliteDefForSimZero } from '../../../physics/celestial-body-def';
+ import { planetSystem } from '../../../physics/planet-system';
+ import { planetOrbit } from '../../../physics/kepler-orbit';
++import { SECONDS_PER_DAY } from '../../../physics/time';
+ import { satelliteOrbit } from '../../../physics/satellite-orbit';
+ import { Aurora, type AuroraOptics } from '../../../render/celestial/aurora';
+ import { CelestialSurface } from '../../../render/celestial/celestial-surface';
+@@ -141,9 +142,9 @@ export const MOON: SatelliteDef = {
+     raan0Deg: 0,
+     lonPeri0Deg: 0,
+     l0Deg: 0,
+-    periodSec: 27.321661 * 86400,
+-    nodePeriodSec: 18.612958 * 365.25 * 86400,
+-    perigeePeriodSec: 8.85 * 365.25 * 86400,
++    periodSec: 27.321661 * SECONDS_PER_DAY,
++    nodePeriodSec: 18.612958 * 365.25 * SECONDS_PER_DAY,
++    perigeePeriodSec: 8.85 * 365.25 * SECONDS_PER_DAY,
+     lonTerms: MOON_LON_TERMS,
+     latTerms: MOON_LAT_TERMS,
+     distTerms: MOON_DIST_TERMS,
+diff --git a/src/game/celestial/solar-system/satellite-orbit-builders.ts b/src/game/celestial/solar-system/satellite-orbit-builders.ts
+index cde6d6de3..592cd20e7 100644
+--- a/src/game/celestial/solar-system/satellite-orbit-builders.ts
++++ b/src/game/celestial/solar-system/satellite-orbit-builders.ts
+@@ -2,6 +2,7 @@
+ import type { Quat } from '../../../math/quat';
+ import { keplerPeriod } from '../../../physics/elements';
+ import { type SatelliteOrbit, satelliteOrbit } from '../../../physics/satellite-orbit';
++import { SECONDS_PER_DAY } from '../../../physics/time';
+ import { type IauPole, equatorBasis } from './poles';
+ 
+ // 親惑星の赤道面を基準面に取る衛星の二体ケプラー軌道。要素は JPL Solar System Dynamics の
+@@ -55,9 +56,9 @@ export function jplSatelliteOrbit(p: {
+     raan0Deg: 0,
+     lonPeri0Deg: 0,
+     l0Deg: 0,
+-    periodSec: p.periodDays * 86400,
+-    nodePeriodSec: p.nodePeriodYears * JULIAN_YEAR_DAYS * 86400,
+-    perigeePeriodSec: p.apsisPeriodYears * JULIAN_YEAR_DAYS * 86400,
++    periodSec: p.periodDays * SECONDS_PER_DAY,
++    nodePeriodSec: p.nodePeriodYears * JULIAN_YEAR_DAYS * SECONDS_PER_DAY,
++    perigeePeriodSec: p.apsisPeriodYears * JULIAN_YEAR_DAYS * SECONDS_PER_DAY,
+     basisToEci: p.basisToEci,
+     lonTerms: [],
+     latTerms: [],
+diff --git a/src/game/creative/object-placement.ts b/src/game/creative/object-placement.ts
+index a32924e19..f7f23db74 100644
+--- a/src/game/creative/object-placement.ts
++++ b/src/game/creative/object-placement.ts
+@@ -6,6 +6,7 @@ import {
+   stateFromOrbitalElements, timeSincePeriapsis, type OrbitalElements,
+ } from '../../physics/elements';
+ import { haloState, lissajousState } from '../../physics/halo';
++import { SECONDS_PER_HOUR } from '../../physics/time';
+ import { addPrimaryRelative, kinematicState, type KinematicState } from '../../physics/kinematic-state';
+ import { secondaryFrameOf } from '../../physics/lagrange';
+ import { isOccluded } from '../../physics/occlusion';
+@@ -265,7 +266,7 @@ export class ObjectPlacement {
+       return semiMajorEccentricityFromApsides(rp, ra);
+     }
+     if (form.sizeMode === 'semiMajorEcc') return { a: form.semiMajorKm * 1e3, e: form.eccentricity };
+-    return { a: semiMajorFromPeriod(form.periodHours * 3600, center.def.mu), e: form.eccentricity };
++    return { a: semiMajorFromPeriod(form.periodHours * SECONDS_PER_HOUR, center.def.mu), e: form.eccentricity };
+   }
+ 
+   // フォームのサイズ/形の指定から軌道要素を組み、基準天体中心の状態を ECI へ直して返す。
+diff --git a/src/game/creative/placement-validation.ts b/src/game/creative/placement-validation.ts
+index 4ac84c619..03100dd8f 100644
+--- a/src/game/creative/placement-validation.ts
++++ b/src/game/creative/placement-validation.ts
+@@ -1,5 +1,6 @@
+ // クリエイティブモードの物体配置フォームの入力値を、入力欄ごとに検証する。
+ import { semiMajorFromPeriod } from '../../physics/elements';
++import { SECONDS_PER_HOUR } from '../../physics/time';
+ import { getApsisLabelSpec } from '../hud/orbit/orbit-labels';
+ 
+ // 検証に落ちた入力欄の識別子。
+@@ -56,7 +57,7 @@ export function validateEllipticPlacementFields(input: EllipticPlacementInput):
+   }
+   // 導出した近地点半径 a(1-e) が天体表面より上か。
+   if (Number.isFinite(input.eccentricity) && input.eccentricity >= 0 && input.eccentricity < 1) {
+-    const a = input.sizeMode === 'semiMajorEcc' ? input.semiMajorKm * 1e3 : semiMajorFromPeriod(input.periodHours * 3600, input.mu);
++    const a = input.sizeMode === 'semiMajorEcc' ? input.semiMajorKm * 1e3 : semiMajorFromPeriod(input.periodHours * SECONDS_PER_HOUR, input.mu);
+     if (Number.isFinite(a) && !(a > 0 && a * (1 - input.eccentricity) > input.centerRadius)) {
+       issues.push({
+         field: input.sizeMode === 'semiMajorEcc' ? 'semiMajorAxis' : 'period',
+diff --git a/src/game/dynamic/predicted-arc.ts b/src/game/dynamic/predicted-arc.ts
+index ee442463c..97eee1af4 100644
+--- a/src/game/dynamic/predicted-arc.ts
++++ b/src/game/dynamic/predicted-arc.ts
+@@ -8,6 +8,7 @@ import { keplerPeriod } from '../../physics/elements';
+ import { ApsisTrack } from '../../physics/trajectory-features';
+ import { ShadowCasters } from '../../physics/shadow';
+ import { isStar } from '../../physics/celestial-body-def';
++import { SECONDS_PER_DAY } from '../../physics/time';
+ import { lerp } from '../../math/scalar';
+ import { dot, finiteVec, len, sub } from '../../math/vec3';
+ import { ArcCelestialBodies, type ArcCelestialBodyWindow } from './arc-celestial-bodies';
+@@ -29,7 +30,7 @@ const ARC_APPROACH_SAFETY = 0.5;
+ const ARC_FINE_STEPS = 512;
+ 
+ export const TRAJECTORY_SAMPLES_PER_REV = 32; // 1周回あたりの保持サンプル数(補間誤差 30m 程度に収まる実測値)
+-export const DEFAULT_HISTORY_DURATION = 10 * 86400; // 過去列を持つ船の既定保持時間 [s]
++export const DEFAULT_HISTORY_DURATION = 10 * SECONDS_PER_DAY; // 過去列を持つ船の既定保持時間 [s]
+ // 1周回あたりの予測列の積分ステップ数。刻み幅をその場の周期に比例させることで、低軌道でも
+ // 遠方の長周期軌道でも精度が一定になる。同時にこれは遅い軌道のコスト上限でもあり、既定の
+ // 表示期間では GEO 以遠でこの項が採用値になって、下限だけで刻む場合の 1/14(GEO)〜1/558(日心)
+diff --git a/src/game/hud/orbit/orbit-altitude-tab.ts b/src/game/hud/orbit/orbit-altitude-tab.ts
+index 65f994b09..ed76bdc11 100644
+--- a/src/game/hud/orbit/orbit-altitude-tab.ts
++++ b/src/game/hud/orbit/orbit-altitude-tab.ts
+@@ -2,6 +2,7 @@
+ // 折れ線で描く。縦軸(高度)だけがドラッグ・ホイールで動き、横軸(経過時間)は現在時刻を
+ // 基準とした固定の軸なので入力欄でのみ変えられる。
+ import { PointerPanZoom } from '../../../hud-kit/pointer-pan-zoom';
++import { SECONDS_PER_HOUR } from '../../../physics/time';
+ import { altitudeSeries } from './orbit-analysis-data';
+ import { ScaleField, buildTabControls, clampScaleKm, sampleCountFor } from './orbit-analysis-tab';
+ import { OrbitChart } from '../../../hud-kit/line-chart';
+@@ -14,7 +15,6 @@ import type { ThemePalette } from '../../../theme';
+ 
+ const DEFAULT_SCALE_Y_KM = 1000;
+ const DEFAULT_SCALE_X_HOURS = 10;
+-const SECONDS_PER_HOUR = 3600;
+ 
+ export class AltitudeTab implements AnalysisTab {
+   public readonly label = '高度';
+diff --git a/src/game/hud/orbit/orbit-approach-tab.ts b/src/game/hud/orbit/orbit-approach-tab.ts
+index f06da7844..e6e181e90 100644
+--- a/src/game/hud/orbit/orbit-approach-tab.ts
++++ b/src/game/hud/orbit/orbit-approach-tab.ts
+@@ -2,6 +2,7 @@
+ // 相対高度を折れ線で描き、相対傾斜角を1行併記する。縦横とも実距離なので、ドラッグは平行移動、
+ // ホイール/ピンチは縦横同倍率のズームになる。
+ import { fmtInclinationDeg } from '../../../hud-kit/format';
++import { SECONDS_PER_DAY } from '../../../physics/time';
+ import { injectOnce } from '../../../hud-kit/inject-style';
+ import { PointerPanZoom } from '../../../hud-kit/pointer-pan-zoom';
+ import { approachSeries, sharedAttractor } from './orbit-analysis-data';
+@@ -19,7 +20,7 @@ const DEFAULT_SCALE_Y_KM = 1000;
+ const DEFAULT_SCALE_X_KM = 1000;
+ // 横軸が距離なので、どこまで先を描くかは横軸のスケールからは決まらない。低軌道の数周ぶんに
+ // 相当する 1 日を先まで見る。
+-const SAMPLE_SPAN_SEC = 86400;
++const SAMPLE_SPAN_SEC = SECONDS_PER_DAY;
+ // 1日ぶんを描くため、高度タブと同じ密度では周回1つあたりの点が粗く、折れ線が角ばって見える。
+ // 密度を底上げする倍率。
+ const SAMPLE_MULTIPLIER = 4;
+diff --git a/src/game/hud/panels/display-timeline-panel.ts b/src/game/hud/panels/display-timeline-panel.ts
+index ef59e7690..149ce0f01 100644
+--- a/src/game/hud/panels/display-timeline-panel.ts
++++ b/src/game/hud/panels/display-timeline-panel.ts
+@@ -8,6 +8,7 @@ import { bindActivation } from '../../../hud-kit/widgets/widget-base';
+ import type { PanelCollapse } from '../panel-chrome';
+ import type { OverlayHandle, OverlayManager } from '../../../hud-kit/overlay-manager';
+ import { fmtDateTime, fmtDuration, fmtPercent } from '../../../hud-kit/format';
++import { SECONDS_PER_HOUR } from '../../../physics/time';
+ import { observeResizes } from '../../../hud-kit/resize-observer';
+ import type { DisplayTick } from '../../../hud-kit/tick-scale';
+ import {
+@@ -19,7 +20,7 @@ import type {
+ 
+ // 手動レンジで指定できる表示期間の下限 [s]。表示期間は予測列の保持窓でもあり、0 では
+ // サンプルが1件も残らず、どの時刻も引けない列になる。
+-const DISPLAY_DURATION_MIN = 3600;
++const DISPLAY_DURATION_MIN = SECONDS_PER_HOUR;
+ 
+ // ピルで選べる期間。手動レンジ('custom')だけは入力欄が受け持つ。
+ type FixedDurationKey = Exclude<DisplayDurationKey, 'custom'>;
+diff --git a/src/game/nav-target-presenter.ts b/src/game/nav-target-presenter.ts
+index b6b7473aa..de6d866d1 100644
+--- a/src/game/nav-target-presenter.ts
++++ b/src/game/nav-target-presenter.ts
+@@ -3,6 +3,7 @@
+ import { type Vec3, add, addScaled, cross, len, lenSq, norm, scale, sub } from '../math/vec3';
+ import { nodeAnomalies, positionOnOrbit, tofBetween, trueAnomalyAt } from '../physics/elements';
+ import { strongestAttractor } from '../physics/attractor';
++import { SECONDS_PER_DAY } from '../physics/time';
+ import { OrbitingMotion } from '../physics/celestial-motion';
+ import { type FrameAnchorSource, frameOfCelestialBody, toFrameState, unbakeToDisplayPoint } from '../physics/frame';
+ import { type LagrangeLabel, lagrangeStateOf, secondaryFrameOf } from '../physics/lagrange';
+@@ -36,7 +37,7 @@ import type { OrbitSlotRegistry } from './navigation/orbit-slot-registry';
+ 
+ // 再接近点探索: 自艦とターゲットの相対距離を今から何秒先まで走査するか。低軌道の
+ // 数周ぶんに相当する1日。
+-const CLOSEST_APPROACH_SPAN_SEC = 86400;
++const CLOSEST_APPROACH_SPAN_SEC = SECONDS_PER_DAY;
+ // 走査区間を等分する標本数。
+ const CLOSEST_APPROACH_SAMPLES = 200;
+ // 黄金分割探索の反復回数。収束判定にすると反復回数がフレームごとに変わり、結果が揺れる。
+diff --git a/src/game/plan/plan-display.ts b/src/game/plan/plan-display.ts
+index 997e0c611..8170f105a 100644
+--- a/src/game/plan/plan-display.ts
++++ b/src/game/plan/plan-display.ts
+@@ -4,6 +4,7 @@ import { clamp } from '../../math/scalar';
+ import type { ViewMode } from '../view/view-mode';
+ import { type Vec3, len, sub } from '../../math/vec3';
+ import { strongestAttractor } from '../../physics/attractor';
++import { SECONDS_PER_HOUR } from '../../physics/time';
+ import type { FrameAnchorSource } from '../../physics/frame';
+ import { isOccluded } from '../../physics/occlusion';
+ import type { Projected } from '../../math/projection';
+@@ -202,8 +203,8 @@ export class PlanDisplay {
+     const center = strongestAttractor(r, this.celestialBodies.celestialMotions, displayTime);
+     const alt = len(sub(r, center.positionAt(displayTime))) - center.def.radius;
+     if (tRel <= 0) return `計画位置 高度 ${fmtMarkerDist(alt, 0)}`;
+-    const h = Math.floor(tRel / 3600);
+-    const m = Math.floor((tRel % 3600) / 60);
++    const h = Math.floor(tRel / SECONDS_PER_HOUR);
++    const m = Math.floor((tRel % SECONDS_PER_HOUR) / 60);
+     return `T+${h}h${String(m).padStart(2, '0')}m 高度 ${fmtMarkerDist(alt, 0)}`;
+   }
+ 
+diff --git a/src/game/raid-forecast.ts b/src/game/raid-forecast.ts
+index d4dff710b..5f35f8ab5 100644
+--- a/src/game/raid-forecast.ts
++++ b/src/game/raid-forecast.ts
+@@ -8,14 +8,15 @@ import {
+   velocityOnOrbit, type OrbitalElements,
+ } from '../physics/elements';
+ import { addPrimaryRelative, kinematicState, type KinematicState } from '../physics/kinematic-state';
++import { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../physics/time';
+ import { cross, len, norm, scale, sub } from '../math/vec3';
+ import type { CelestialMotion } from '../physics/celestial-motion';
+ import { ENGAGEMENT_RANGE } from './dynamic/engagement-zone';
+ 
+ // 予報のリード時間 [s]。予報から到達までのシミュレーション時間。
+-export const RAID_FORECAST_LEAD_SEC = 24 * 3600;
++export const RAID_FORECAST_LEAD_SEC = 24 * SECONDS_PER_HOUR;
+ // 前の一団の決着から次の予報までの間隔 [s]。
+-export const RAID_FORECAST_GAP_SEC = 48 * 3600;
++export const RAID_FORECAST_GAP_SEC = 48 * SECONDS_PER_HOUR;
+ // 一団の機数。
+ export const RAID_GROUP_SIZE = 3;
+ // 接近軌道の遠地点を会合点の半径より下げる量 [m]。一団はこのぶん小さい軌道で標的を追う。
+@@ -23,7 +24,7 @@ const APPROACH_DROP_M = 20e3;
+ // 編隊の機体間隔 [m]。軌道上の弧長でずらす。
+ const RAID_FORMATION_SPACING_M = 200;
+ // 到達時刻の検索範囲 [s]。設計上の会合(24時間後)と次の拍動(~5日後)を覆う。
+-const ARRIVAL_SEARCH_HORIZON_SEC = 7 * 86400;
++const ARRIVAL_SEARCH_HORIZON_SEC = 7 * SECONDS_PER_DAY;
+ // 到達時刻の検索の刻み数。接近時の距離のうねり(約2時間周期)を十分に刻む。
+ const ARRIVAL_SEARCH_SAMPLES = 1000;
+ 
+diff --git a/src/game/run-event-presenter.ts b/src/game/run-event-presenter.ts
+index 5e87b66d0..139f71bd5 100644
+--- a/src/game/run-event-presenter.ts
++++ b/src/game/run-event-presenter.ts
+@@ -9,6 +9,7 @@ import type { SoundCue } from '../audio/sfx/sound-cue';
+ import type { WorldSound } from '../audio/sfx/world-sfx';
+ import type { UiSoundQueue } from './ui-sound-queue';
+ import type { Attitude } from '../physics/attitude';
++import { SECONDS_PER_HOUR } from '../physics/time';
+ import type { KinematicState } from '../physics/kinematic-state';
+ import type { EnemyDeathCause } from './stages/stage-outcome';
+ import type { RunEvent, RunEventBody, ShipRequiredAction } from './run-events';
+@@ -356,7 +357,7 @@ export class RunEventPresenter {
+ 
+       case 'raidForecasted': {
+         const label = body.raidKind === 'raid' ? '襲撃予報' : '増援予報';
+-        const hours = Math.round(body.leadSec / 3600);
++        const hours = Math.round(body.leadSec / SECONDS_PER_HOUR);
+         this.notifier.toast(`${label}: ${body.targetName}へ 敵${body.size}機 — ${hours}時間後に到達`, 5000);
+         return;
+       }
+diff --git a/src/game/stages/stage-types.ts b/src/game/stages/stage-types.ts
+index f11bc4ca5..31c6289ee 100644
+--- a/src/game/stages/stage-types.ts
++++ b/src/game/stages/stage-types.ts
+@@ -1,7 +1,7 @@
+ // 全ステージ共通の宣言部。Stage 基底と、その具象・launcher が共有する型・直列化形・
+ // 周回の始め方を置く。実装は stage.ts。
+ import type * as THREE from 'three/webgpu';
+-import type { TdbJulianDate } from '../../physics/time';
++import { SECONDS_PER_HOUR, type TdbJulianDate } from '../../physics/time';
+ import type { HudLayers } from '../hud/hud-layers';
+ import type { EntityRegistry } from '../dynamic/entity-registry';
+ import type { EntityRoster } from '../dynamic/entity-registry';
+@@ -125,7 +125,7 @@ export interface RunOptions {
+ 
+ // 生存時間を T+ の時分秒で書く。
+ export function missionTimeText(seconds: number): string {
+-  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ${Math.floor(seconds % 60)}s`;
++  return `${Math.floor(seconds / SECONDS_PER_HOUR)}h ${Math.floor((seconds % SECONDS_PER_HOUR) / 60)}m ${Math.floor(seconds % 60)}s`;
+ }
+ 
+ // 撃破・命中・生存の要約。勝敗に関わらず結果画面の本文に同じ形で出す。
+diff --git a/src/game/viewer/display-timeline-selection.ts b/src/game/viewer/display-timeline-selection.ts
+index b88c6a4f0..5ab0c613a 100644
+--- a/src/game/viewer/display-timeline-selection.ts
++++ b/src/game/viewer/display-timeline-selection.ts
+@@ -5,6 +5,7 @@ import { clamp01 } from '../../math/scalar';
+ import type { FrameRotationSource, ReferenceFrame } from '../../physics/frame';
+ import type { CelestialBodies } from '../celestial/celestial-bodies';
+ import type { ReferenceFrames } from '../../physics/reference-frames';
++import { SECONDS_PER_DAY } from '../../physics/time';
+ import type { EntityRoster } from '../dynamic/entity-registry';
+ 
+ // カメラの基準 id が登録天体なら、その天体を中心に rotatingWith で回る座標系。そうでなければ null。
+@@ -15,16 +16,16 @@ function frameCenteredOnFocus(
+   return celestialBodies.has(id) ? frames.frameOf(id, rotatingWith) : null;
+ }
+ 
+-const DISPLAY_DUR_DAY = 86400; // 1日 [s]
+-const DISPLAY_DUR_TEN_DAY = 10 * 86400; // 10日 [s]
+-const DISPLAY_DUR_MONTH = 30 * 86400; // 1ヶ月 [s]
+-const DISPLAY_DUR_THREE_MONTH = 90 * 86400; // 3ヶ月 [s]
++const DISPLAY_DUR_DAY = SECONDS_PER_DAY; // 1日 [s]
++const DISPLAY_DUR_TEN_DAY = 10 * SECONDS_PER_DAY; // 10日 [s]
++const DISPLAY_DUR_MONTH = 30 * SECONDS_PER_DAY; // 1ヶ月 [s]
++const DISPLAY_DUR_THREE_MONTH = 90 * SECONDS_PER_DAY; // 3ヶ月 [s]
+ 
+ // 手動レンジで指定できる表示期間の上限 [s](1年)。
+-export const DISPLAY_DURATION_MAX = 365 * 86400;
++export const DISPLAY_DURATION_MAX = 365 * SECONDS_PER_DAY;
+ 
+ // 周期を持たない軌道で、1周期の代わりに表示する期間 [s]。
+-export const APERIODIC_ARC_DURATION = 86400;
++export const APERIODIC_ARC_DURATION = SECONDS_PER_DAY;
+ 
+ // 表示期間の選択。'orbit' は起点の軌道周期、'custom' は手動レンジ。
+ export type DisplayDurationKey = 'orbit' | 'day' | 'tenDay' | 'month' | 'threeMonth' | 'custom';
+diff --git a/src/hud-kit/format.ts b/src/hud-kit/format.ts
+index b3a67ac73..ccd89cfa5 100644
+--- a/src/hud-kit/format.ts
++++ b/src/hud-kit/format.ts
+@@ -1,5 +1,7 @@
+ // HUD 表示用の数値整形。
+-import { julianDateToCalendarDate, type TdbJulianDate } from '../physics/time';
++import {
++  SECONDS_PER_DAY, SECONDS_PER_HOUR, julianDateToCalendarDate, type TdbJulianDate,
++} from '../physics/time';
+ import type { ProjectionMode } from '../math/projection';
+ 
+ // 値と単位に分けた表記(例: 値 "1.23"・単位 "km")。非有限値は値が "---" で単位は空。
+@@ -115,18 +117,18 @@ export function fmtElapsedUnits(sec: number): string {
+ export function fmtDuration(sec: number, unitHintSec: number): string {
+   if (!isFinite(sec)) return '--';
+   if (sec === 0) return '0';
+-  if (unitHintSec < 3600) return `${Math.round(sec / 60)}m`;
+-  if (unitHintSec < 86400) return `${Math.round(sec / 3600)}h`;
+-  if (unitHintSec < 30 * 86400) return `${Math.round(sec / 86400)}d`;
+-  return `${Math.round(sec / (30 * 86400))}mo`;
++  if (unitHintSec < SECONDS_PER_HOUR) return `${Math.round(sec / 60)}m`;
++  if (unitHintSec < SECONDS_PER_DAY) return `${Math.round(sec / SECONDS_PER_HOUR)}h`;
++  if (unitHintSec < 30 * SECONDS_PER_DAY) return `${Math.round(sec / SECONDS_PER_DAY)}d`;
++  return `${Math.round(sec / (30 * SECONDS_PER_DAY))}mo`;
+ }
+ 
+ // "HH:MM:SS"
+ export function fmtTime(s: number): string {
+   if (!isFinite(s)) return '--:--:--';
+   const t = Math.max(0, Math.floor(s));
+-  const h = Math.floor(t / 3600);
+-  const m = Math.floor((t % 3600) / 60);
++  const h = Math.floor(t / SECONDS_PER_HOUR);
++  const m = Math.floor((t % SECONDS_PER_HOUR) / 60);
+   const sec = t % 60;
+   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+ }
+diff --git a/src/hud-kit/tick-scale.ts b/src/hud-kit/tick-scale.ts
+index 6d0f47de9..1eba8cf91 100644
+--- a/src/hud-kit/tick-scale.ts
++++ b/src/hud-kit/tick-scale.ts
+@@ -1,21 +1,22 @@
+ // 表示時間軸の目盛り間隔を、期間の長さに応じて決める。
+ import { fmtDuration } from './format';
++import { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../physics/time';
+ 
+ // 目盛り間隔の候補ラダー [秒]、小さい順。
+ const TICK_INTERVALS_SEC = [
+   600,
+   1800,
+-  3600,
+-  3 * 3600,
+-  6 * 3600,
+-  12 * 3600,
+-  86400,
+-  2 * 86400,
+-  5 * 86400,
+-  10 * 86400,
+-  30 * 86400,
+-  90 * 86400,
+-  365 * 86400,
++  SECONDS_PER_HOUR,
++  3 * SECONDS_PER_HOUR,
++  6 * SECONDS_PER_HOUR,
++  12 * SECONDS_PER_HOUR,
++  SECONDS_PER_DAY,
++  2 * SECONDS_PER_DAY,
++  5 * SECONDS_PER_DAY,
++  10 * SECONDS_PER_DAY,
++  30 * SECONDS_PER_DAY,
++  90 * SECONDS_PER_DAY,
++  365 * SECONDS_PER_DAY,
+ ] as const;
+ 
+ export interface DisplayTick { readonly t: number; readonly label: string }
+diff --git a/src/hud-kit/widgets/duration-value-input.ts b/src/hud-kit/widgets/duration-value-input.ts
+index 777b91e2f..2b308416f 100644
+--- a/src/hud-kit/widgets/duration-value-input.ts
++++ b/src/hud-kit/widgets/duration-value-input.ts
+@@ -1,5 +1,6 @@
+ // 秒数の数値入力と単位(時・日・月・年)の切り替えを組み合わせた入力部品。
+ import { clamp } from '../../math/scalar';
++import { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../../physics/time';
+ import { SegmentedControl } from './segmented-control';
+ import { ValueInput } from './value-input';
+ 
+@@ -11,7 +12,10 @@ function fmtInputSec(sec: number): string {
+ 
+ export type DurationUnit = 'hour' | 'day' | 'month' | 'year';
+ 
+-const UNIT_SEC: Record<DurationUnit, number> = { hour: 3600, day: 86400, month: 30 * 86400, year: 365 * 86400 };
++const UNIT_SEC: Record<DurationUnit, number> = {
++  hour: SECONDS_PER_HOUR, day: SECONDS_PER_DAY,
++  month: 30 * SECONDS_PER_DAY, year: 365 * SECONDS_PER_DAY,
++};
+ 
+ const UNITS: readonly (readonly [DurationUnit, string])[] = [
+   ['hour', '時'],
+diff --git a/src/physics/earth-reference-orbits.ts b/src/physics/earth-reference-orbits.ts
+index 717a7733f..1de97da6d 100644
+--- a/src/physics/earth-reference-orbits.ts
++++ b/src/physics/earth-reference-orbits.ts
+@@ -6,10 +6,11 @@ import {
+   semiMajorFromPeriod,
+ } from './elements';
+ import { RAD_TO_DEG, TWO_PI, acosClamped } from '../math/angle';
++import { SECONDS_PER_DAY } from './time';
+ import type { CelestialBody } from './celestial-body';
+ 
+ // 太陽に対する昇交点の歳差が一致すべき角速度の基準となる回帰年 [s]。
+-const TROPICAL_YEAR_SEC = 365.2422 * 86400;
++const TROPICAL_YEAR_SEC = 365.2422 * SECONDS_PER_DAY;
+ 
+ // 臨界傾斜角(近地点引数の長期摂動が止まる傾斜角、cos²i = 1/5) [deg]。モルニヤ・ツンドラ軌道が使う。
+ const CRITICAL_INCLINATION_DEG = acosClamped(1 / Math.sqrt(5)) * RAD_TO_DEG;
+@@ -30,7 +31,7 @@ function sunSynchronousElements(
+ ): OrbitalElements | null {
+   const degree2 = planet.degree2At(planetPivot);
+   if (degree2 === null) return null;
+-  const requestedMeanMotion = (revsPerRepeat * TWO_PI) / (repeatDays * 86400);
++  const requestedMeanMotion = (revsPerRepeat * TWO_PI) / (repeatDays * SECONDS_PER_DAY);
+   const sunRate = TWO_PI / TROPICAL_YEAR_SEC;
+   let a = semiMajorFromMeanMotion(requestedMeanMotion, planet.def.mu);
+   let cosInc: number;
+@@ -69,7 +70,7 @@ export function sunSyncRevsPerDayRange(
+   const keplerNMax = Math.sqrt(mu / equatorRadius ** 3);
+   const cosAtSurface = sunRate / (-1.5 * keplerNMax * j2);
+   const nMax = keplerNMax * j2MeanMotionFactor(j2, equatorRadius, equatorRadius, cosAtSurface);
+-  const revPerDay = (n: number) => (n * 86400) / TWO_PI;
++  const revPerDay = (n: number) => (n * SECONDS_PER_DAY) / TWO_PI;
+   return { min: revPerDay(nMin), max: revPerDay(nMax) };
+ }
+ 
+diff --git a/src/physics/kepler-orbit.ts b/src/physics/kepler-orbit.ts
+index 82a586641..1f2c02c43 100644
+--- a/src/physics/kepler-orbit.ts
++++ b/src/physics/kepler-orbit.ts
+@@ -7,6 +7,7 @@
+ // 位置・速度も軌道法線も回転基準系も、この1つの回転だけを経由して ECI へ出る。
+ import { DEG_TO_RAD, HALF_PI, wrapAngle } from '../math/angle';
+ import { AU } from './astronomical-unit';
++import { SECONDS_PER_DAY } from './time';
+ import { type Quat, qFromAxisAngle, qMul, qRotate } from '../math/quat';
+ import { Q_ECL_TO_ECI } from './ecliptic';
+ import { eccentricAnomalyFromMean, positionFromOrbitalElements } from './elements';
+@@ -14,7 +15,7 @@ import { type KinematicState, kinematicState } from './kinematic-state';
+ import { type Vec3, addScaled, cross, lenSq, norm, scale, v3 } from '../math/vec3';
+ import type { FrameRotation } from './celestial-body';
+ 
+-export const JULIAN_CENTURY = 100 * 365.25 * 86400; // [s]
++export const JULIAN_CENTURY = 100 * 365.25 * SECONDS_PER_DAY; // [s]
+ 
+ // 基準面座標系(x = 基準面上の要素の原点方向、z = 基準面の法線)の基底軸。
+ const BASIS_ORIGIN: Vec3 = v3(1, 0, 0);
+diff --git a/src/physics/time.ts b/src/physics/time.ts
+index 5dcdd9842..edc338214 100644
+--- a/src/physics/time.ts
++++ b/src/physics/time.ts
+@@ -41,6 +41,10 @@ interface UtcOffsetProvider {
+ 
+ const TT_MINUS_TAI_SECONDS = 32.184;
+ export const J2000_JULIAN_DATE = 2451545.0;
++// 1時間の秒数 [s]。
++export const SECONDS_PER_HOUR = 3600;
++
++// 1日の秒数 [s]。
+ export const SECONDS_PER_DAY = 86400;
+ 
+ const UNIX_EPOCH_JULIAN_DATE = 2440587.5;
+@@ -154,7 +158,7 @@ function civilFromDays(daysSinceUnixEpoch: number): { year: number; month: numbe
+ export function calendarDateToJulianDate<S extends TimeScale>(date: CalendarDate<S>): JulianDate<S> {
+   validateCalendarDate(date);
+   const days = daysFromCivil(date.year, date.month, date.day);
+-  const secondsOfDay = date.hour * 3600 + date.minute * 60 + date.second;
++  const secondsOfDay = date.hour * SECONDS_PER_HOUR + date.minute * 60 + date.second;
+   return createJulianDate(date.scale, UNIX_EPOCH_JULIAN_DATE + days + secondsOfDay / SECONDS_PER_DAY);
+ }
+ 
+@@ -179,8 +183,8 @@ export function julianDateToCalendarDate<S extends TimeScale>(date: JulianDate<S
+   const normalized = normalizeCalendarSeconds(seconds);
+   const civil = civilFromDays(wholeDays + normalized.dayOffset);
+   let secondOfDay = normalized.second;
+-  const hour = Math.floor(secondOfDay / 3600);
+-  secondOfDay -= hour * 3600;
++  const hour = Math.floor(secondOfDay / SECONDS_PER_HOUR);
++  secondOfDay -= hour * SECONDS_PER_HOUR;
+   const minute = Math.floor(secondOfDay / 60);
+   secondOfDay -= minute * 60;
+   // 秒未満の精度を保持しつつ、ユリウス日との相互変換での整数秒の安定性を確保する。
+-- 
+2.43.0
+

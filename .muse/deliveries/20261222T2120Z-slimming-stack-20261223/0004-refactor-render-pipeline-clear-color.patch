@@ -1,0 +1,581 @@
+From 843134d106daf24dc53f2b4d6177ecf988118835 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Wed, 16 Dec 2026 20:59:39 +0000
+Subject: [PATCH 04/82] =?UTF-8?q?refactor(render):=20=E3=82=AF=E3=83=AA?=
+ =?UTF-8?q?=E3=82=A2=E8=89=B2=E3=81=AE=E9=80=80=E9=81=BF=E3=83=BB=E8=A8=AD?=
+ =?UTF-8?q?=E5=AE=9A=E3=83=BB=E5=BE=A9=E5=85=83=E3=82=92=20pipeline/clear-?=
+ =?UTF-8?q?color=20=E3=81=B8=E9=9B=86=E7=B4=84=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+レンダラ共有状態であるクリア色を退避→設定→復元するイディオムが
+atmosphere / lens / light-prepass / reflection / reflection-source /
+screen-space / shadow-maps / shadow-pass の8箇所に重複していた。
+新規モジュール clear-color の withClearColor へ集約し、各パスの
+退避用フィールド8個と lens / shadow-maps の毎フレーム clone を消した。
+
+- 退避先は入れ子の深さぶんだけ確保して使い回すので、毎フレームの
+  確保は起きず、入れ子に呼んでも壊れない
+- 色引数は number と THREE.Color の両方を受ける(shadow-maps の
+  emptyDepth)
+- 復元は finally で行う。従来 shadow-maps 以外は例外時にクリア色が
+  戻らなかったので、これは意図した改善
+- 復元の順序は従来どおり(setRenderTarget(null) の後。shadow-maps は
+  override / target / autoClear の復元の後)で、色の設定値も不変
+
+src は +130/-121 で差し引き +9 行(新規モジュール33行と字下げ増が
+主因)。契約テスト4件を追加し、typecheck / lint / 境界検査 /
+全テスト1913件が緑。
+---
+ src/render/pipeline/atmosphere-pass.ts        | 18 +++--
+ src/render/pipeline/clear-color.ts            | 33 +++++++++
+ src/render/pipeline/lens-pass.ts              | 19 +++---
+ src/render/pipeline/light-prepass.ts          | 37 +++++-----
+ src/render/pipeline/reflection-pass.ts        | 20 +++---
+ src/render/pipeline/reflection-source-pass.ts | 17 ++---
+ .../screen-space/screen-space-pass.ts         | 20 +++---
+ src/render/pipeline/shadow/shadow-maps.ts     | 46 ++++++-------
+ src/render/pipeline/shadow/shadow-pass.ts     | 41 ++++++-----
+ tests/render/clear-color.test.ts              | 68 +++++++++++++++++++
+ 10 files changed, 198 insertions(+), 121 deletions(-)
+ create mode 100644 src/render/pipeline/clear-color.ts
+ create mode 100644 tests/render/clear-color.test.ts
+
+diff --git a/src/render/pipeline/atmosphere-pass.ts b/src/render/pipeline/atmosphere-pass.ts
+index 6733adb90..3504632a6 100644
+--- a/src/render/pipeline/atmosphere-pass.ts
++++ b/src/render/pipeline/atmosphere-pass.ts
+@@ -21,6 +21,7 @@ import type { BodyShadow } from './shadow/body-shadow';
+ import type { CloudShadowRenderer } from './shadow/cloud-shadow-renderer';
+ import type { SunLight } from './sun-light';
+ import { compileInto } from './compile-into';
++import { withClearColor } from './clear-color';
+ 
+ // 1 枚を画面いっぱいへ写すだけのマテリアル。
+ function copyMaterial(source: THREE.Texture): THREE.MeshBasicNodeMaterial {
+@@ -50,9 +51,8 @@ export class AtmospherePass {
+   private readonly viewToWorld: Mat4Uniform;
+   // このフレームに重ねる層。視点に近い順。
+   private draws: readonly AtmosphereDraw[] = [];
+-  // 裾球と、クリア色の退避先。フレームごとに確保しない使い回し領域。
++  // 裾球。フレームごとに確保しない使い回し領域。
+   private readonly cutoffSphere = new THREE.Sphere();
+-  private readonly savedClearColor = new THREE.Color();
+   private readonly frustum = new THREE.Frustum();
+   private readonly viewProjection = new THREE.Matrix4();
+ 
+@@ -201,15 +201,13 @@ export class AtmospherePass {
+     this.renderer.setRenderTarget(null);
+   }
+ 
+-  // ターゲットを黒で塗り潰す。クリア色はレンダラの共有状態なので、退避して戻す。
++  // ターゲットを黒で塗り潰す。
+   private clearToBlack(target: THREE.RenderTarget): void {
+-    const savedClearAlpha = this.renderer.getClearAlpha();
+-    this.renderer.getClearColor(this.savedClearColor);
+-    this.renderer.setClearColor(0x000000, 1);
+-    this.renderer.setRenderTarget(target);
+-    this.renderer.clear(true, false, false);
+-    this.renderer.setRenderTarget(null);
+-    this.renderer.setClearColor(this.savedClearColor, savedClearAlpha);
++    withClearColor(this.renderer, 0x000000, 1, () => {
++      this.renderer.setRenderTarget(target);
++      this.renderer.clear(true, false, false);
++      this.renderer.setRenderTarget(null);
++    });
+   }
+ 
+   // 中間の1枚を共有ターゲットと同じ寸法へ合わせる。**点検用の1枚は、点検が要求されたときだけ
+diff --git a/src/render/pipeline/clear-color.ts b/src/render/pipeline/clear-color.ts
+new file mode 100644
+index 000000000..883c78575
+--- /dev/null
++++ b/src/render/pipeline/clear-color.ts
+@@ -0,0 +1,33 @@
++// クリア色はレンダラの共有状態なので、パスが自分の色で消すあいだだけ差し替え、
++// 終わったら元の色・アルファへ戻す。その退避・設定・復元をここに集約する。
++import * as THREE from 'three/webgpu';
++
++// withClearColor が触るレンダラの面。
++export interface ClearColorRenderer {
++  getClearColor(target: THREE.Color): THREE.Color;
++  getClearAlpha(): number;
++  setClearColor(color: number | THREE.Color, alpha: number): void;
++}
++
++// 退避先。入れ子の深さぶんだけ確保して使い回すので、毎フレームの確保は起きない。
++const savedColors: THREE.Color[] = [];
++let depth = 0;
++
++// body のあいだだけクリア色を color / alpha にする。正常終了でも例外でも、
++// 元の色・アルファへ戻してから抜ける。入れ子に呼んでもよい。
++export function withClearColor(
++  renderer: ClearColorRenderer, color: number | THREE.Color, alpha: number, body: () => void,
++): void {
++  const savedColor = savedColors[depth] ?? new THREE.Color();
++  savedColors[depth] = savedColor;
++  depth += 1;
++  const savedAlpha = renderer.getClearAlpha();
++  renderer.getClearColor(savedColor);
++  renderer.setClearColor(color, alpha);
++  try {
++    body();
++  } finally {
++    depth -= 1;
++    renderer.setClearColor(savedColor, savedAlpha);
++  }
++}
+diff --git a/src/render/pipeline/lens-pass.ts b/src/render/pipeline/lens-pass.ts
+index 04a454d89..5630e2ab2 100644
+--- a/src/render/pipeline/lens-pass.ts
++++ b/src/render/pipeline/lens-pass.ts
+@@ -9,6 +9,7 @@ import type { FloatUniform, Vec2Uniform, Vec3Node } from '../tsl-types';
+ import { APERTURE_PSF_DIRECTIONS, APERTURE_PSF_PASSES } from './aperture-psf';
+ import { apertureGhosts, diffractionPass, downsample, tentUpsample } from './lens-kernels';
+ import { compileInto } from './compile-into';
++import { withClearColor } from './clear-color';
+ 
+ // 縮小チェーンの段数。いちばん粗い段の 1 テクセルが画面の 1/32 を覆う。
+ const LEVELS = 5;
+@@ -92,8 +93,6 @@ export class LensPass {
+   // 直前のフレームで出力を書いたか。設定で切られたあと 1 度だけ空へ戻すために持つ
+   // (shadow/shadow-maps.ts のスロットの空戻しと同じ)。
+   private drawn = false;
+-  // clear が退避する描画先の消去色。毎フレーム確保しないよう 1 つだけ持つ。
+-  private readonly clearColor = new THREE.Color();
+ 
+   // source は world パスまでが描き終えた HDR の絵。
+   public constructor(
+@@ -202,15 +201,13 @@ export class LensPass {
+     // 前フレームの出力を一度だけ消去し、無効中の残像を残さない。
+     if (!this.drawn) return;
+     this.resize(width, height);
+-    const savedColor = this.renderer.getClearColor(this.clearColor).clone();
+-    const savedAlpha = this.renderer.getClearAlpha();
+-    this.renderer.setClearColor(0x000000, 0);
+-    for (const target of [this.up[0]!.target, this.diffractionTarget, this.ghosts.target]) {
+-      this.renderer.setRenderTarget(target);
+-      this.renderer.clear(true, false, false);
+-    }
+-    this.renderer.setRenderTarget(null);
+-    this.renderer.setClearColor(savedColor, savedAlpha);
++    withClearColor(this.renderer, 0x000000, 0, () => {
++      for (const target of [this.up[0]!.target, this.diffractionTarget, this.ghosts.target]) {
++        this.renderer.setRenderTarget(target);
++        this.renderer.clear(true, false, false);
++      }
++      this.renderer.setRenderTarget(null);
++    });
+     this.drawn = false;
+   }
+ 
+diff --git a/src/render/pipeline/light-prepass.ts b/src/render/pipeline/light-prepass.ts
+index 5a73c9311..c7d8f3217 100644
+--- a/src/render/pipeline/light-prepass.ts
++++ b/src/render/pipeline/light-prepass.ts
+@@ -15,6 +15,7 @@ import type { GBufferPass } from './gbuffer';
+ import { DIFFUSE_OUTPUT, FAR_DIFFUSE_OUTPUT, SPECULAR_OUTPUT, type LightSource } from './lighting/light-source';
+ import { ShadingSample } from './lighting/shading-sample';
+ import { compileInto } from './compile-into';
++import { withClearColor } from './clear-color';
+ import { MrtTexturePool } from './mrt-texture-pool';
+ 
+ // 1 度に結べるテクスチャの数。添付 1 枚あたりのバイト数の既定の上限 32 を、rgba16float の 8 で割った数。
+@@ -36,8 +37,6 @@ export class LightPrepass {
+   private readonly farSpecular: THREE.Texture;
+   private readonly undirectedFarDiffuse: THREE.Texture;
+   private readonly directionalPlanetDiffuse: readonly THREE.Texture[];
+-  // クリア色の退避先。毎フレーム確保しないよう 1 つだけ持つ。
+-  private readonly savedClearColor = new THREE.Color();
+ 
+   // 照度バッファと、光源が共有するシェーディング入力を組む。積む順は sun、planetSlots、others、onDemandSources。
+   // sun・planetSlots・others は事前コンパイルでマテリアルを組み、onDemandSources は寄与を持った最初のフレームで組む。
+@@ -92,25 +91,23 @@ export class LightPrepass {
+     this.pool.setSize(width, height);
+     this.sample.sync(camera);
+ 
+-    // 加算合成の土台は 0。クリア色は共有状態なので退避して戻す(lens-pass.ts と同じ)。
+-    const savedClearAlpha = this.renderer.getClearAlpha();
+-    this.renderer.getClearColor(this.savedClearColor);
+-    this.renderer.setClearColor(0x000000, 0);
+-    this.clearBound(directionalSlotCount);
++    // 加算合成の土台は 0。
++    withClearColor(this.renderer, 0x000000, 0, () => {
++      this.clearBound(directionalSlotCount);
+ 
+-    this.renderer.autoClear = false;
+-    for (const source of this.sources) {
+-      if (!source.hasContribution()) continue;
+-      this.renderer.setRenderTarget(this.targetOf(source, directionalSlotCount));
+-      this.quad.material = source.material(this.sample);
+-      // beginPass は render() 呼び出しごとに申告する。同じパスの複数回ぶんは計測側が足し合わせる。
+-      this.gpu.beginPass(GPU_PASS.lighting);
+-      this.quad.render(this.renderer);
+-    }
+-    this.renderer.autoClear = true;
+-    this.renderer.setRenderTarget(null);
+-    this.pool.select(this.basicTextures);
+-    this.renderer.setClearColor(this.savedClearColor, savedClearAlpha);
++      this.renderer.autoClear = false;
++      for (const source of this.sources) {
++        if (!source.hasContribution()) continue;
++        this.renderer.setRenderTarget(this.targetOf(source, directionalSlotCount));
++        this.quad.material = source.material(this.sample);
++        // beginPass は render() 呼び出しごとに申告する。同じパスの複数回ぶんは計測側が足し合わせる。
++        this.gpu.beginPass(GPU_PASS.lighting);
++        this.quad.render(this.renderer);
++      }
++      this.renderer.autoClear = true;
++      this.renderer.setRenderTarget(null);
++      this.pool.select(this.basicTextures);
++    });
+   }
+ 
+   // 事前コンパイルする光源ごとの全マテリアルを、directionalSlotCount で本番に描く組へ結んだ照度ターゲットへ
+diff --git a/src/render/pipeline/reflection-pass.ts b/src/render/pipeline/reflection-pass.ts
+index a1959ada2..429e2c184 100644
+--- a/src/render/pipeline/reflection-pass.ts
++++ b/src/render/pipeline/reflection-pass.ts
+@@ -14,6 +14,7 @@ import { ShadingSample } from './lighting/shading-sample';
+ import { ggxAlbedo } from './lighting/ltc';
+ import { createLtcTables } from './lighting/ltc-table.generated';
+ import { compileInto } from './compile-into';
++import { withClearColor } from './clear-color';
+ import { reflectionRayOf, thicknessFarZ, traceReflection, viewZOf } from './screen-space/reflection-trace';
+ import { ReflectionDenoise } from './screen-space/reflection-denoise';
+ import { encodedRawReflection, type ScreenSpaceReflection } from './screen-space/screen-space-reflection';
+@@ -60,8 +61,6 @@ export class ReflectionPass {
+   // 直前に render したときのオン / オフと、そのフレームで均したか。null はまだ render していないこと。
+   private renderedEnabled: boolean | null = null;
+   private renderedDenoised: boolean | null = null;
+-  // 空へ戻すときに退避する消去色。毎フレーム確保しないよう 1 つだけ持つ。
+-  private readonly savedClearColor = new THREE.Color();
+ 
+   // reflectionSource は当たった点の像を読む像の元(放射輝度、描画バッファの解像度)。enabled / denoised は構築時点の
+   // オン / オフと均すか。traceScale は追跡する深度の解像度の描画バッファに対する比で、1 / 整数に限る — 深度の画素
+@@ -275,15 +274,12 @@ export class ReflectionPass {
+   // 描画先 targets を空へ戻す。映り込みの w が 0 になるので、遠方の鏡面光は厳密にそのまま残る。残すと、切る直前の
+   // 映り込みが凍ったまま遠方の鏡面光を置き換え続ける。
+   private clear(targets: readonly THREE.RenderTarget[]): void {
+-    // 消去色はレンダラーを共有する他のパスのものなので、退避して黒の透明で消し、戻す。
+-    const savedClearAlpha = this.renderer.getClearAlpha();
+-    this.renderer.getClearColor(this.savedClearColor);
+-    this.renderer.setClearColor(0x000000, 0);
+-    for (const target of targets) {
+-      this.renderer.setRenderTarget(target);
+-      this.renderer.clear(true, false, false);
+-    }
+-    this.renderer.setRenderTarget(null);
+-    this.renderer.setClearColor(this.savedClearColor, savedClearAlpha);
++    withClearColor(this.renderer, 0x000000, 0, () => {
++      for (const target of targets) {
++        this.renderer.setRenderTarget(target);
++        this.renderer.clear(true, false, false);
++      }
++      this.renderer.setRenderTarget(null);
++    });
+   }
+ }
+diff --git a/src/render/pipeline/reflection-source-pass.ts b/src/render/pipeline/reflection-source-pass.ts
+index e16f7ccb6..fbb38d0ea 100644
+--- a/src/render/pipeline/reflection-source-pass.ts
++++ b/src/render/pipeline/reflection-source-pass.ts
+@@ -5,6 +5,7 @@ import { QuadMesh, type WebGPURenderer } from 'three/webgpu';
+ import { mrt, screenUV, select, vec4 } from 'three/tsl';
+ import { GPU_PASS, type GpuTimings } from '../gpu-timings';
+ import { compileInto } from './compile-into';
++import { withClearColor } from './clear-color';
+ import { lambertianRadianceAt, receivedIrradiance } from './material-pass';
+ import type { GBufferPass } from './gbuffer';
+ import type { LightPrepass } from './light-prepass';
+@@ -36,8 +37,6 @@ export class ReflectionSourcePass {
+   private readonly quad = new QuadMesh();
+   // 直前に render したときのオン / オフ。null はまだ render していないこと。
+   private renderedEnabled: boolean | null = null;
+-  // 空へ戻すときに退避する消去色。毎フレーム確保しないよう 1 つだけ持つ。
+-  private readonly savedClearColor = new THREE.Color();
+ 
+   // enabled / corrected は構築時点の描画設定 screenSpaceSpecular / 「遮蔽と照り返し」がオフでないか、の値。
+   public constructor(
+@@ -108,14 +107,12 @@ export class ReflectionSourcePass {
+     if (this.target.width !== width || this.target.height !== height) this.target.setSize(width, height);
+   }
+ 
+-  // 描画先を黒の透明へ戻す。消去色はレンダラーを共有する他のパスのものなので、退避して戻す。
++  // 描画先を黒の透明へ戻す。
+   private clear(): void {
+-    const savedClearAlpha = this.renderer.getClearAlpha();
+-    this.renderer.getClearColor(this.savedClearColor);
+-    this.renderer.setClearColor(0x000000, 0);
+-    this.renderer.setRenderTarget(this.target);
+-    this.renderer.clear(true, false, false);
+-    this.renderer.setRenderTarget(null);
+-    this.renderer.setClearColor(this.savedClearColor, savedClearAlpha);
++    withClearColor(this.renderer, 0x000000, 0, () => {
++      this.renderer.setRenderTarget(this.target);
++      this.renderer.clear(true, false, false);
++      this.renderer.setRenderTarget(null);
++    });
+   }
+ }
+diff --git a/src/render/pipeline/screen-space/screen-space-pass.ts b/src/render/pipeline/screen-space/screen-space-pass.ts
+index be56676fb..fbc3cec19 100644
+--- a/src/render/pipeline/screen-space/screen-space-pass.ts
++++ b/src/render/pipeline/screen-space/screen-space-pass.ts
+@@ -11,6 +11,7 @@ import { GPU_PASS, type GpuPassId, type GpuTimings } from '../../gpu-timings';
+ import { BlueNoise } from '../../blue-noise';
+ import { ShadingSample } from '../lighting/shading-sample';
+ import { compileInto } from '../compile-into';
++import { withClearColor } from '../clear-color';
+ import { lambertianRadianceAt } from '../material-pass';
+ import {
+   REPRESENTATIVE_STEPS, gbufferUVOf, projectedRadius, resolvesNearby, scanHemisphere, type PlanetIllumination,
+@@ -162,8 +163,6 @@ export class ScreenSpacePass {
+   // render が描く段の範囲(setStageRange)。
+   private stageRange: ScreenSpaceStageRange = 'all';
+   private experiment: { readonly variant: ScreenSpaceExperimentVariant; readonly sparseTapCount: number } | null = null;
+-  // 空へ戻すときに退避する消去色。毎フレーム確保しないよう 1 つだけ持つ。
+-  private readonly savedClearColor = new THREE.Color();
+   // device.limits.maxColorAttachmentBytesPerSample。取得できなければ WebGPU の既定値。
+   private readonly deviceAttachmentByteLimit: number;
+ 
+@@ -669,16 +668,13 @@ export class ScreenSpacePass {
+   private clearUnwritten(): void {
+     if (this.mode !== SCREEN_SPACE_DIFFUSE.off) return;
+     const unwritten = [...this.surfaces.targets, ...this.output.targets];
+-    // 消去色はレンダラーを共有する他のパスのものなので、退避して黒の透明で消し、戻す。
+-    const savedClearAlpha = this.renderer.getClearAlpha();
+-    this.renderer.getClearColor(this.savedClearColor);
+-    this.renderer.setClearColor(0x000000, 0);
+-    for (const target of unwritten) {
+-      this.renderer.setRenderTarget(target);
+-      this.renderer.clear(true, false, false);
+-    }
+-    this.renderer.setRenderTarget(null);
+-    this.renderer.setClearColor(this.savedClearColor, savedClearAlpha);
++    withClearColor(this.renderer, 0x000000, 0, () => {
++      for (const target of unwritten) {
++        this.renderer.setRenderTarget(target);
++        this.renderer.clear(true, false, false);
++      }
++      this.renderer.setRenderTarget(null);
++    });
+   }
+ 
+   private qTargetsOf(): readonly [THREE.RenderTarget, THREE.RenderTarget, THREE.RenderTarget] {
+diff --git a/src/render/pipeline/shadow/shadow-maps.ts b/src/render/pipeline/shadow/shadow-maps.ts
+index db9d1bde5..8db53d6aa 100644
+--- a/src/render/pipeline/shadow/shadow-maps.ts
++++ b/src/render/pipeline/shadow/shadow-maps.ts
+@@ -19,6 +19,7 @@ import { SHADOW_CASTER_LAYER } from '../lit-layer';
+ import { COLUMN_SPAN, ShadowCasters, type ShadowCaster } from './shadow-casters';
+ import type { SunLight } from '../sun-light';
+ import { compileInto } from '../compile-into';
++import { withClearColor } from '../clear-color';
+ 
+ // 深度マップを確保するスロットの上限。設定で選べる枚数の上限でもある。
+ export const MAX_SHADOW_SLOTS = 4;
+@@ -117,7 +118,6 @@ export class ShadowMaps {
+   private readonly size = new THREE.Vector3();
+   private readonly center = new THREE.Vector3();
+   private readonly lightDirection = new THREE.Vector3();
+-  private readonly clearColor = new THREE.Color();
+   private readonly emptyDepth = new THREE.Color().setScalar(EMPTY_DEPTH);
+   // 前フレームに中身を書いたスロットの数。使わなくなったスロットを 1 度だけ空へ戻すために持つ
+   // — 戻さないと、デバッグ表示「影」に前フレームの深度マップが残って読み手を欺く。**確保直後の
+@@ -215,30 +215,28 @@ export class ShadowMaps {
+     const savedOverride = scene.overrideMaterial;
+     const savedTarget = this.renderer.getRenderTarget();
+     const savedAutoClear = this.renderer.autoClear;
+-    const savedClearColor = this.renderer.getClearColor(this.clearColor).clone();
+-    const savedClearAlpha = this.renderer.getClearAlpha();
+-    try {
+-      this.renderer.autoClear = true;
+-      scene.overrideMaterial = this.depthMaterial;
+-      this.lightCamera.layers.set(SHADOW_CASTER_LAYER);
+-      // メッシュの居ない範囲が影にならないよう、空の texel はどの受け手よりも遠い深度で埋める。
+-      this.renderer.setClearColor(this.emptyDepth, 1);
+-      // beginPass はこのあとの renderer.render() 呼び出しの直前に呼び、GPU 計測の対象パスを申告する。
+-      this.gpu.beginPass(GPU_PASS.shadowMap);
+-      for (const [index, cluster] of this.clusters.entries()) {
+-        this.drawSlot(scene, sun, index, cluster, this.clusterCaps[index]!);
+-      }
+-      // 前フレームに使っていて今フレームは使わないスロットを空へ戻す。
+-      for (let index = this.clusters.length; index < this.drawnSlots; index++) {
+-        for (const target of [this.target, this.farTarget]) this.drawLayer(this.emptyScene, target, index);
++    // メッシュの居ない範囲が影にならないよう、空の texel はどの受け手よりも遠い深度で埋める。
++    withClearColor(this.renderer, this.emptyDepth, 1, () => {
++      try {
++        this.renderer.autoClear = true;
++        scene.overrideMaterial = this.depthMaterial;
++        this.lightCamera.layers.set(SHADOW_CASTER_LAYER);
++        // beginPass はこのあとの renderer.render() 呼び出しの直前に呼び、GPU 計測の対象パスを申告する。
++        this.gpu.beginPass(GPU_PASS.shadowMap);
++        for (const [index, cluster] of this.clusters.entries()) {
++          this.drawSlot(scene, sun, index, cluster, this.clusterCaps[index]!);
++        }
++        // 前フレームに使っていて今フレームは使わないスロットを空へ戻す。
++        for (let index = this.clusters.length; index < this.drawnSlots; index++) {
++          for (const target of [this.target, this.farTarget]) this.drawLayer(this.emptyScene, target, index);
++        }
++        this.drawnSlots = this.clusters.length;
++      } finally {
++        scene.overrideMaterial = savedOverride;
++        this.renderer.setRenderTarget(savedTarget);
++        this.renderer.autoClear = savedAutoClear;
+       }
+-      this.drawnSlots = this.clusters.length;
+-    } finally {
+-      scene.overrideMaterial = savedOverride;
+-      this.renderer.setRenderTarget(savedTarget);
+-      this.renderer.autoClear = savedAutoClear;
+-      this.renderer.setClearColor(savedClearColor, savedClearAlpha);
+-    }
++    });
+   }
+ 
+   // 影キャスターを深度マップの添付形式で事前コンパイルする。
+diff --git a/src/render/pipeline/shadow/shadow-pass.ts b/src/render/pipeline/shadow/shadow-pass.ts
+index e0bb8e9f3..76e922d4e 100644
+--- a/src/render/pipeline/shadow/shadow-pass.ts
++++ b/src/render/pipeline/shadow/shadow-pass.ts
+@@ -17,6 +17,7 @@ import type { RingShadow } from './ring-shadow';
+ import type { CloudShadowRenderer } from './cloud-shadow-renderer';
+ import type { MeshShadow } from './mesh-shadow';
+ import { compileInto } from '../compile-into';
++import { withClearColor } from '../clear-color';
+ 
+ // 画素の覆う実寸を伸ばす入射角の余弦の下限。地平線では 0 へ落ちるので、伸びしろに天井を張る。
+ const MIN_INCIDENCE_COSINE = 0.05;
+@@ -59,8 +60,6 @@ export class ShadowPass {
+   // 画面 1 px が 1 m 先で張る実寸 [m]。受け手までの視距離を掛けると、その画素が地表で覆う
+   // 実寸になる。
+   private readonly pixelAngle: FloatUniform;
+-  // クリア色の退避先。毎フレーム確保しないよう 1 つだけ持つ。
+-  private readonly savedClearColor = new THREE.Color();
+ 
+   // 透過率の書き込み先を確保し、深度から復元した位置で源ごとの透過率を評価するグラフを
+   // 一度だけ組む。
+@@ -123,26 +122,24 @@ export class ShadowPass {
+   public render(camera: THREE.Camera, width: number, height: number): void {
+     this.writeCamera(camera, width, height);
+ 
+-    // 乗算合成の土台は 1。クリア色は共有状態なので退避して戻す。
+-    const savedClearAlpha = this.renderer.getClearAlpha();
+-    this.renderer.getClearColor(this.savedClearColor);
+-    this.renderer.setClearColor(0xffffff, 1);
+-    this.renderer.setRenderTarget(this.target);
+-    let cleared = false;
+-    for (const source of this.sources) {
+-      if (!source.casts()) continue;
+-      this.quad.material = source.material;
+-      this.renderer.autoClear = !cleared;
+-      cleared = true;
+-      // beginPass は render() 呼び出しごとに申告する。同じパスの複数回ぶんは計測側が足し合わせる。
+-      this.gpu.beginPass(source.gpuPass);
+-      this.quad.render(this.renderer);
+-    }
+-    // 影を落とす源が 1 つも無いフレームでも、前のフレームの透過率を残さない。
+-    if (!cleared) this.renderer.clear(true, false, false);
+-    this.renderer.autoClear = true;
+-    this.renderer.setRenderTarget(null);
+-    this.renderer.setClearColor(this.savedClearColor, savedClearAlpha);
++    // 乗算合成の土台は 1。
++    withClearColor(this.renderer, 0xffffff, 1, () => {
++      this.renderer.setRenderTarget(this.target);
++      let cleared = false;
++      for (const source of this.sources) {
++        if (!source.casts()) continue;
++        this.quad.material = source.material;
++        this.renderer.autoClear = !cleared;
++        cleared = true;
++        // beginPass は render() 呼び出しごとに申告する。同じパスの複数回ぶんは計測側が足し合わせる。
++        this.gpu.beginPass(source.gpuPass);
++        this.quad.render(this.renderer);
++      }
++      // 影を落とす源が 1 つも無いフレームでも、前のフレームの透過率を残さない。
++      if (!cleared) this.renderer.clear(true, false, false);
++      this.renderer.autoClear = true;
++      this.renderer.setRenderTarget(null);
++    });
+   }
+ 
+   // 源ごとの全マテリアルを透過率ターゲットへ事前コンパイルする。
+diff --git a/tests/render/clear-color.test.ts b/tests/render/clear-color.test.ts
+new file mode 100644
+index 000000000..7047aa990
+--- /dev/null
++++ b/tests/render/clear-color.test.ts
+@@ -0,0 +1,68 @@
++import * as assert from 'node:assert/strict';
++import * as THREE from 'three/webgpu';
++import { withClearColor, type ClearColorRenderer } from '../../src/render/pipeline/clear-color';
++import { test } from '../harness';
++
++// クリア色とアルファだけを持つ偽レンダラ。setClearColor は three と同じく
++// 数値でも Color でも受け、内部では Color として保持する。
++function fakeRenderer(color: number, alpha: number): ClearColorRenderer & { color: THREE.Color; alpha: number } {
++  const renderer = {
++    color: new THREE.Color(color),
++    alpha,
++    getClearColor(target: THREE.Color): THREE.Color { return target.copy(renderer.color); },
++    getClearAlpha(): number { return renderer.alpha; },
++    setClearColor(next: number | THREE.Color, nextAlpha: number): void {
++      renderer.color.set(next);
++      renderer.alpha = nextAlpha;
++    },
++  };
++  return renderer;
++}
++
++export function register(): void {
++  test('clear color: body のあいだだけ設定値が効き、終わると元の色・アルファへ戻る', () => {
++    const renderer = fakeRenderer(0x112233, 0.5);
++    withClearColor(renderer, 0x000000, 0, () => {
++      assert.strictEqual(renderer.color.getHex(), 0x000000);
++      assert.strictEqual(renderer.alpha, 0);
++    });
++    assert.strictEqual(renderer.color.getHex(), 0x112233);
++    assert.strictEqual(renderer.alpha, 0.5);
++  });
++
++  test('clear color: body が例外を投げても元の色・アルファへ戻る', () => {
++    const renderer = fakeRenderer(0x112233, 0.5);
++    assert.throws(() => {
++      withClearColor(renderer, 0xffffff, 1, () => { throw new Error('body failure'); });
++    }, /body failure/);
++    assert.strictEqual(renderer.color.getHex(), 0x112233);
++    assert.strictEqual(renderer.alpha, 0.5);
++  });
++
++  test('clear color: Color 引数でも設定でき、元の色・アルファへ戻る', () => {
++    const renderer = fakeRenderer(0x112233, 0.5);
++    const emptyDepth = new THREE.Color().setScalar(0.25);
++    withClearColor(renderer, emptyDepth, 1, () => {
++      assert.strictEqual(renderer.color.r, 0.25);
++      assert.strictEqual(renderer.color.g, 0.25);
++      assert.strictEqual(renderer.color.b, 0.25);
++      assert.strictEqual(renderer.alpha, 1);
++    });
++    assert.strictEqual(renderer.color.getHex(), 0x112233);
++    assert.strictEqual(renderer.alpha, 0.5);
++  });
++
++  test('clear color: 入れ子でも内側の復元が外側の設定へ戻り、外側の復元が元の色へ戻る', () => {
++    const renderer = fakeRenderer(0x112233, 0.5);
++    withClearColor(renderer, 0x000000, 0, () => {
++      withClearColor(renderer, 0xffffff, 1, () => {
++        assert.strictEqual(renderer.color.getHex(), 0xffffff);
++        assert.strictEqual(renderer.alpha, 1);
++      });
++      assert.strictEqual(renderer.color.getHex(), 0x000000);
++      assert.strictEqual(renderer.alpha, 0);
++    });
++    assert.strictEqual(renderer.color.getHex(), 0x112233);
++    assert.strictEqual(renderer.alpha, 0.5);
++  });
++}
+-- 
+2.43.0
+

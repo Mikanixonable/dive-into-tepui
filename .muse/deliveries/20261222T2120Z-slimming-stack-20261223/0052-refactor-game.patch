@@ -1,0 +1,488 @@
+From ab17de833623e8b65dcbefe2cd43c3a4028e1615 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sun, 20 Dec 2026 20:59:42 +0000
+Subject: [PATCH 52/82] =?UTF-8?q?refactor(game):=20=E4=B8=80=E6=99=82?=
+ =?UTF-8?q?=E5=81=9C=E6=AD=A2=E3=83=A1=E3=83=8B=E3=83=A5=E3=83=BC=E3=81=A8?=
+ =?UTF-8?q?=E8=A8=AD=E5=AE=9A=E3=83=93=E3=83=A5=E3=83=BC=E3=81=AE=E5=BE=8C?=
+ =?UTF-8?q?=E4=BB=98=E3=81=91=E3=82=B3=E3=83=BC=E3=83=AB=E3=83=90=E3=83=83?=
+ =?UTF-8?q?=E3=82=AF=E6=AC=84=E3=82=92=E7=95=B3=E3=82=80?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+PauseMenu の6欄のうち設定まわり(onBgmVolumeChange / onBgmMutedChange)は
+設定の正本だけに触るため、SettingsView の3欄と合わせて
+PauseMenuSettingsCallbacks 束としてコンストラクタ注入へ畳んだ。
+SettingsView は受け口をそのまま下位パネル(GraphicsPanel / BgmSettingsPanel /
+ThemePanel)のコンストラクタへ渡し、転送クロージャ3本と公開可変欄6本が消えた。
+render-lab の GraphicsPanel 生成も同じ形に合わせた。
+
+周回の遷移に触る4欄(onQuitToTitle / onSave / onOpenSaveBrowser /
+onOpenDebugInfoWindow)は受け手がメニューより後に組まれるため
+コンストラクタ注入にできず、PauseMenuCallbacks 束を bindCallbacks で
+一度に渡す形にした。main の散らばっていた代入4箇所が1箇所へ寄り、
+渡されるまでの間該当操作が何もしない点は従来どおり。
+
+Hud.onPauseBadge は Hud がランを跨いで残り受け手の入力がランごとに
+替わるため、bindPauseBadge(handler|null)の付け外し1口にし、
+GamePresentation の dispose で外すようにした。ランが無い間に
+バッジを押しても何も起きない点は、従来の死んだ入力への tapKey と
+観測上同じ。挙動は変えていない。
+---
+ src/game/game-presentation.ts            |  3 +-
+ src/game/hud/hud.ts                      | 12 ++++--
+ src/hud-kit/panels/bgm-settings-panel.ts | 10 ++---
+ src/hud-kit/panels/graphics-panel.ts     | 11 +++---
+ src/hud-kit/panels/settings-view.ts      | 30 +++++++-------
+ src/hud-kit/panels/theme-panel.ts        |  8 ++--
+ src/hud-kit/windows/pause-menu.ts        | 50 ++++++++++++++++--------
+ src/main.ts                              | 48 ++++++++++++-----------
+ tools/render-lab/main.ts                 |  5 ++-
+ 9 files changed, 100 insertions(+), 77 deletions(-)
+
+diff --git a/src/game/game-presentation.ts b/src/game/game-presentation.ts
+index 3166a4a20..6c9f731cd 100644
+--- a/src/game/game-presentation.ts
++++ b/src/game/game-presentation.ts
+@@ -221,7 +221,7 @@ export class GamePresentation {
+     this.confirmation = new ConfirmationOverlay(hud.overlayManager);
+     this.input = new Input(scene.renderer.domElement);
+     // ⚙バッジの押下は、物理 Esc と同じ仮想キーの経路でポーズのポートへ届ける。
+-    hud.onPauseBadge = () => this.input.tapKey(K.pauseMenu);
++    hud.bindPauseBadge(() => this.input.tapKey(K.pauseMenu));
+     this.shipConstruction = new ShipConstruction(
+       this.input, commands, hud.shipConstructionPanel, hud.overlayManager, this.displayWindowController,
+       hud, hud.constructionConfirm, blueprints, game.events,
+@@ -379,6 +379,7 @@ export class GamePresentation {
+   // 参照する。
+   public dispose(): void {
+     // Hud はこのランより長生きするので、操作対象も操作ハンドラも無い状態を1度宣言してから破棄する。
++    this.devices.hud.bindPauseBadge(null);
+     this.devices.hud.clearRunPanels();
+     this.hudPanels.dispose();
+     this.navigationCommand.dispose();
+diff --git a/src/game/hud/hud.ts b/src/game/hud/hud.ts
+index fde291b52..8cbcf3cc8 100644
+--- a/src/game/hud/hud.ts
++++ b/src/game/hud/hud.ts
+@@ -58,9 +58,9 @@ export class Hud implements HudLayers, Notifier {
+   public get overlayManager(): OverlayManager { return this.shell.overlayManager; }
+   public readonly combatRoot: HTMLElement;
+   public readonly mapRoot: HTMLElement;
+-  // ⚙バッジ(ESC メニューの代替操作ボタン)が押されたときに呼ばれる受け口。配線側が
+-  // 物理 Esc と同じ仮想キーの経路へつなぐ。
+-  public onPauseBadge: (() => void) | null = null;
++  // ⚙バッジ(ESC メニューの代替操作ボタン)が押されたときの受け口。Hud はランを跨いで残り、
++  // 受け手の入力はランごとに替わるため、bindPauseBadge で付け外しする。
++  private onPauseBadge: (() => void) | null = null;
+   private readonly helpPanel: HelpPanel;
+   private readonly topBar: TopBar;
+   private readonly alarmBand: AlarmBand;
+@@ -116,6 +116,12 @@ export class Hud implements HudLayers, Notifier {
+     this.applyHudProfile('combat', false);
+   }
+ 
++  // ⚙バッジの受け口を付け替える。配線側が物理 Esc と同じ仮想キーの経路へつなぐ。
++  // null の間(ランが無い間)バッジを押しても何も起きない。
++  public bindPauseBadge(handler: (() => void) | null): void {
++    this.onPauseBadge = handler;
++  }
++
+   // 軌道分析ウィンドウを開く。既に開いていれば、その1枚を最前面へ持ち上げる。
+   private openOrbitAnalysis(): void {
+     if (this.orbitAnalysisWindow) {
+diff --git a/src/hud-kit/panels/bgm-settings-panel.ts b/src/hud-kit/panels/bgm-settings-panel.ts
+index 6f1d45843..24bc91196 100644
+--- a/src/hud-kit/panels/bgm-settings-panel.ts
++++ b/src/hud-kit/panels/bgm-settings-panel.ts
+@@ -15,9 +15,6 @@ function formatSeekTime(sec: number): string {
+ export class BgmSettingsPanel {
+   public readonly element: HTMLElement;
+ 
+-  // 音量スライダーが動いたときに呼ばれる。
+-  public onVolumeChange: ((volume: number) => void) | null = null;
+-
+   private readonly stopButton: Button;
+   private readonly trackButtons: Button[] = [];
+   private readonly volumeSlider: Slider;
+@@ -35,8 +32,9 @@ export class BgmSettingsPanel {
+   // 経過の表示の起点になった実時刻 [ms]。選曲・シークの後の最初の sync で入れる。
+   private positionAnchorMs: number | null = null;
+ 
+-  // 音量・再生位置・曲一覧・停止ボタンの4ブロックを縦に並べる。volume は組み立て時のユーザー音量。
+-  public constructor(volume: number) {
++  // 音量・再生位置・曲一覧・停止ボタンの4ブロックを縦に並べる。volume は組み立て時のユーザー音量、
++  // onVolumeChange は音量スライダーが動いたときの受け口。
++  public constructor(volume: number, private readonly onVolumeChange: (volume: number) => void) {
+     this.element = document.createElement('div');
+ 
+     // 音量: ゲーム中BGMそのものの音量。試聴の音量もこれに従う。
+@@ -50,7 +48,7 @@ export class BgmSettingsPanel {
+     this.volumeValue.className = 'sv-volume-value';
+     this.volumeSlider = new Slider({ min: 0, max: 1, step: 0.05 }, (value) => {
+       this.showVolume(value);
+-      this.onVolumeChange?.(value);
++      this.onVolumeChange(value);
+     });
+     this.syncVolume(volume);
+     volumeRow.appendChild(this.volumeSlider.element);
+diff --git a/src/hud-kit/panels/graphics-panel.ts b/src/hud-kit/panels/graphics-panel.ts
+index 98b7c0c52..bffb9a60c 100644
+--- a/src/hud-kit/panels/graphics-panel.ts
++++ b/src/hud-kit/panels/graphics-panel.ts
+@@ -149,19 +149,18 @@ function buildControl(
+ export class GraphicsPanel {
+   public readonly element: HTMLElement;
+ 
+-  // 操作で新しい選び方ができたときに呼ばれる。
+-  public onChange: ((selection: GraphicsSelection) => void) | null = null;
+-
+   private readonly overall: SegmentedControl<OverallChoice>;
+   // 分野の行と表示する要素の器。全体がカスタムのときだけ見せる。
+   private readonly custom: HTMLElement;
+   private readonly fieldRows: FieldRow[] = [];
+   private readonly controls: ValueControl[] = [];
+ 
+-  // selection は組み立て時に点灯させる選び方。hidden は伏せる項目(この置き場では切り替えても効かないもの)で、
+-  // 伏せた項目は並べず、項目の無くなった群は見出しごと消える。
++  // selection は組み立て時に点灯させる選び方、onChange は操作で新しい選び方ができたときの受け口。
++  // hidden は伏せる項目(この置き場では切り替えても効かないもの)で、伏せた項目は並べず、
++  // 項目の無くなった群は見出しごと消える。
+   public constructor(
+     private selection: GraphicsSelection,
++    private readonly onChange: (selection: GraphicsSelection) => void,
+     hidden: ReadonlySet<GraphicsKey> = NO_HIDDEN_KEYS,
+   ) {
+     injectOnce('graphics-panel', STYLE);
+@@ -263,6 +262,6 @@ export class GraphicsPanel {
+   // 選ばれた選び方へ移る。自分の点灯を引き直してから外へ返す。
+   private select(selection: GraphicsSelection): void {
+     this.sync(selection);
+-    this.onChange?.(selection);
++    this.onChange(selection);
+   }
+ }
+diff --git a/src/hud-kit/panels/settings-view.ts b/src/hud-kit/panels/settings-view.ts
+index a536d905d..4a6f532b3 100644
+--- a/src/hud-kit/panels/settings-view.ts
++++ b/src/hud-kit/panels/settings-view.ts
+@@ -7,22 +7,25 @@ import { TabBar } from '../widgets';
+ 
+ type SettingsTab = 'theme' | 'graphics' | 'bgm';
+ 
++// 設定の変更の受け口。配色・描画品質・BGM 音量のどれが変わっても、設定の正本へ戻すのは配線側。
++export interface SettingsViewCallbacks {
++  readonly onThemeIdChange: (id: string) => void;
++  readonly onGraphicsChange: (selection: GraphicsSelection) => void;
++  readonly onBgmVolumeChange: (volume: number) => void;
++}
++
+ // 描画・BGM・配色の詳細設定ビュー。左の縦の内側タブで3つのパネルを切り替え、各設定の変更をコールバックで外部へ通知する。
+ export class SettingsView {
+   public readonly element: HTMLElement;
+   private readonly bgmPanel: BgmSettingsPanel;
+   private active = false;
+ 
+-  // 配色が選ばれたときに呼ばれる。
+-  public onThemeIdChange: ((id: string) => void) | null = null;
+-  // 描画品質の選び方が変わったときに呼ばれる。
+-  public onGraphicsChange: ((selection: GraphicsSelection) => void) | null = null;
+-  // BGM の音量が変わったときに呼ばれる。
+-  public onBgmVolumeChange: ((volume: number) => void) | null = null;
+-
+   // ヘッダー・タブバーおよび描画/BGM/配色の各パネルを構築する。graphics・bgmVolume・themeId は
+   // 組み立て時の設定値。
+-  public constructor(graphics: GraphicsSelection, bgmVolume: number, themeId: string) {
++  public constructor(
++    graphics: GraphicsSelection, bgmVolume: number, themeId: string,
++    callbacks: SettingsViewCallbacks,
++  ) {
+     this.element = document.createElement('section');
+     this.element.className = 'pm-settings-view';
+ 
+@@ -54,20 +57,17 @@ export class SettingsView {
+       return section;
+     };
+ 
+-    // 各パネルのイベントハンドラを、自身の通知コールバックへ中継する。
++    // 各パネルへ、変更の受け口をそのまま渡す。
+     const graphicsSectionBody = addTabPanel('graphics', '描画');
+-    const graphicsPanel = new GraphicsPanel(graphics);
+-    graphicsPanel.onChange = (changed) => this.onGraphicsChange?.(changed);
++    const graphicsPanel = new GraphicsPanel(graphics, callbacks.onGraphicsChange);
+     graphicsSectionBody.appendChild(graphicsPanel.element);
+ 
+     const bgmSectionBody = addTabPanel('bgm', 'BGM');
+-    this.bgmPanel = new BgmSettingsPanel(bgmVolume);
+-    this.bgmPanel.onVolumeChange = (volume) => this.onBgmVolumeChange?.(volume);
++    this.bgmPanel = new BgmSettingsPanel(bgmVolume, callbacks.onBgmVolumeChange);
+     bgmSectionBody.appendChild(this.bgmPanel.element);
+ 
+     const themeSectionBody = addTabPanel('theme', '配色');
+-    const themePanel = new ThemePanel(themeId);
+-    themePanel.onSelect = (id) => this.onThemeIdChange?.(id);
++    const themePanel = new ThemePanel(themeId, callbacks.onThemeIdChange);
+     themeSectionBody.appendChild(themePanel.element);
+ 
+     for (const section of tabPanels.values()) panes.appendChild(section);
+diff --git a/src/hud-kit/panels/theme-panel.ts b/src/hud-kit/panels/theme-panel.ts
+index a5d05ee04..a7e638488 100644
+--- a/src/hud-kit/panels/theme-panel.ts
++++ b/src/hud-kit/panels/theme-panel.ts
+@@ -6,11 +6,9 @@ import { Button } from '../widgets';
+ export class ThemePanel {
+   public readonly element: HTMLElement;
+ 
+-  // 配色が選ばれたときに呼ばれる。
+-  public onSelect: ((id: string) => void) | null = null;
+-
+   // プリセットの一覧をボタン化して並べ、activeId のボタンを点灯させておく。
+-  public constructor(activeId: string) {
++  // onSelect は配色が選ばれたときの受け口。
++  public constructor(activeId: string, private readonly onSelect: (id: string) => void) {
+     this.element = document.createElement('div');
+     this.element.className = 'sv-theme-options';
+ 
+@@ -29,7 +27,7 @@ export class ThemePanel {
+         palette.name,
+         () => {
+           lightOnly(palette.id);
+-          this.onSelect?.(palette.id);
++          this.onSelect(palette.id);
+         },
+         `<span class="sv-theme-icon">${preview}</span>`,
+       );
+diff --git a/src/hud-kit/windows/pause-menu.ts b/src/hud-kit/windows/pause-menu.ts
+index 0e8b2ee6f..19803350e 100644
+--- a/src/hud-kit/windows/pause-menu.ts
++++ b/src/hud-kit/windows/pause-menu.ts
+@@ -14,7 +14,7 @@ import {
+   Slider, syncCollapseToggle, TabBar, type CollapseToggleLabels,
+ } from '../widgets';
+ import { wireHeaderDrag } from '../window-drag';
+-import { SettingsView } from '../panels/settings-view';
++import { SettingsView, type SettingsViewCallbacks } from '../panels/settings-view';
+ 
+ type PauseMenuTab = 'pause' | 'settings';
+ 
+@@ -25,6 +25,22 @@ export interface PauseMenuSession {
+   readonly elapsed: string;
+ }
+ 
++// 設定まわりの操作の受け口。設定の正本だけに触るので、組み立て時に渡せる。
++// onBgmVolumeChange は一時停止タブと設定タブの両方の音量操作を受ける。
++export interface PauseMenuSettingsCallbacks extends SettingsViewCallbacks {
++  // 消音ボタンが押されたときに、要求された消音の有無を渡して呼ばれる。
++  readonly onBgmMutedChange: (muted: boolean) => void;
++}
++
++// 周回の遷移に触る操作の受け口。受け手(ランチャー・セーブ一覧など)はメニューより後に組まれるため、
++// bindCallbacks で後から渡す。渡されるまでの間、該当の操作は何もしない。
++export interface PauseMenuCallbacks {
++  readonly onQuitToTitle: () => void;
++  readonly onSave: () => void;
++  readonly onOpenSaveBrowser: () => void;
++  readonly onOpenDebugInfoWindow: () => void;
++}
++
+ // 状態の帯の要素と、書き換える値の欄。
+ interface StatusBand {
+   readonly element: HTMLElement;
+@@ -58,13 +74,8 @@ export class PauseMenu implements OverlayHandle {
+   private hasCustomPosition = false;
+   private activeTab: PauseMenuTab = 'pause';
+ 
+-  public onQuitToTitle: (() => void) | null = null;
+-  public onBgmVolumeChange: ((vol: number) => void) | null = null;
+-  // 消音ボタンが押されたときに、要求された消音の有無を渡して呼ばれる。
+-  public onBgmMutedChange: ((muted: boolean) => void) | null = null;
+-  public onSave: (() => void) | null = null;
+-  public onOpenSaveBrowser: (() => void) | null = null;
+-  public onOpenDebugInfoWindow: (() => void) | null = null;
++  private readonly settingsCallbacks: PauseMenuSettingsCallbacks;
++  private callbacks: PauseMenuCallbacks | null = null;
+ 
+   private readonly overlayManager: OverlayManager;
+   private readonly resizeObserver: ResizeObserver;
+@@ -74,17 +85,19 @@ export class PauseMenu implements OverlayHandle {
+ 
+   // パネル DOM を組み立てる。要素は開くまで DOM へ挿さず、overlayManager が modal の層へ置く。
+   // graphics・themeId は組み立て時の設定値、bgmVolume は消音を織り込んだ組み立て時の音量。
+-  // 各操作のコールバックは onXxx フィールドへ後から代入する。
++  // 周回の遷移に触る操作の受け口は bindCallbacks で後から渡す。
+   public constructor(
+     overlayManager: OverlayManager,
+     graphics: GraphicsSelection, bgmVolume: number, themeId: string,
++    settingsCallbacks: PauseMenuSettingsCallbacks,
+   ) {
+     injectCommonUiStyle();
+     injectTitleLogotypeStyle();
+     injectOnce('pause-menu', PAUSE_MENU_STYLE);
+     injectOnce('settings-view', SETTINGS_VIEW_STYLE);
+     this.overlayManager = overlayManager;
+-    this._settingsView = new SettingsView(graphics, bgmVolume, themeId);
++    this.settingsCallbacks = settingsCallbacks;
++    this._settingsView = new SettingsView(graphics, bgmVolume, themeId, settingsCallbacks);
+     this.panel = document.createElement('div');
+     this.panel.id = 'hud-pause-menu';
+     this.panel.className = 'panel ui-surface-focus editorial-workspace';
+@@ -149,7 +162,7 @@ export class PauseMenu implements OverlayHandle {
+     // 一時停止タブ: 操作のタイルと、BGM 音量・タイトルへ戻るの下段。
+     this.bgmSlider = new Slider({ min: 0, max: 1, step: 0.05 }, (vol) => {
+       this.updateMuteState(vol);
+-      this.onBgmVolumeChange?.(vol);
++      this.settingsCallbacks.onBgmVolumeChange(vol);
+     });
+     this.bgmMute = new Button('消音', () => this.toggleMute());
+     this.pauseTabPanel.appendChild(this.buildActionTiles());
+@@ -163,6 +176,11 @@ export class PauseMenu implements OverlayHandle {
+     this.resizeObserver.observe(this.panel);
+   }
+ 
++  // 周回の遷移に触る操作の受け口を渡す。受け手が組まれた後に一度だけ呼ぶ。
++  public bindCallbacks(callbacks: PauseMenuCallbacks): void {
++    this.callbacks = callbacks;
++  }
++
+   // 開いているかどうか。台帳への登録の有無が正本。
+   private get isOpen(): boolean {
+     return this.overlayManager.isOverlayOpen(OVERLAY_ID);
+@@ -224,9 +242,9 @@ export class PauseMenu implements OverlayHandle {
+       tiles.appendChild(btn.element);
+     };
+     addTile('ゲームに戻る', '止めた時点から再開する', () => this.toggle(false), K.pauseMenu.label, true);
+-    addTile('セーブ', 'いまの時点を記録する', () => this.onSave?.());
+-    addTile('セーブデータの管理', 'セーブ枠と記録した時点を選ぶ', () => this.onOpenSaveBrowser?.());
+-    addTile('負荷表示', '描画と計算の負荷を表示する', () => this.onOpenDebugInfoWindow?.(), K.toggleDebugInfoWindow.label);
++    addTile('セーブ', 'いまの時点を記録する', () => this.callbacks?.onSave());
++    addTile('セーブデータの管理', 'セーブ枠と記録した時点を選ぶ', () => this.callbacks?.onOpenSaveBrowser());
++    addTile('負荷表示', '描画と計算の負荷を表示する', () => this.callbacks?.onOpenDebugInfoWindow(), K.toggleDebugInfoWindow.label);
+     return tiles;
+   }
+ 
+@@ -240,7 +258,7 @@ export class PauseMenu implements OverlayHandle {
+     bgmLabel.className = 'k';
+     bgmLabel.textContent = 'BGM 音量';
+     bgmRow.append(bgmLabel, this.bgmSlider.element, this.bgmMute.element);
+-    const quitBtn = new Button('タイトル画面に戻る', () => this.onQuitToTitle?.());
++    const quitBtn = new Button('タイトル画面に戻る', () => this.callbacks?.onQuitToTitle());
+     quitBtn.element.classList.add('pm-quit');
+     footer.append(bgmRow, quitBtn.element);
+     return footer;
+@@ -248,7 +266,7 @@ export class PauseMenu implements OverlayHandle {
+ 
+   // 鳴っていれば消音を、無音なら復帰を求める。
+   private toggleMute(): void {
+-    this.onBgmMutedChange?.(this.bgmSlider.getValue() > 0);
++    this.settingsCallbacks.onBgmMutedChange(this.bgmSlider.getValue() > 0);
+   }
+ 
+   // 消音ボタンの点灯を音量から合わせる。
+diff --git a/src/main.ts b/src/main.ts
+index f76097859..c4e83a72d 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -74,6 +74,16 @@ function initHud(settings: UserSettings): {
+   const pauseMenu = new PauseMenu(
+     shell.overlayManager,
+     settings.graphics.current, settings.audibleBgmVolume, settings.themePalette.current.id,
++    {
++      onBgmVolumeChange: (volume) => settings.setBgmVolume(volume),
++      onBgmMutedChange: (muted) => settings.setBgmMuted(muted),
++      onGraphicsChange: (selection) => settings.graphics.set(selection),
++      // 配色はプリセットに在るものだけを選択として残す。
++      onThemeIdChange: (id) => {
++        const palette = themePresetOf(id);
++        if (palette !== null) settings.themePalette.set(palette);
++      },
++    },
+   );
+   return { shell, hud, markers, audioEngine, bgm, pauseMenu };
+ }
+@@ -83,7 +93,6 @@ function bindSettings(
+   settings: UserSettings, hud: Hud, pauseMenu: PauseMenu, debugInfo: DebugInfoWindow,
+ ): void {
+   const settingsView = pauseMenu.settingsView;
+-  settingsView.onGraphicsChange = (selection) => settings.graphics.set(selection);
+ 
+   settings.renderStyle.subscribe((style) => {
+     debugInfo.syncRenderStyle(style);
+@@ -98,15 +107,6 @@ function bindSettings(
+   };
+   settings.bgmVolume.subscribe(syncBgmVolume);
+   settings.bgmMuted.subscribe(syncBgmVolume);
+-  pauseMenu.onBgmVolumeChange = (volume) => settings.setBgmVolume(volume);
+-  settingsView.onBgmVolumeChange = (volume) => settings.setBgmVolume(volume);
+-  pauseMenu.onBgmMutedChange = (muted) => settings.setBgmMuted(muted);
+-
+-  // 配色はプリセットに在るものだけを選択として残す。
+-  settingsView.onThemeIdChange = (id) => {
+-    const palette = themePresetOf(id);
+-    if (palette !== null) settings.themePalette.set(palette);
+-  };
+ }
+ 
+ // 表示パネルが読み書きする設定を、読み取り専用プロパティと更新コールバックに分けて束ねる。
+@@ -199,27 +199,29 @@ async function main() {
+   window.addEventListener('beforeunload', flushStockpileBeforeUnload);
+   window.addEventListener('pagehide', flushStockpileBeforeUnload);
+ 
+-  pauseMenu.onQuitToTitle = () => launcher.returnToTitle();
+-
+   const saveBrowser = new SaveBrowser(
+     slots, snapshotService, launcher, shell.overlayManager,
+     () => launcher.switchSlot(), (id) => launcher.loadSnapshot(id),
+   );
+-  // 設定メニューと一覧は同じシステム窓の帯にいるので、片方を開くときもう片方は閉じる。
+-  pauseMenu.onOpenSaveBrowser = () => {
+-    pauseMenu.toggle(false);
+-    saveBrowser.open();
+-  };
+ 
+-  // 設定とデバッグ情報ウィンドウの配線。
++  // 設定の変更の伝播。
+   bindSettings(settings, hud, pauseMenu, debugInfo);
+-  pauseMenu.onOpenDebugInfoWindow = () => {
+-    pauseMenu.toggle(false);
+-    debugInfo.open();
+-  };
+ 
+   const snapshotControls = new SnapshotControls(hud, pauseMenu, saveBrowser, snapshotService);
+-  pauseMenu.onSave = () => snapshotControls.saveManually(launcher.current);
++  // 周回の遷移に触る操作の受け口は、受け手が揃ってから一度に渡す。
++  // 設定メニューと一覧は同じシステム窓の帯にいるので、片方を開くときもう片方は閉じる。
++  pauseMenu.bindCallbacks({
++    onQuitToTitle: () => launcher.returnToTitle(),
++    onSave: () => snapshotControls.saveManually(launcher.current),
++    onOpenSaveBrowser: () => {
++      pauseMenu.toggle(false);
++      saveBrowser.open();
++    },
++    onOpenDebugInfoWindow: () => {
++      pauseMenu.toggle(false);
++      debugInfo.open();
++    },
++  });
+ 
+   // 最初のタイトル画面でも設定面と BGM を引き直すため、周回を起こす前からフレームを回す。
+   if (process.env.NODE_ENV !== 'production') {
+diff --git a/tools/render-lab/main.ts b/tools/render-lab/main.ts
+index ce736ad7f..c7cf15016 100644
+--- a/tools/render-lab/main.ts
++++ b/tools/render-lab/main.ts
+@@ -379,9 +379,10 @@ async function init(): Promise<void> {
+   document.getElementById('modes')!.append(styles.element, targets.element);
+ 
+   // 描画品質設定のパネル。パネルの操作を設定へ流し、設定の現在値をパネルへ映す。
+-  const panel = new GraphicsPanel(settings.graphics.current, HIDDEN_GRAPHICS_KEYS);
++  const panel = new GraphicsPanel(
++    settings.graphics.current, (selection) => settings.graphics.set(selection), HIDDEN_GRAPHICS_KEYS,
++  );
+   document.getElementById('graphics')!.appendChild(panel.element);
+-  panel.onChange = (selection) => settings.graphics.set(selection);
+   settings.graphics.subscribe((selection) => {
+     panel.sync(selection);
+     playback.refreshStatus();
+-- 
+2.43.0
+

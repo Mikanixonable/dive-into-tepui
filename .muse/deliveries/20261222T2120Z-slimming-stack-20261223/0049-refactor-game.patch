@@ -1,0 +1,342 @@
+From 4698c60f70208da0e9483112db27e0a69dc2534c Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sun, 20 Dec 2026 14:58:02 +0000
+Subject: [PATCH 49/82] =?UTF-8?q?refactor(game):=20=E3=82=AF=E3=83=AA?=
+ =?UTF-8?q?=E3=82=A8=E3=82=A4=E3=83=86=E3=82=A3=E3=83=96=E3=83=BB=E8=A1=A8?=
+ =?UTF-8?q?=E7=A4=BA=E3=83=91=E3=83=8D=E3=83=AB=E3=81=AE=E5=BE=8C=E4=BB=98?=
+ =?UTF-8?q?=E3=81=91=E3=82=B3=E3=83=BC=E3=83=AB=E3=83=90=E3=83=83=E3=82=AF?=
+ =?UTF-8?q?=E6=AC=84=E3=82=92=E3=82=B3=E3=83=B3=E3=82=B9=E3=83=88=E3=83=A9?=
+ =?UTF-8?q?=E3=82=AF=E3=82=BF=E6=B3=A8=E5=85=A5=E3=81=B8=E7=95=B3=E3=82=80?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+StageControlsPanel(8欄)と DisplayTimelinePanel(8欄)は非公開の
+Callbacks 束を、ObjectPlacerPanel(onConfirm)は単一コールバックを
+コンストラクタで受け取る形にした。いずれも生成直後に一度だけ
+代入される欄で、null の期間に呼ばれる経路は無かった。
+呼び出し側の配線は生成箇所へ寄せ、挙動は変えていない。
+---
+ src/game/creative/object-placement.ts         |  5 ++-
+ src/game/creative/object-placer-panel.ts      |  7 ++--
+ src/game/creative/stage-controls-panel.ts     | 42 ++++++++++---------
+ src/game/display-window-controller.ts         | 19 +++++----
+ src/game/hud/panels/display-timeline-panel.ts | 38 +++++++++--------
+ src/game/stages/creative-stage.ts             | 18 ++++----
+ 6 files changed, 70 insertions(+), 59 deletions(-)
+
+diff --git a/src/game/creative/object-placement.ts b/src/game/creative/object-placement.ts
+index fb1b1c942..a32924e19 100644
+--- a/src/game/creative/object-placement.ts
++++ b/src/game/creative/object-placement.ts
+@@ -83,8 +83,9 @@ export class ObjectPlacement {
+   ) {
+     this.previewView = new ObjectPlacementPreviewView(scene, PREVIEW_LINE_STYLE);
+ 
+-    this.panel = new ObjectPlacerPanel(celestialSystem, hud.overlayManager);
+-    this.panel.onConfirm = (name, form) => this.place(name, form);
++    this.panel = new ObjectPlacerPanel(
++      celestialSystem, hud.overlayManager, (name, form) => this.place(name, form),
++    );
+   }
+ 
+   // オブジェクト配置モーダルを開く。focusId が基準天体になれる ID なら、基準天体の初期選択に使う。
+diff --git a/src/game/creative/object-placer-panel.ts b/src/game/creative/object-placer-panel.ts
+index f4494629f..6cd939902 100644
+--- a/src/game/creative/object-placer-panel.ts
++++ b/src/game/creative/object-placer-panel.ts
+@@ -93,8 +93,6 @@ export interface PlacementSection {
+ }
+ 
+ export class ObjectPlacerPanel implements OverlayHandle {
+-  public onConfirm: ((name: string, form: ObjectPlacerForm) => void) | null = null;
+-
+   public get isOpen(): boolean { return this.overlayManager.isOverlayOpen(OVERLAY_ID); }
+ 
+   private readonly panel: HTMLElement;
+@@ -114,10 +112,11 @@ export class ObjectPlacerPanel implements OverlayHandle {
+   private readonly unsubscribeViewport: () => void;
+ 
+   // 物体配置パネルの DOM を組み立てる。要素は開くまで DOM へ挿さず、overlayManager が
+-  // window の層へ置く。
++  // window の層へ置く。onConfirm は検証を通った配置の確定を受け取る。
+   public constructor(
+     celestialSystem: CelestialBodies,
+     private readonly overlayManager: OverlayManager,
++    private readonly onConfirm: (name: string, form: ObjectPlacerForm) => void,
+   ) {
+     this.panel = document.createElement('div');
+     this.panel.id = 'hud-object-placer';
+@@ -207,7 +206,7 @@ export class ObjectPlacerPanel implements OverlayHandle {
+   private confirm(): void {
+     const name = this.nameInput.value.trim();
+     const form = this.getForm();
+-    this.onConfirm?.(name, form);
++    this.onConfirm(name, form);
+     this.close();
+   }
+ 
+diff --git a/src/game/creative/stage-controls-panel.ts b/src/game/creative/stage-controls-panel.ts
+index 12fc7f218..05bc9b0d4 100644
+--- a/src/game/creative/stage-controls-panel.ts
++++ b/src/game/creative/stage-controls-panel.ts
+@@ -1,5 +1,5 @@
+ // クリエイティブモードの「ステージ操作」パネル: 補給・波状攻撃のトグルと、手動スポーンの入力
+-// (距離・敵の形状/色)の DOM と UI 状態を持ち、確定した値を onXxx のコールバックで知らせる。
++// (距離・敵の形状/色)の DOM と UI 状態を持ち、確定した値をコールバックで知らせる。
+ import { Button, Pulldown, ToggleSwitch, ValueInput } from '../../hud-kit/widgets';
+ import { PanelChrome, configurePanelRegion, type PanelCollapse } from '../hud/panel-chrome';
+ 
+@@ -7,30 +7,34 @@ const STAGE_CONTROL_ENEMY_COLORS = [
+   [0xff4a3d, '赤'], [0xff7a2d, '橙'], [0xe0409f, '桃'], [0xbf3dff, '紫'], [0x3dc6ff, '青'],
+ ] as const;
+ 
++// パネル操作の受け手。確定した値を所有者へ知らせる。
++interface StageControlsPanelCallbacks {
++  readonly onToggleAmmoResupply: (on: boolean) => void;
++  readonly onToggleRcsFuelResupply: (on: boolean) => void;
++  readonly onToggleWaveAttack: (on: boolean) => void;
++  readonly onAddMagazine: () => void;
++  readonly onRefillFuel: () => void;
++  readonly onRefillBaseFuel: () => void;
++  readonly onSpawnDistanceChange: (distanceM: number) => void;
++  readonly onSpawnEnemy: (colorValue: string) => void;
++}
++
+ export class StageControlsPanel {
+   public readonly element: HTMLElement;
+   private readonly chrome: PanelChrome;
+   // setShipRequiredButtonsEnabled がまとめて有効/無効を切り替える対象。
+   private readonly shipRequiredButtons: readonly Button[];
+ 
+-  public onToggleAmmoResupply: ((on: boolean) => void) | null = null;
+-  public onToggleRcsFuelResupply: ((on: boolean) => void) | null = null;
+-  public onToggleWaveAttack: ((on: boolean) => void) | null = null;
+-  public onAddMagazine: (() => void) | null = null;
+-  public onRefillFuel: (() => void) | null = null;
+-  public onRefillBaseFuel: (() => void) | null = null;
+-  public onSpawnDistanceChange: ((distanceM: number) => void) | null = null;
+-  public onSpawnEnemy: ((colorValue: string) => void) | null = null;
+-
+   // 入力欄が無効値を弾いたときに直前の有効値へ戻すための保持値。
+   private spawnDistance: number;
+ 
+-  // 各引数はパネルの初期値。以後の変更は onXxx コールバックで知らせる。
++  // 各引数はパネルの初期値。以後の変更は callbacks で知らせる。
+   // parent はパネル自身の設置先、collapse は折りたたみトグルの配線役。
+   public constructor(
+     parent: HTMLElement, collapse: PanelCollapse,
+     ammoResupplyEnabled: boolean, rcsFuelResupplyEnabled: boolean, waveAttackEnabled: boolean,
+     initialSpawnDistance: number,
++    private readonly callbacks: StageControlsPanelCallbacks,
+   ) {
+     this.spawnDistance = initialSpawnDistance;
+ 
+@@ -69,20 +73,20 @@ export class StageControlsPanel {
+   private buildGeneralControls(
+     body: HTMLElement, ammoResupplyEnabled: boolean, rcsFuelResupplyEnabled: boolean, waveAttackEnabled: boolean,
+   ): { shipRequiredButtons: readonly Button[] } {
+-    const ammoResupplyToggle = new ToggleSwitch('弾薬の自動投入', (on) => this.onToggleAmmoResupply?.(on));
++    const ammoResupplyToggle = new ToggleSwitch('弾薬の自動投入', (on) => this.callbacks.onToggleAmmoResupply(on));
+     ammoResupplyToggle.setOn(ammoResupplyEnabled);
+     body.appendChild(ammoResupplyToggle.element);
+-    const rcsFuelResupplyToggle = new ToggleSwitch('RCS燃料の自動投入', (on) => this.onToggleRcsFuelResupply?.(on));
++    const rcsFuelResupplyToggle = new ToggleSwitch('RCS燃料の自動投入', (on) => this.callbacks.onToggleRcsFuelResupply(on));
+     rcsFuelResupplyToggle.setOn(rcsFuelResupplyEnabled);
+     body.appendChild(rcsFuelResupplyToggle.element);
+-    const waveAttackToggle = new ToggleSwitch('敵の波状攻撃', (on) => this.onToggleWaveAttack?.(on));
++    const waveAttackToggle = new ToggleSwitch('敵の波状攻撃', (on) => this.callbacks.onToggleWaveAttack(on));
+     waveAttackToggle.setOn(waveAttackEnabled);
+     body.appendChild(waveAttackToggle.element);
+-    const addMagazineButton = new Button('チェーンにマガジンを1つ追加', () => this.onAddMagazine?.());
++    const addMagazineButton = new Button('チェーンにマガジンを1つ追加', () => this.callbacks.onAddMagazine());
+     body.appendChild(addMagazineButton.element);
+-    const refillFuelButton = new Button('RCS燃料を満タンにする', () => this.onRefillFuel?.());
++    const refillFuelButton = new Button('RCS燃料を満タンにする', () => this.callbacks.onRefillFuel());
+     body.appendChild(refillFuelButton.element);
+-    const refillBaseFuelButton = new Button('基地の燃料を満タンにする', () => this.onRefillBaseFuel?.());
++    const refillBaseFuelButton = new Button('基地の燃料を満タンにする', () => this.callbacks.onRefillBaseFuel());
+     body.appendChild(refillBaseFuelButton.element);
+     const shipRequiredButtons = [addMagazineButton, refillFuelButton];
+ 
+@@ -96,7 +100,7 @@ export class StageControlsPanel {
+       const distance = Number(text);
+       if (Number.isFinite(distance) && distance >= 0) {
+         this.spawnDistance = distance;
+-        this.onSpawnDistanceChange?.(distance);
++        this.callbacks.onSpawnDistanceChange(distance);
+       }
+       spawnDistanceInput.setValue(String(this.spawnDistance));
+     });
+@@ -119,7 +123,7 @@ export class StageControlsPanel {
+     // 組み立て型の外観は色で選ぶ。
+     const colorSelect = buildColorSelect('敵の色', STAGE_CONTROL_ENEMY_COLORS);
+     section.appendChild(colorSelect.wrapper);
+-    const spawnButton = new Button('敵をスポーン', () => this.onSpawnEnemy?.(colorSelect.getValue()));
++    const spawnButton = new Button('敵をスポーン', () => this.callbacks.onSpawnEnemy(colorSelect.getValue()));
+     section.appendChild(spawnButton.element);
+     return { element: section, spawnButton };
+   }
+diff --git a/src/game/display-window-controller.ts b/src/game/display-window-controller.ts
+index d5cd682e0..8a16b3553 100644
+--- a/src/game/display-window-controller.ts
++++ b/src/game/display-window-controller.ts
+@@ -93,16 +93,17 @@ export class DisplayWindowController {
+       tickLabelMode: selection.tickLabelMode, showElementTimes: selection.showElementTimes,
+       epochUnixSec: this.epochUnixSec,
+     };
+-    this.panel = new DisplayTimelinePanel(hudRoot, collapse, overlayManager);
+     // パネル操作を次の進行へ適用する命令へ結ぶ。
+-    this.panel.onDurationSelect = (key) => this.commands.selectDuration(key);
+-    this.panel.onCustomDurationConfirm = (sec) => this.commands.selectCustomDuration(sec);
+-    this.panel.onTickLabelModeChange = (mode) => this.commands.setTickLabelMode(mode);
+-    this.panel.onShowElementTimesChange = (show) => this.commands.setShowElementTimes(show);
+-    this.panel.onShowTicksChange = (show) => this.commands.setShowTicks(show);
+-    this.panel.onSliderChange = (t) => this.commands.setSliderT(t);
+-    this.panel.onResetToNow = () => this.commands.setSliderT(0.5);
+-    this.panel.onJumpToTime = (sec) => this.commands.jumpToTime(sec, this._current.duration);
++    this.panel = new DisplayTimelinePanel(hudRoot, collapse, overlayManager, {
++      onDurationSelect: (key) => this.commands.selectDuration(key),
++      onCustomDurationConfirm: (sec) => this.commands.selectCustomDuration(sec),
++      onTickLabelModeChange: (mode) => this.commands.setTickLabelMode(mode),
++      onShowElementTimesChange: (show) => this.commands.setShowElementTimes(show),
++      onShowTicksChange: (show) => this.commands.setShowTicks(show),
++      onSliderChange: (t) => this.commands.setSliderT(t),
++      onResetToNow: () => this.commands.setSliderT(0.5),
++      onJumpToTime: (sec) => this.commands.jumpToTime(sec, this._current.duration),
++    });
+   }
+ 
+   // 軌道フレームが選んでいる役割の公転が成立しなくなったら、慣性系へ落とす。
+diff --git a/src/game/hud/panels/display-timeline-panel.ts b/src/game/hud/panels/display-timeline-panel.ts
+index a9ea15b21..ef59e7690 100644
+--- a/src/game/hud/panels/display-timeline-panel.ts
++++ b/src/game/hud/panels/display-timeline-panel.ts
+@@ -66,16 +66,19 @@ interface DisplayTimelinePanelState {
+   readonly ticks: readonly DisplayTick[];
+ }
+ 
+-export class DisplayTimelinePanel {
+-  public onDurationSelect: ((key: FixedDurationKey) => void) | null = null;
+-  public onCustomDurationConfirm: ((sec: number) => void) | null = null;
+-  public onTickLabelModeChange: ((mode: TickLabelMode) => void) | null = null;
+-  public onShowElementTimesChange: ((show: boolean) => void) | null = null;
+-  public onShowTicksChange: ((show: boolean) => void) | null = null;
+-  public onSliderChange: ((t: number) => void) | null = null;
+-  public onResetToNow: (() => void) | null = null;
+-  public onJumpToTime: ((sec: number) => void) | null = null;
++// パネル操作の受け手。確定した値を所有者へ知らせる。
++interface DisplayTimelinePanelCallbacks {
++  readonly onDurationSelect: (key: FixedDurationKey) => void;
++  readonly onCustomDurationConfirm: (sec: number) => void;
++  readonly onTickLabelModeChange: (mode: TickLabelMode) => void;
++  readonly onShowElementTimesChange: (show: boolean) => void;
++  readonly onShowTicksChange: (show: boolean) => void;
++  readonly onSliderChange: (t: number) => void;
++  readonly onResetToNow: () => void;
++  readonly onJumpToTime: (sec: number) => void;
++}
+ 
++export class DisplayTimelinePanel {
+   private readonly panel: HTMLElement;
+   private readonly durationButton: Button;
+   private readonly optionsButton: Button;
+@@ -104,6 +107,7 @@ export class DisplayTimelinePanel {
+   // overlayManager は帯を広げる行の ESC・外側クリックでの自動クローズを引き受ける役。
+   public constructor(
+     root: HTMLElement, collapse: PanelCollapse, private readonly overlayManager: OverlayManager,
++    private readonly callbacks: DisplayTimelinePanelCallbacks,
+   ) {
+     this.panel = document.createElement('div');
+     this.panel.id = 'hud-predict';
+@@ -142,14 +146,14 @@ export class DisplayTimelinePanel {
+     sliderWrap.className = 'predict-slider-wrap';
+     this.slider = new Slider(
+       { min: 0, max: this.sliderSteps },
+-      (value) => this.onSliderChange?.(value / this.sliderSteps),
++      (value) => this.callbacks.onSliderChange(value / this.sliderSteps),
+     );
+     this.slider.element.title = 'ドラッグ、またはトラックをクリックして表示時刻を選ぶ';
+     sliderWrap.appendChild(this.slider.element);
+     axis.appendChild(sliderWrap);
+     strip.appendChild(axis);
+ 
+-    const resetBtn = new Button('⏮', () => this.onResetToNow?.());
++    const resetBtn = new Button('⏮', () => this.callbacks.onResetToNow());
+     resetBtn.element.classList.add('predict-reset', 'w-btn--icon');
+     resetBtn.element.title = '現在に戻す';
+     resetBtn.element.setAttribute('aria-label', '現在に戻す');
+@@ -174,7 +178,7 @@ export class DisplayTimelinePanel {
+     readout.appendChild(this.absoluteLabel);
+     const jumpEditEl = document.createElement('span');
+     jumpEditEl.className = 'w-duration-input hidden';
+-    this.jumpToggle = new ToggleValueEdit(this.elapsedLabel, jumpEditEl, 'hour', (sec) => this.onJumpToTime?.(sec));
++    this.jumpToggle = new ToggleValueEdit(this.elapsedLabel, jumpEditEl, 'hour', (sec) => this.callbacks.onJumpToTime(sec));
+     jumpEditEl.appendChild(this.jumpToggle.inputEl);
+     readout.appendChild(jumpEditEl);
+     strip.appendChild(readout);
+@@ -190,8 +194,8 @@ export class DisplayTimelinePanel {
+     this.rangeRow.className = 'predict-expand hidden';
+     this.durationRow = new DurationPillRow<FixedDurationKey, DisplayDurationKey>(
+       '期間', FIXED_DURATIONS,
+-      (key) => this.onDurationSelect?.(key),
+-      (sec) => this.onCustomDurationConfirm?.(sec),
++      (key) => this.callbacks.onDurationSelect(key),
++      (sec) => this.callbacks.onCustomDurationConfirm(sec),
+       DISPLAY_DURATION_MIN, DISPLAY_DURATION_MAX,
+     );
+     this.rangeRow.appendChild(this.durationRow.element);
+@@ -204,17 +208,17 @@ export class DisplayTimelinePanel {
+     modeRow.className = 'w-pill-row';
+     this.tickLabelModeSwitch = new ToggleSwitch(
+       '目盛りを相対表記',
+-      (on) => this.onTickLabelModeChange?.(on ? 'relative' : 'absolute'),
++      (on) => this.callbacks.onTickLabelModeChange(on ? 'relative' : 'absolute'),
+     );
+     modeRow.appendChild(this.tickLabelModeSwitch.element);
+     this.showTicksSwitch = new ToggleSwitch(
+       '目盛りを表示',
+-      (on) => this.onShowTicksChange?.(on),
++      (on) => this.callbacks.onShowTicksChange(on),
+     );
+     modeRow.appendChild(this.showTicksSwitch.element);
+     this.showElementTimesSwitch = new ToggleSwitch(
+       '軌道要素の時刻を表示',
+-      (on) => this.onShowElementTimesChange?.(on),
++      (on) => this.callbacks.onShowElementTimesChange(on),
+     );
+     modeRow.appendChild(this.showElementTimesSwitch.element);
+     this.optionsRow.appendChild(modeRow);
+diff --git a/src/game/stages/creative-stage.ts b/src/game/stages/creative-stage.ts
+index 6e2282e0c..2f9d72c92 100644
+--- a/src/game/stages/creative-stage.ts
++++ b/src/game/stages/creative-stage.ts
+@@ -109,15 +109,17 @@ export class CreativeStage extends Stage {
+       hudRail(this._hud.mapRoot, 'right'), this._hud.panelCollapse,
+       this.logistics.ammoResupplyEnabled, this.logistics.rcsFuelResupplyEnabled, this.waveAttackEnabled,
+       this.manualSpawn.spawnDistance,
++      {
++        onToggleAmmoResupply: (on) => this.commands.setAmmoResupplyEnabled(on),
++        onToggleRcsFuelResupply: (on) => this.commands.setRcsFuelResupplyEnabled(on),
++        onToggleWaveAttack: (on) => this.commands.setWaveAttackEnabled(on),
++        onAddMagazine: () => this.commands.addMagazineToShip(),
++        onRefillFuel: () => this.commands.refillShipRcsFuel(),
++        onRefillBaseFuel: () => this.commands.refillBaseFuel(),
++        onSpawnDistanceChange: (distance) => this.commands.setSpawnDistance(distance),
++        onSpawnEnemy: (colorValue) => this.commands.spawnManualEnemy(colorValue),
++      },
+     );
+-    this.stageControlsPanel.onToggleAmmoResupply = (on) => this.commands.setAmmoResupplyEnabled(on);
+-    this.stageControlsPanel.onToggleRcsFuelResupply = (on) => this.commands.setRcsFuelResupplyEnabled(on);
+-    this.stageControlsPanel.onToggleWaveAttack = (on) => this.commands.setWaveAttackEnabled(on);
+-    this.stageControlsPanel.onAddMagazine = () => this.commands.addMagazineToShip();
+-    this.stageControlsPanel.onRefillFuel = () => this.commands.refillShipRcsFuel();
+-    this.stageControlsPanel.onRefillBaseFuel = () => this.commands.refillBaseFuel();
+-    this.stageControlsPanel.onSpawnDistanceChange = (distance) => this.commands.setSpawnDistance(distance);
+-    this.stageControlsPanel.onSpawnEnemy = colorValue => this.commands.spawnManualEnemy(colorValue);
+   }
+ 
+   // 新しいランのステージを組む。
+-- 
+2.43.0
+

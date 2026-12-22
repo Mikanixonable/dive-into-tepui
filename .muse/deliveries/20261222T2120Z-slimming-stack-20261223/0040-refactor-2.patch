@@ -1,0 +1,201 @@
+From 7cf1d5740697c0a568100a674e84fb55c51a26fa Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sat, 19 Dec 2026 20:58:23 +0000
+Subject: [PATCH 40/82] =?UTF-8?q?refactor:=20=E5=8D=98=E3=81=AA=E3=82=8B?=
+ =?UTF-8?q?=E5=88=A5=E5=90=8D=E3=81=AE=E5=9E=8B=E3=82=A8=E3=82=A4=E3=83=AA?=
+ =?UTF-8?q?=E3=82=A2=E3=82=B92=E4=BB=B6=E3=82=92=E9=99=A4=E5=8E=BB?=
+ =?UTF-8?q?=E3=81=97=E5=AE=9A=E7=BE=A9=E5=85=83=E3=81=B8=E7=9B=B4=E6=8E=A5?=
+ =?UTF-8?q?=E5=90=91=E3=81=91=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- ZeroVelocityDisplay = GuideCurveDisplay を除去。利用側(zero-velocity-model / zero-velocity-view)は guide-curve の GuideCurveDisplay を直接使う
+- EarthSurfaceStatus = CelestialSurfaceStatus を除去。利用側(earth-surface / factory)は celestial-surface の CelestialSurfaceStatus を直接使う
+- どちらも追加の意味を持たない別名で、挙動・公開境界に影響なし
+---
+ .../celestial/orbit-guide/zero-velocity-model.ts   | 14 +++++++-------
+ .../celestial/orbit-guide/zero-velocity-view.ts    |  5 +----
+ src/render/earth-surface/earth-surface.ts          | 12 +++++-------
+ src/render/earth-surface/factory.ts                |  8 ++++----
+ 4 files changed, 17 insertions(+), 22 deletions(-)
+
+diff --git a/src/game/celestial/orbit-guide/zero-velocity-model.ts b/src/game/celestial/orbit-guide/zero-velocity-model.ts
+index aa9a24be2..b6a024a85 100644
+--- a/src/game/celestial/orbit-guide/zero-velocity-model.ts
++++ b/src/game/celestial/orbit-guide/zero-velocity-model.ts
+@@ -7,7 +7,7 @@ import { zeroVelocityCurveSet, type SectionPlane } from '../../../physics/zero-v
+ import type { CatalogSystemId } from '../../../physics/orbit-catalog';
+ import { referenceLineStyle } from '../../../render/lines/line-style';
+ import type { ViewMode } from '../../view/view-mode';
+-import type { ZeroVelocityDisplay } from '../../../render/celestial/orbit-guide/zero-velocity-view';
++import type { GuideCurveDisplay } from '../../../render/celestial/orbit-guide/guide-curve';
+ import type { ZeroVelocitySettings } from '../../viewer/orbit-guide-settings';
+ import { catalogSystemScale } from './orbit-guide-catalog';
+ import { guideSecondaryFrameOf } from './orbit-guide-frame';
+@@ -28,7 +28,7 @@ const CLOSE_EPSILON = 1e-9;
+ type Point2 = readonly [number, number];
+ 
+ // マップビュー以外のフレームで返す空の列。
+-const NO_LINES: readonly ZeroVelocityDisplay[] = [];
++const NO_LINES: readonly GuideCurveDisplay[] = [];
+ 
+ // 断面の定義。系と面の組は8つで固定。
+ interface Section {
+@@ -59,8 +59,8 @@ interface ShapeEntry {
+ 
+ // 断面の形を表示時刻の回転基底へ埋め込んだ曲線1本。
+ interface EmbeddedContour {
+-  readonly origin: ZeroVelocityDisplay['origin'];
+-  readonly shape: ZeroVelocityDisplay['shape'];
++  readonly origin: GuideCurveDisplay['origin'];
++  readonly shape: GuideCurveDisplay['shape'];
+ }
+ 
+ // 等高線の点列を、origin からの相対位置を持つ節点列の曲線に組む。等高線は滑らかな関数 2Ω の
+@@ -68,7 +68,7 @@ interface EmbeddedContour {
+ // 末尾に始点を足して輪を閉じ、端の接線も輪を跨いで取る。
+ function contourShape(
+   points: readonly Vec3[], closed: boolean, origin: Vec3,
+-): ZeroVelocityDisplay['shape'] {
++): GuideCurveDisplay['shape'] {
+   const ring = closed ? [...points, points[0]!] : points;
+   const last = ring.length - 1;
+   const ts: number[] = [];
+@@ -114,7 +114,7 @@ export class ZeroVelocityModel {
+   private lastComputedTime: number | null = null;
+ 
+   // 直近に組んだ宣言の列と、それを組んだ設定。
+-  private displays: readonly ZeroVelocityDisplay[] = NO_LINES;
++  private displays: readonly GuideCurveDisplay[] = NO_LINES;
+   private displayedSettings: ZeroVelocitySettings | null = null;
+ 
+   public constructor(private readonly celestialBodies: CelestialBodies) {}
+@@ -124,7 +124,7 @@ export class ZeroVelocityModel {
+   // 回ったときだけ走る。
+   public displaysAt(
+     settings: ZeroVelocitySettings, displayTime: number, viewMode: ViewMode,
+-  ): readonly ZeroVelocityDisplay[] {
++  ): readonly GuideCurveDisplay[] {
+     if (viewMode !== 'map') return NO_LINES;
+ 
+     // 断面・ヤコビ定数が変わったときだけ等高線を抽出し直す。
+diff --git a/src/render/celestial/orbit-guide/zero-velocity-view.ts b/src/render/celestial/orbit-guide/zero-velocity-view.ts
+index 3b86aa31a..3dda33ec3 100644
+--- a/src/render/celestial/orbit-guide/zero-velocity-view.ts
++++ b/src/render/celestial/orbit-guide/zero-velocity-view.ts
+@@ -3,9 +3,6 @@ import type * as THREE from 'three/webgpu';
+ import { GuideCurve, type GuideCurveDisplay } from './guide-curve';
+ import type { CameraFrame } from '../../camera/camera-frame';
+ 
+-// このフレームに描くゼロ速度曲線1本。曲線の形が変わらないフレームでは同じオブジェクトを渡すこと。
+-export type ZeroVelocityDisplay = GuideCurveDisplay;
+-
+ export class ZeroVelocityView {
+   // 宣言の列と同じ並びの曲線。
+   private readonly curves: GuideCurve[] = [];
+@@ -14,7 +11,7 @@ export class ZeroVelocityView {
+ 
+   // このフレームに描く曲線を反映する。宣言に無い線は描画資源ごと解放されるので、何も描かない
+   // フレームには空の列を渡す。
+-  public sync(displays: readonly ZeroVelocityDisplay[], camera: CameraFrame): void {
++  public sync(displays: readonly GuideCurveDisplay[], camera: CameraFrame): void {
+     // 曲線の本数を宣言の数へ合わせてから、1本ずつ同期する。
+     while (this.curves.length > displays.length) this.disposeCurve(this.curves.pop()!);
+     while (this.curves.length < displays.length) {
+diff --git a/src/render/earth-surface/earth-surface.ts b/src/render/earth-surface/earth-surface.ts
+index d5a3bb5af..4ebb8866a 100644
+--- a/src/render/earth-surface/earth-surface.ts
++++ b/src/render/earth-surface/earth-surface.ts
+@@ -30,8 +30,6 @@ interface EarthSurfaceRequestLease {
+   release(): void;
+ }
+ 
+-export type EarthSurfaceStatus = CelestialSurfaceStatus;
+-
+ // 実GPU実装を直接所有せず、ゲーム側から差し込める地表常駐の最小境界。
+ // 具象coordinatorはタイル要求とGPU寿命を持つため、EarthSurfaceはこの2操作だけを知る。
+ interface EarthSurfaceResidentCoordinatorLike {
+@@ -54,7 +52,7 @@ export interface EarthSurfaceMaterialAttachment extends CelestialSurfaceMaterial
+ // 指定した物理層数で組んだ詳細地表の接続。coordinator が null のものは全球ベースへ留まる接続。
+ export interface EarthSurfaceDetailConnection {
+   readonly coordinator: EarthSurfaceResidentCoordinatorLike | null;
+-  readonly status: EarthSurfaceStatus;
++  readonly status: CelestialSurfaceStatus;
+   readonly material: EarthSurfaceMaterialAttachment | null;
+   readonly reason: string | null;
+ }
+@@ -149,7 +147,7 @@ export class EarthSurface implements CelestialSurfaceLike {
+   private materialSyncValue: ((frame: CelestialSurfaceFrame) => void) | null = null;
+   private pendingMaterialValue: EarthSurfaceMaterialAttachment | null = null;
+   private materialFailureReasonValue: (() => string | null) | null = null;
+-  private statusValue: EarthSurfaceStatus;
++  private statusValue: CelestialSurfaceStatus;
+   private reasonValue: string | null;
+   private parentValue: THREE.Object3D | null = null;
+   private apparentDiameterPxValue: number | null = null;
+@@ -163,7 +161,7 @@ export class EarthSurface implements CelestialSurfaceLike {
+     private readonly context: EarthSurfaceContext,
+     private fallback: CelestialSurfaceLike,
+     coordinator: EarthSurfaceResidentCoordinatorLike | null = null,
+-    status: EarthSurfaceStatus = coordinator === null ? 'fallback' : 'ready',
++    status: CelestialSurfaceStatus = coordinator === null ? 'fallback' : 'ready',
+     reason: string | null = null,
+     private readonly detailConnector: EarthSurfaceDetailConnector | null = null,
+   ) {
+@@ -175,7 +173,7 @@ export class EarthSurface implements CelestialSurfaceLike {
+ 
+   private photometryValue: SurfacePhotometry | null;
+ 
+-  public get status(): EarthSurfaceStatus { return this.statusValue; }
++  public get status(): CelestialSurfaceStatus { return this.statusValue; }
+ 
+   public get usesDetailedMaterial(): boolean { return this.materialSyncValue !== null; }
+ 
+@@ -262,7 +260,7 @@ export class EarthSurface implements CelestialSurfaceLike {
+   public attach(
+     source: EarthSurfaceSource,
+     coordinator: EarthSurfaceResidentCoordinatorLike | null,
+-    status: EarthSurfaceStatus,
++    status: CelestialSurfaceStatus,
+     material: EarthSurfaceMaterialAttachment | null = null,
+     reason: string | null = null,
+   ): void {
+diff --git a/src/render/earth-surface/factory.ts b/src/render/earth-surface/factory.ts
+index 4c8a81113..7e1cf33a6 100644
+--- a/src/render/earth-surface/factory.ts
++++ b/src/render/earth-surface/factory.ts
+@@ -1,10 +1,10 @@
+ // 地球表面のfallback、配信bootstrap、GPU常駐、詳細材質を組み合わせる描画側composition root。
+ import type { WebGPURenderer } from 'three/webgpu';
+-import { CelestialSurface } from '../celestial/celestial-surface';
++import { CelestialSurface, type CelestialSurfaceStatus } from '../celestial/celestial-surface';
+ import { EarthSurface, EarthSurfaceContext } from './earth-surface';
+ import type {
+   EarthSurfaceDetailConnection, EarthSurfaceDetailConnector,
+-  EarthSurfaceMaterialAttachment, EarthSurfaceStatus,
++  EarthSurfaceMaterialAttachment,
+ } from './earth-surface';
+ import { EARTH_TILE_LAYERS } from './layout';
+ import { errorMessageOf } from '../../math/error-message';
+@@ -39,7 +39,7 @@ interface EarthSurfaceFactoryOptions extends EarthSurfaceBootstrapOptions {
+ 
+ interface EarthSurfaceFactoryResult {
+   readonly surface: EarthSurface;
+-  readonly state: EarthSurfaceStatus;
++  readonly state: CelestialSurfaceStatus;
+   readonly bootstrap: EarthSurfaceBootstrapResult;
+ }
+ 
+@@ -50,7 +50,7 @@ interface EarthSurfaceRuntimeHandle {
+ 
+ // 起動直後に表示する8K全球画像を持つfallbackを返す。
+ function fallbackSurface(
+-  status: EarthSurfaceStatus = 'loading',
++  status: CelestialSurfaceStatus = 'loading',
+   detailConnector: EarthSurfaceDetailConnector | null = null,
+ ): EarthSurface {
+   const fallback = CelestialSurface.textured(EARTH_TEXTURE, EARTH_SMOOTHNESS_URLS);
+-- 
+2.43.0
+

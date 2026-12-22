@@ -1,0 +1,79 @@
+From 4411879849c81f5410a62601a353bd97003b13aa Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Thu, 17 Dec 2026 04:56:04 +0000
+Subject: [PATCH 08/82] =?UTF-8?q?refactor(hud):=20hudRail=20=E3=81=AE?=
+ =?UTF-8?q?=E9=87=8D=E8=A4=87=E5=AE=9A=E7=BE=A9=E3=82=92=20hud-rail=20?=
+ =?UTF-8?q?=E3=81=B8=E4=B8=80=E6=9C=AC=E5=8C=96=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+hud-dom.ts と hud-rail.ts に署名・本文とも逐語同一の hudRail が2つあった。
+import を持たない葉モジュールの hud-rail.ts を正本として残し、hud-dom 側の
+定義を消して、そちらを参照していた3箇所(panel-shell / orbital-object-panel /
+plan-panel)の import 先を hud-rail へ寄せた。関数本文は一字も変えていないので
+挙動は完全等価。境界検査も違反0件のまま。
+
+行数収支: src 合計 125,161 → 125,156 行(net -5行)。
+hud-dom の定義とコメント・空行で -5行、import 3箇所は行数不変。
+---
+ src/game/hud/frame/panel-shell.ts           | 2 +-
+ src/game/hud/hud-dom.ts                     | 5 -----
+ src/game/hud/panels/orbital-object-panel.ts | 2 +-
+ src/game/hud/panels/plan-panel.ts           | 2 +-
+ 4 files changed, 3 insertions(+), 8 deletions(-)
+
+diff --git a/src/game/hud/frame/panel-shell.ts b/src/game/hud/frame/panel-shell.ts
+index 80e097169..3056bf8c9 100644
+--- a/src/game/hud/frame/panel-shell.ts
++++ b/src/game/hud/frame/panel-shell.ts
+@@ -1,5 +1,5 @@
+ // 座標系パネルの外枠を組む。見出しを持つパネルを左レールへ足し、中身を入れる要素を返す。
+-import { hudRail } from '../hud-dom';
++import { hudRail } from '../hud-rail';
+ 
+ // id と見出しを持つパネルを左レールへ立てて返す。パネル上のポインタ操作は下へ抜けない。
+ export function buildPanel(root: HTMLElement, id: string, titleText: string, code: string): HTMLElement {
+diff --git a/src/game/hud/hud-dom.ts b/src/game/hud/hud-dom.ts
+index eec3062cd..d250c7439 100644
+--- a/src/game/hud/hud-dom.ts
++++ b/src/game/hud/hud-dom.ts
+@@ -69,11 +69,6 @@ interface HudViewRoot {
+   readonly rightRail: HTMLElement;
+ }
+ 
+-// root の左右どちらかのレールを返す。レールが無ければ root。
+-export function hudRail(root: HTMLElement, side: 'left' | 'right'): HTMLElement {
+-  return root.querySelector<HTMLElement>(`.hud-rail-${side}`) ?? root;
+-}
+-
+ // 上部バーの収納グリップの字形と読み上げ名。字形は押したときにバーが動く向き。
+ const TOP_BAR_TOGGLE_LABELS: CollapseToggleLabels = {
+   expandedGlyph: '▲',
+diff --git a/src/game/hud/panels/orbital-object-panel.ts b/src/game/hud/panels/orbital-object-panel.ts
+index f243d4188..89f0f38f4 100644
+--- a/src/game/hud/panels/orbital-object-panel.ts
++++ b/src/game/hud/panels/orbital-object-panel.ts
+@@ -1,5 +1,5 @@
+ // 路線図・軌道図・フォーカス対象の札をまとめたマップ用パネル。
+-import { hudRail } from '../hud-dom';
++import { hudRail } from '../hud-rail';
+ import { Button, COLLAPSE_COLLAPSED_GLYPH, COLLAPSE_EXPANDED_GLYPH, type CollapseToggleLabels } from '../../../hud-kit/widgets';
+ import { injectOnce } from '../../../hud-kit/inject-style';
+ import { createKeyCap } from '../../../hud-kit/dom-elements';
+diff --git a/src/game/hud/panels/plan-panel.ts b/src/game/hud/panels/plan-panel.ts
+index 34e1c230f..3554672a7 100644
+--- a/src/game/hud/panels/plan-panel.ts
++++ b/src/game/hud/panels/plan-panel.ts
+@@ -6,7 +6,7 @@ import type { Vec3 } from '../../../math/vec3';
+ import { AXIS_NORMAL, AXIS_PROGRADE, AXIS_RADIAL, FONT_XXS, SPACE_1, SPACE_2, SPACE_3, SPACE_4 } from '../../../theme';
+ import { HoldButton, ValueInput } from '../../../hud-kit/widgets';
+ import { fmtDist, fmtInclinationDeg, fmtTime } from '../../../hud-kit/format';
+-import { hudRail } from '../hud-dom';
++import { hudRail } from '../hud-rail';
+ import { PanelChrome, configurePanelRegion, type PanelCollapse } from '../panel-chrome';
+ import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,681 @@
+From 34b62347ee204b9596304558c95ba41f2d6bff95 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Tue, 22 Dec 2026 01:01:23 +0000
+Subject: [PATCH 68/82] =?UTF-8?q?refactor:=20=E9=87=8D=E8=A4=87=E3=81=97?=
+ =?UTF-8?q?=E3=81=9F=E5=B0=8F=E3=83=98=E3=83=AB=E3=83=91=E3=83=BC=E3=81=A8?=
+ =?UTF-8?q?=E5=AE=9A=E6=95=B0=E3=82=92=E6=89=80=E6=9C=89=E8=80=85=E3=81=B8?=
+ =?UTF-8?q?=E9=9B=86=E7=B4=84=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 角度定数 TWO_PI(5箇所、うち TAU 名義2箇所)と GOLDEN_ANGLE(2箇所)を math/angle へ
+- 範囲一様乱数 uniform / realIn を math/random の randIn へ
+- 楽器共通の音量包絡(定数含む)を instruments/envelope へ切り出す
+- 建造候補の配置可否色を theme の PLACEMENT_VALID/INVALID_COLOR へ
+- 表面測光 SurfacePhotometry と生成関数を celestial-albedo へ寄せ、photometryOf の重複を解消
+
+いずれも値・式・乱数消費順は不変。typecheck / test 1945/1945 / lint / check:boundaries green。
+---
+ src/audio/bgm/instruments/envelope.ts         | 18 +++++++++++
+ src/audio/bgm/instruments/tone-instrument.ts  | 12 ++-----
+ .../bgm/instruments/unison-instrument.ts      | 12 ++-----
+ .../solar-system/small-body-fields.ts         | 32 ++++++++-----------
+ src/game/navigation/orbit-slot-family.ts      |  9 +++---
+ src/math/angle.ts                             |  6 ++++
+ src/math/random.ts                            |  5 +++
+ src/physics/assembly-shape.ts                 | 13 +++-----
+ src/physics/transfer-planner.ts               |  2 +-
+ src/render/celestial/celestial-albedo.ts      | 14 ++++++++
+ src/render/celestial/celestial-surface.ts     | 21 +++---------
+ src/render/dynamic/player/plume-volume.ts     |  2 +-
+ .../dynamic/ship/dock-snap-guide-view.ts      |  7 ++--
+ src/render/dynamic/ship/ship-ghost-view.ts    |  7 ++--
+ src/render/dynamic/ship/weapon-drives.ts      |  2 +-
+ src/render/earth-surface/earth-surface.ts     | 19 +++--------
+ .../screen-space/correction-reconstruction.ts |  3 +-
+ .../pipeline/screen-space/q-reconstruction.ts |  2 +-
+ src/theme.ts                                  |  4 +++
+ tests/render/earth-surface.test.ts            |  2 +-
+ 20 files changed, 93 insertions(+), 99 deletions(-)
+ create mode 100644 src/audio/bgm/instruments/envelope.ts
+
+diff --git a/src/audio/bgm/instruments/envelope.ts b/src/audio/bgm/instruments/envelope.ts
+new file mode 100644
+index 000000000..f77bd3664
+--- /dev/null
++++ b/src/audio/bgm/instruments/envelope.ts
+@@ -0,0 +1,18 @@
++// 楽器共通の音量包絡。立ち上がりは線形、減衰は指数で、クリックノイズを避ける。
++
++// 減衰の到達値。0 へは指数で近づけないので、聞こえない程度の小さな値で止める。
++const DECAY_FLOOR = 0.001;
++// 立ち上がりの開始値。ここも 0 にできないため。
++const SILENCE = 0.0001;
++
++// when から attackSec で peak へ立ち上がり、when + durationSec で減衰し切るゲインを作る。
++// 接続先への配線は呼び手が行う。
++export function envelopeGain(
++  ctx: AudioContext, when: number, attackSec: number, peak: number, durationSec: number,
++): GainNode {
++  const env = ctx.createGain();
++  env.gain.setValueAtTime(SILENCE, when);
++  env.gain.linearRampToValueAtTime(peak, when + attackSec);
++  env.gain.exponentialRampToValueAtTime(DECAY_FLOOR, when + durationSec);
++  return env;
++}
+diff --git a/src/audio/bgm/instruments/tone-instrument.ts b/src/audio/bgm/instruments/tone-instrument.ts
+index 1ba12a557..175bdf11c 100644
+--- a/src/audio/bgm/instruments/tone-instrument.ts
++++ b/src/audio/bgm/instruments/tone-instrument.ts
+@@ -1,13 +1,9 @@
+ // 発振器1つを立ち上がり~指数減衰の包絡で鳴らすだけの、いちばん素朴な楽器。
+ // 定位(pan)だけは曲の間ずっと要るので、パンナーはコンストラクタで組んで使い回す。
++import { envelopeGain } from './envelope';
+ import type { ToneParams } from './types';
+ import type { Instrument } from '../instrument';
+ 
+-// 減衰の到達値。0 へは指数で近づけないので、聞こえない程度の小さな値で止める。
+-const DECAY_FLOOR = 0.001;
+-// 立ち上がりの開始値。ここも 0 にできないため。
+-const SILENCE = 0.0001;
+-
+ export class ToneInstrument implements Instrument {
+   private readonly output: AudioNode;
+ 
+@@ -29,11 +25,7 @@ export class ToneInstrument implements Instrument {
+     const osc = ctx.createOscillator();
+     osc.type = this.params.wave;
+     osc.frequency.value = freq;
+-    // 立ち上がり~減衰のゲイン包絡を組み、クリックノイズを避ける
+-    const env = ctx.createGain();
+-    env.gain.setValueAtTime(SILENCE, when);
+-    env.gain.linearRampToValueAtTime(velocity * this.params.level, when + this.params.attackSec);
+-    env.gain.exponentialRampToValueAtTime(DECAY_FLOOR, when + durationSec);
++    const env = envelopeGain(ctx, when, this.params.attackSec, velocity * this.params.level, durationSec);
+     osc.connect(env).connect(this.output);
+     osc.start(when);
+     osc.stop(when + durationSec + 0.05);
+diff --git a/src/audio/bgm/instruments/unison-instrument.ts b/src/audio/bgm/instruments/unison-instrument.ts
+index f42207abf..2175eb554 100644
+--- a/src/audio/bgm/instruments/unison-instrument.ts
++++ b/src/audio/bgm/instruments/unison-instrument.ts
+@@ -1,14 +1,10 @@
+ // 同じ音程を少しずつずらした発振器を重ねて厚みを出す楽器。ずれた成分どうしが干渉して
+ // ゆっくりしたうねりになる。
+ // フィルタと定位は音符ごとに変わらないので、コンストラクタで組んで曲の間ずっと使い回す。
++import { envelopeGain } from './envelope';
+ import type { UnisonParams } from './types';
+ import type { Instrument } from '../instrument';
+ 
+-// 減衰の到達値。0 へは指数で近づけないので、聞こえない程度の小さな値で止める。
+-const DECAY_FLOOR = 0.001;
+-// 立ち上がりの開始値。ここも 0 にできないため。
+-const SILENCE = 0.0001;
+-
+ export class UnisonInstrument implements Instrument {
+   private readonly input: AudioNode;
+   private readonly filter: BiquadFilterNode;
+@@ -35,11 +31,7 @@ export class UnisonInstrument implements Instrument {
+     const ctx = this.ctx;
+     // 重ねたぶん振幅が積み上がるので、voice 数で割って level の意味を保つ。
+     const peak = (velocity * this.params.level) / this.detunes.length;
+-    // 立ち上がり~減衰のゲイン包絡を組み、クリックノイズを避ける
+-    const env = ctx.createGain();
+-    env.gain.setValueAtTime(SILENCE, when);
+-    env.gain.linearRampToValueAtTime(peak, when + this.params.attackSec);
+-    env.gain.exponentialRampToValueAtTime(DECAY_FLOOR, when + durationSec);
++    const env = envelopeGain(ctx, when, this.params.attackSec, peak, durationSec);
+     env.connect(this.input);
+ 
+     for (const detune of this.detunes) {
+diff --git a/src/game/celestial/solar-system/small-body-fields.ts b/src/game/celestial/solar-system/small-body-fields.ts
+index e468dbc87..746c7d0eb 100644
+--- a/src/game/celestial/solar-system/small-body-fields.ts
++++ b/src/game/celestial/solar-system/small-body-fields.ts
+@@ -3,8 +3,8 @@
+ // 駆動し、群を増やすには POINT_FIELD_DEFS に要素を足す。
+ import { AU } from '../../../physics/astronomical-unit';
+ import { MU_SUN } from './sun';
+-import { mulberry32 } from '../../../math/random';
+-import { DEG_TO_RAD } from '../../../math/angle';
++import { mulberry32, randIn } from '../../../math/random';
++import { DEG_TO_RAD, TWO_PI } from '../../../math/angle';
+ import type { PointElements } from '../../../physics/point-orbit';
+ import type { PointField } from '../../../render/celestial/point-field-view';
+ import type { KeplerOrbit } from '../../../physics/kepler-orbit';
+@@ -43,8 +43,6 @@ interface PointFieldDef {
+ 
+ const ASTEROID_SEED = 0x5eed_a571;
+ 
+-const TAU = Math.PI * 2;
+-
+ // カークウッド空隙のガウス棄却の標準偏差 [AU]。
+ const GAP_SIGMA_AU = 0.04;
+ // 棄却法が病的な乱数列で止まらなくなるのを防ぐ上限。到達したらその標本をそのまま採る。
+@@ -128,18 +126,14 @@ const POINT_FIELD_DEFS: readonly PointFieldDef[] = [
+   },
+ ];
+ 
+-// 閉区間 [min, max] の一様乱数。
+-function uniform(rand: () => number, [min, max]: readonly [number, number]): number {
+-  return min + rand() * (max - min);
+-}
+-
+ // 傾斜角 [rad] を1つ引く。incModes があれば 35% を低傾斜側、残りを高傾斜側から引く。
+ function sampleInclination(
+   rand: () => number,
+   def: PointFieldDef,
+ ): number {
+-  if (def.incModes === undefined) return uniform(rand, def.incRange);
+-  return uniform(rand, rand() < 0.35 ? def.incModes[0] : def.incModes[1]);
++  if (def.incModes === undefined) return randIn(rand, def.incRange[0], def.incRange[1]);
++  const mode = rand() < 0.35 ? def.incModes[0] : def.incModes[1];
++  return randIn(rand, mode[0], mode[1]);
+ }
+ 
+ // 木星の平均黄経 [rad](平均黄経の一次式)。**orbit はこの星系を組んだ元期へ畳んだ木星の軌道で
+@@ -156,9 +150,9 @@ function sampleSemiMajorAu(
+   gapsAu: readonly number[] | null,
+ ): number {
+   // 空隙が無ければ一様分布そのもの。あれば採択率 keep で棄却法にかける。
+-  if (!gapsAu || gapsAu.length === 0) return uniform(rand, [minAu, maxAu]);
++  if (!gapsAu || gapsAu.length === 0) return randIn(rand, minAu, maxAu);
+   for (let i = 0; i < MAX_REJECTION_TRIES; i++) {
+-    const au = uniform(rand, [minAu, maxAu]);
++    const au = randIn(rand, minAu, maxAu);
+     let keep = 1;
+     for (const gap of gapsAu) {
+       const d = (au - gap) / GAP_SIGMA_AU;
+@@ -182,13 +176,13 @@ function resonantAngles(
+   if (p === q) {
+     // 1:1 共鳴(トロヤ群): (p−q) 項が消えるので σ が直接 λ_H を決め、ϖ_H は自由。
+     const l0 = jupiterLambda0 - sigma / p;
+-    return { lonPeri: rand() * TAU, l0, meanMotion: jupiterLRate * (p / q) };
++    return { lonPeri: rand() * TWO_PI, l0, meanMotion: jupiterLRate * (p / q) };
+   }
+   // q 個の位相枝を混ぜる。ϖ を木星の平均黄経に置き、枝だけで平均黄経を 360°/q おきに分ける
+   // (ヒルダ群の 3:2 共鳴では120°おきの3方向になり、点群が三角形に見える)。
+   const branch = Math.floor(rand() * q);
+   const lonPeri = jupiterLambda0;
+-  const l0 = (p * jupiterLambda0 - (p - q) * lonPeri - sigma + branch * TAU) / q;
++  const l0 = (p * jupiterLambda0 - (p - q) * lonPeri - sigma + branch * TWO_PI) / q;
+   // p·n_J − q·n_H = 0 をそのまま満たす。木星の永年変化率と点群の a から
+   // 独立に平均運動を計算すると、長期的に共鳴角がドリフトする。
+   return { lonPeri, l0, meanMotion: jupiterLRate * (p / q) };
+@@ -203,13 +197,13 @@ function generatePoint(
+   jupiterA: number,
+ ): PointElements {
+   // 近日点分布の群は a を e から逆算するので、e を先に引く。
+-  const e = uniform(rand, def.eRange);
++  const e = randIn(rand, def.eRange[0], def.eRange[1]);
+   const inc = sampleInclination(rand, def);
+-  const raan = rand() * TAU;
++  const raan = rand() * TWO_PI;
+ 
+   let a: number;
+   if (def.size.kind === 'perihelion') {
+-    const q = uniform(rand, def.size.qRangeAu) * AU;
++    const q = randIn(rand, def.size.qRangeAu[0], def.size.qRangeAu[1]) * AU;
+     a = q / (1 - e);
+   } else if (def.size.kind === 'jupiterSemiMajor') {
+     a = jupiterA;
+@@ -219,7 +213,7 @@ function generatePoint(
+ 
+   const { lonPeri, l0, meanMotion } = def.resonance
+     ? resonantAngles(rand, def.resonance, jupiterLambda0, jupiterLRate)
+-    : { lonPeri: rand() * TAU, l0: rand() * TAU, meanMotion: Math.sqrt(MU_SUN / (a * a * a)) };
++    : { lonPeri: rand() * TWO_PI, l0: rand() * TWO_PI, meanMotion: Math.sqrt(MU_SUN / (a * a * a)) };
+ 
+   return { a, e, inc, raan, lonPeri, l0, meanMotion };
+ }
+diff --git a/src/game/navigation/orbit-slot-family.ts b/src/game/navigation/orbit-slot-family.ts
+index 73e66a722..759318712 100644
+--- a/src/game/navigation/orbit-slot-family.ts
++++ b/src/game/navigation/orbit-slot-family.ts
+@@ -10,13 +10,12 @@ import type { OrbitingCelestialBody } from '../../physics/celestial-body';
+ import { collinearFrame, haloState, lissajousState } from '../../physics/halo';
+ import { rotatingFrame as guideRotatingFrame } from '../../physics/orbit-guide';
+ import { cross, dot, len, sub, type Vec3 } from '../../math/vec3';
++import { TWO_PI } from '../../math/angle';
+ import { clamp01, lerp, positiveModulo } from '../../math/scalar';
+ import type { ReferenceOrbitFamily } from '../../physics/reference-orbit';
+ import type { CelestialBodies } from '../celestial/celestial-bodies';
+ import { catalogSystemScale } from '../celestial/orbit-guide/orbit-guide-catalog';
+ 
+-const TAU = 2 * Math.PI;
+-
+ type RotatingSample = readonly [number, number, number, number, number, number];
+ interface OrbitFamilyMember {
+   readonly period: number; // メンバーの周期 [s]
+@@ -83,11 +82,11 @@ function analyticMember(
+   if (rotating === null) return null;
+   const env = { ...rotating, omega: n };
+   return {
+-    period: TAU / (collinear.lambda * n),
++    period: TWO_PI / (collinear.lambda * n),
+     sample: (phase) => {
+       const state = d.kind === 'halo'
+-        ? haloState(frame, { point: d.point, az: d.az, phase: TAU * phase })
+-        : lissajousState(frame, { point: d.point, ax: d.ax, az: d.az, phase: TAU * phase, psi: d.psi });
++        ? haloState(frame, { point: d.point, az: d.az, phase: TWO_PI * phase })
++        : lissajousState(frame, { point: d.point, ax: d.ax, az: d.az, phase: TWO_PI * phase, psi: d.psi });
+       return toRotatingSample(state.r, state.v, frame, env);
+     },
+   };
+diff --git a/src/math/angle.ts b/src/math/angle.ts
+index 4b0d8459d..df9b25e09 100644
+--- a/src/math/angle.ts
++++ b/src/math/angle.ts
+@@ -7,6 +7,12 @@ export const DEG_TO_RAD = Math.PI / 180;
+ // [rad] から [deg] への換算係数。
+ export const RAD_TO_DEG = 180 / Math.PI;
+ 
++// 1周の角度 [rad]。
++export const TWO_PI = 2 * Math.PI;
++
++// 黄金角 [rad]。標本を円盤へ均等に散らすときの回転刻み。
++export const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
++
+ // 位相角 [rad] を [0, 2π) へ畳む。
+ export function wrapAngle(angle: number): number {
+   const turns = angle / (2 * Math.PI);
+diff --git a/src/math/random.ts b/src/math/random.ts
+index 5e5a9cca6..0c528cd79 100644
+--- a/src/math/random.ts
++++ b/src/math/random.ts
+@@ -16,3 +16,8 @@ export function mulberry32(seed: number): () => number {
+ export function randSym(amp: number, rand: () => number = Math.random): number {
+   return (rand() * 2 - 1) * amp;
+ }
++
++// [min, max] の一様乱数。rand は [0, 1) を返す生成器。
++export function randIn(rand: () => number, min: number, max: number): number {
++  return min + rand() * (max - min);
++}
+diff --git a/src/physics/assembly-shape.ts b/src/physics/assembly-shape.ts
+index 60aad735f..a8ed7ffa8 100644
+--- a/src/physics/assembly-shape.ts
++++ b/src/physics/assembly-shape.ts
+@@ -3,7 +3,7 @@
+ import {
+   add, addScaled, cross, dot, len, lenSq, norm, randPerp, randVec, scale, sub, v3, type Vec3,
+ } from '../math/vec3';
+-import { mulberry32 } from '../math/random';
++import { mulberry32, randIn } from '../math/random';
+ import { currentAssemblyTuning, type AssemblyTuning } from './assembly-tuning';
+ 
+ // 部品の役割。発射部はプラズマ弾の発射元、中核は壊すと個体を撃破できる部位。
+@@ -44,11 +44,6 @@ function intIn(rand: () => number, min: number, max: number): number {
+   return min + Math.floor(rand() * (max - min + 1));
+ }
+ 
+-// 範囲 [min, max] の実数を一様に引く。
+-function realIn(rand: () => number, min: number, max: number): number {
+-  return min + rand() * (max - min);
+-}
+-
+ // seed から決定論的に1個体の形状を組む。ばらつきの範囲は tuning(省けばゲームの調整値)が決める。
+ export function generateAssemblyShape(
+   seed: number, tuning: AssemblyTuning = currentAssemblyTuning(),
+@@ -61,7 +56,7 @@ export function generateAssemblyShape(
+   const coreIndex = pickCore(rawParts, emitterIndex);
+ 
+   // 目標の外接半径へ一様に縮めてから、役割を付けて確定する。
+-  const outerRadius = realIn(rand, tuning.outerRadiusMin, tuning.outerRadiusMax);
++  const outerRadius = randIn(rand, tuning.outerRadiusMin, tuning.outerRadiusMax);
+   const k = outerRadius / shapeOuterRadius(rawParts);
+   const parts = rawParts.map((part, index) => ({
+     ...part,
+@@ -89,7 +84,7 @@ interface RawPart {
+ 
+ // 種別 'branched': 折れ曲がる主鎖を節で分割し、枝と低確率の局所結び目を付ける。
+ function buildBranched(rand: () => number, tuning: AssemblyTuning): RawPart[] {
+-  const tubeRadius = realIn(rand, tuning.tubeRadiusMin, tuning.tubeRadiusMax);
++  const tubeRadius = randIn(rand, tuning.tubeRadiusMin, tuning.tubeRadiusMax);
+   const parts: RawPart[] = [];
+ 
+   // 主鎖。歩行を平滑化してから数個の部品へ分ける(分割点は折れ線の頂点を共有する)。
+@@ -137,7 +132,7 @@ function buildBranched(rand: () => number, tuning: AssemblyTuning): RawPart[] {
+ 
+ // 種別 'wholeKnot': 全体が1つのトーラス結び目。閉ループを弧で 2〜3 部品へ分け、付属の枝を持てる。
+ function buildWholeKnot(rand: () => number, tuning: AssemblyTuning): RawPart[] {
+-  const tubeRadius = realIn(rand, tuning.tubeRadiusMin, tuning.tubeRadiusMax);
++  const tubeRadius = randIn(rand, tuning.tubeRadiusMin, tuning.tubeRadiusMax);
+   const [p, q] = TORUS_KNOTS[Math.floor(rand() * TORUS_KNOTS.length)]!;
+   // 頂点を1つ重ねて、切れ目の端面が隣の管へ埋まるようにする。
+   const knot = torusKnotCenterline(p, q, 96);
+diff --git a/src/physics/transfer-planner.ts b/src/physics/transfer-planner.ts
+index 2b28129c2..a22450954 100644
+--- a/src/physics/transfer-planner.ts
++++ b/src/physics/transfer-planner.ts
+@@ -7,6 +7,7 @@
+ // 並べる目安であり、実行される軌道は全力学モデルが決める。船の出発前の運動は二体問題
+ // として要素から伝播する。実行時の残差は自動操縦の燃焼後修正が吸収する。
+ // THREE/DOM 非依存。
++import { TWO_PI } from '../math/angle';
+ import { add, cross, dot, len, norm, scale, sub, type Vec3 } from '../math/vec3';
+ import type { CelestialBody } from './celestial-body';
+ import { type Atmosphere, atmosphericDensity, atmosphericScaleHeight } from './atmosphere';
+@@ -72,7 +73,6 @@ const DRAG_DENSITY_FLOOR = 1e-15; // [kg/m³]
+ // 近点距離の下限は表面(衝突球または基準楕円体の小さいほう)のすぐ上。
+ const CORRIDOR_FLOOR_FACTOR = 1.001;
+ 
+-const TWO_PI = 2 * Math.PI;
+ const wrapPi = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+ const visViva = (mu: number, r: number, a: number): number => Math.sqrt(mu * (2 / r - 1 / a));
+ const halfPeriodOf = (a: number, mu: number): number => Math.PI * Math.sqrt((a * a * a) / mu);
+diff --git a/src/render/celestial/celestial-albedo.ts b/src/render/celestial/celestial-albedo.ts
+index 6409078af..0ae40115a 100644
+--- a/src/render/celestial/celestial-albedo.ts
++++ b/src/render/celestial/celestial-albedo.ts
+@@ -41,3 +41,17 @@ export function scaledToBondAlbedo(hue: readonly [number, number, number], bondA
+   const k = bondAlbedo / rec709Luminance(hue);
+   return [hue[0] * k, hue[1] * k, hue[2] * k];
+ }
++
++// 表面の測光値。bondAlbedo は輝点の明るさを引くスカラ、lightSourceAlbedo はこの天体を
++// 光源として扱うときの色つきアルベド(Rec.709 輝度がボンドアルベドに一致する線形 RGB)。
++export interface SurfacePhotometry {
++  readonly bondAlbedo: number;
++  readonly lightSourceAlbedo: Albedo;
++}
++
++// 倍率を掛ける前の平均色 averageHue を、その天体のボンドアルベドへ合わせた測光値。
++export function surfacePhotometryOf(
++  averageHue: readonly [number, number, number], bondAlbedo: number,
++): SurfacePhotometry {
++  return { bondAlbedo, lightSourceAlbedo: scaledToBondAlbedo(averageHue, bondAlbedo) };
++}
+diff --git a/src/render/celestial/celestial-surface.ts b/src/render/celestial/celestial-surface.ts
+index 73b53384c..7d8d273e3 100644
+--- a/src/render/celestial/celestial-surface.ts
++++ b/src/render/celestial/celestial-surface.ts
+@@ -7,7 +7,9 @@ import {
+ import { DeferredTexture, type TextureResolution, type TextureUrlSource } from '../deferred-texture';
+ import { markLitOpaque } from '../pipeline/lit-layer';
+ import { markMotionHistoryKey } from '../pipeline/motion-history';
+-import { rec709Luminance, scaledToBondAlbedo, type Albedo } from './celestial-albedo';
++import {
++  rec709Luminance, surfacePhotometryOf, type Albedo, type SurfacePhotometry,
++} from './celestial-albedo';
+ import { sphereLodLevel, SPHERE_LOD_LADDER, type SphereLodLevel } from './screen-lod';
+ import {
+   disposeCelestialSurfaceMaterialAttachment,
+@@ -34,13 +36,6 @@ export function unitSphereGeometry(level: SphereLodLevel): THREE.BufferGeometry
+   return geometry;
+ }
+ 
+-// 表面の測光値。bondAlbedo は輝点の明るさを引くスカラ、lightSourceAlbedo はこの天体を
+-// 光源として扱うときの色つきアルベド(Rec.709 輝度がボンドアルベドに一致する線形 RGB)。
+-export interface SurfacePhotometry {
+-  readonly bondAlbedo: number;
+-  readonly lightSourceAlbedo: Albedo;
+-}
+-
+ // 全球の正距円筒テクスチャと、その色へ掛けて面の拡散アルベドにする倍率(面の材質が掛けるのと
+ // 同じ倍率)。天体を光源として焼くときに、面ごとの色をここから引く。
+ export interface LightSourceMap {
+@@ -125,14 +120,6 @@ export interface CelestialSurfaceLike {
+   dispose(): void;
+ }
+ 
+-// 実写テクスチャの測光。倍率を掛ける前の平均色を、その天体のボンドアルベドへ合わせる。
+-function photometryOf(texture: CelestialTexture): SurfacePhotometry {
+-  return {
+-    bondAlbedo: texture.bondAlbedo,
+-    lightSourceAlbedo: scaledToBondAlbedo(texture.averageHue, texture.bondAlbedo),
+-  };
+-}
+-
+ export class CelestialSurface implements CelestialSurfaceLike {
+   // 段ごとの半径 1 の球。表示側が親の位置・スケール・自転姿勢を毎フレーム与える。
+   private readonly meshes: ReadonlyMap<SphereLodLevel, THREE.Mesh>;
+@@ -188,7 +175,7 @@ export class CelestialSurface implements CelestialSurfaceLike {
+       {
+         material,
+         deferred: smoothnessMap === null ? [baseMap] : [baseMap, smoothnessMap],
+-      }, photometryOf(texture),
++      }, surfacePhotometryOf(texture.averageHue, texture.bondAlbedo),
+       { deferred: baseMap, map: { texture: baseMap.texture, albedoScale: texture.albedoScale } });
+   }
+ 
+diff --git a/src/render/dynamic/player/plume-volume.ts b/src/render/dynamic/player/plume-volume.ts
+index 748a4ec37..20c84a2ce 100644
+--- a/src/render/dynamic/player/plume-volume.ts
++++ b/src/render/dynamic/player/plume-volume.ts
+@@ -6,6 +6,7 @@ import {
+   Fn, If, PI, cameraProjectionMatrixInverse, cameraWorldMatrix, dot, exp, float, max, min,
+   mix, normalize, pow, select, sqrt, uniform, vec3, vec4,
+ } from 'three/tsl';
++import { TWO_PI } from '../../../math/angle';
+ import { mulberry32 } from '../../../math/random';
+ import { lerp } from '../../../math/scalar';
+ import { viewRayAt } from '../../pipeline/view-ray';
+@@ -50,7 +51,6 @@ const BOUND_LENGTH_MARGIN = 1.05;
+ // 交差判定の係数が 0 へ落ちるときの除算ガードと、区間の端を表す十分大きな距離 [m]。
+ const GRAZE_EPS = 1e-9;
+ const FAR_DISTANCE = 1e15;
+-const TWO_PI = Math.PI * 2;
+ 
+ const UP = new THREE.Vector3(0, 1, 0);
+ const RIGHT = new THREE.Vector3(1, 0, 0);
+diff --git a/src/render/dynamic/ship/dock-snap-guide-view.ts b/src/render/dynamic/ship/dock-snap-guide-view.ts
+index 0b85b9fbe..566dfda42 100644
+--- a/src/render/dynamic/ship/dock-snap-guide-view.ts
++++ b/src/render/dynamic/ship/dock-snap-guide-view.ts
+@@ -2,11 +2,10 @@
+ import * as THREE from 'three/webgpu';
+ import { qNormalize, type Quat } from '../../../math/quat';
+ import type { Vec3 } from '../../../math/vec3';
++import { PLACEMENT_INVALID_COLOR, PLACEMENT_VALID_COLOR } from '../../../theme';
+ import { markOverlay } from '../../pipeline/lit-layer';
+ import { unitCircleGeometry } from '../../unit-circle-geometry';
+ 
+-const VALID_COLOR = 0x53f089;
+-const INVALID_COLOR = 0xff5b63;
+ const GUIDE_OPACITY_SELECTED = 1.0;
+ const GUIDE_OPACITY_IDLE = 0.48;
+ const GUIDE_SEGMENTS = 64;
+@@ -122,7 +121,7 @@ export class DockSnapGuideView {
+     const q = qNormalize(display.rotation);
+     part.object.quaternion.set(q.x, q.y, q.z, q.w);
+     part.object.scale.setScalar(display.radius * (display.selected ? 1.15 : 1));
+-    part.material.color.set(display.valid ? VALID_COLOR : INVALID_COLOR);
++    part.material.color.set(display.valid ? PLACEMENT_VALID_COLOR : PLACEMENT_INVALID_COLOR);
+     part.material.opacity = display.selected ? GUIDE_OPACITY_SELECTED : GUIDE_OPACITY_IDLE;
+     part.object.userData.dockSnapGuideValid = display.valid;
+     part.object.userData.dockSnapGuideSelected = display.selected === true;
+@@ -133,6 +132,6 @@ export class DockSnapGuideView {
+ // 候補ごとの色だけを持つ軽量な線材質を作る。
+ function guideMaterial(): THREE.LineBasicMaterial {
+   return new THREE.LineBasicMaterial({
+-    color: VALID_COLOR, transparent: true, opacity: GUIDE_OPACITY_IDLE, depthTest: true, depthWrite: false,
++    color: PLACEMENT_VALID_COLOR, transparent: true, opacity: GUIDE_OPACITY_IDLE, depthTest: true, depthWrite: false,
+   });
+ }
+diff --git a/src/render/dynamic/ship/ship-ghost-view.ts b/src/render/dynamic/ship/ship-ghost-view.ts
+index b89f9aafc..2aecaaed8 100644
+--- a/src/render/dynamic/ship/ship-ghost-view.ts
++++ b/src/render/dynamic/ship/ship-ghost-view.ts
+@@ -2,13 +2,12 @@
+ import * as THREE from 'three/webgpu';
+ import { qNormalize, type Quat } from '../../../math/quat';
+ import type { Vec3 } from '../../../math/vec3';
++import { PLACEMENT_INVALID_COLOR, PLACEMENT_VALID_COLOR } from '../../../theme';
+ import { disposeOwnedRenderResources } from '../../dispose-owned-render-resources';
+ import { markOverlay } from '../../pipeline/lit-layer';
+ import { buildShipModuleModel } from './ship-module-models';
+ import type { ShipModuleModelFactory } from './ship-module-view';
+ 
+-const VALID_COLOR = 0x53f089;
+-const INVALID_COLOR = 0xff5b63;
+ // 持ち運んでいるものの色。配置の可否が決まっていない姿なので、可否の色とは別の中間色にする。
+ const CARRIED_COLOR = 0x9db8d8;
+ const GHOST_OPACITY = 0.35;
+@@ -69,7 +68,7 @@ export class ShipGhostView {
+       slot.object.quaternion.set(q.x, q.y, q.z, q.w);
+       this.tint(
+         slot,
+-        display.floating === true ? CARRIED_COLOR : display.valid ? VALID_COLOR : INVALID_COLOR,
++        display.floating === true ? CARRIED_COLOR : display.valid ? PLACEMENT_VALID_COLOR : PLACEMENT_INVALID_COLOR,
+       );
+       slot.object.userData.shipGhostModelId = display.modelId;
+       slot.object.userData.shipGhostValid = display.valid;
+@@ -165,7 +164,7 @@ export class ShipGhostView {
+   private ghostMaterial(source: THREE.Material): THREE.Material {
+     return new THREE.MeshBasicMaterial({
+       name: `${source.name}:construction-ghost`,
+-      color: VALID_COLOR,
++      color: PLACEMENT_VALID_COLOR,
+       transparent: true,
+       opacity: GHOST_OPACITY,
+       // 深度は読むが書かない — 船体に隠れた面は透けて見え、後に描くものも遮らない。
+diff --git a/src/render/dynamic/ship/weapon-drives.ts b/src/render/dynamic/ship/weapon-drives.ts
+index c295b2327..4b5eb400d 100644
+--- a/src/render/dynamic/ship/weapon-drives.ts
++++ b/src/render/dynamic/ship/weapon-drives.ts
+@@ -1,5 +1,6 @@
+ // 機関砲の砲身・給弾部・排莢部・後座部を、射撃と表示時刻に沿って動かす。
+ import * as THREE from 'three/webgpu';
++import { TWO_PI } from '../../../math/angle';
+ import { clamp, lerp } from '../../../math/scalar';
+ import { MAG_ROUNDS } from '../../../game/player/ammo-spec';
+ import type { ModularShipView } from './modular-ship-view';
+@@ -12,7 +13,6 @@ const SPIN_UP_TIME_CONSTANT = 0.15;
+ const SPIN_DOWN_TIME_CONSTANT = 0.8;
+ // 1回の同期で進める表示時刻の上限 [s]。時刻の跳躍で駆動部が跳ばないようにする。
+ const MAX_STEP = 0.1;
+-const TWO_PI = 2 * Math.PI;
+ const Z_AXIS = new THREE.Vector3(0, 0, 1);
+ const TURN_QUAT = new THREE.Quaternion();
+ const STROKE_DIR = new THREE.Vector3();
+diff --git a/src/render/earth-surface/earth-surface.ts b/src/render/earth-surface/earth-surface.ts
+index 4ebb8866a..4d84fc9e0 100644
+--- a/src/render/earth-surface/earth-surface.ts
++++ b/src/render/earth-surface/earth-surface.ts
+@@ -1,7 +1,7 @@
+ // 地球表面。EarthSurfaceContext は配信版と、地表要求の世代・キャンセル信号を管理・発行する。EarthSurface は
+ // 天体表面の球へ、詳細な材質とタイルの常駐を接続する。
+ import * as THREE from 'three/webgpu';
+-import { scaledToBondAlbedo } from '../celestial/celestial-albedo';
++import { surfacePhotometryOf, type SurfacePhotometry } from '../celestial/celestial-albedo';
+ import { TEXTURE_RESOLUTION, type TextureResolution } from '../deferred-texture';
+ import { earthTileLayersFor } from './layout';
+ import type { EarthSurfaceSource } from './source';
+@@ -15,7 +15,6 @@ import type {
+   CelestialSurfaceLike,
+   CelestialSurfaceStatus,
+   LightSourceMap,
+-  SurfacePhotometry,
+ } from '../celestial/celestial-surface';
+ import {
+   disposeCelestialSurfaceMaterialAttachment,
+@@ -71,16 +70,6 @@ function isMaterialHost(
+   return typeof candidate.replaceMaterial === 'function';
+ }
+ 
+-// manifestが宣言する地表データセットの測光値を、公開用の測光情報へ変換する。
+-function photometryOf(source: EarthSurfaceSource): SurfacePhotometry {
+-  return {
+-    bondAlbedo: source.colorCalibration.bondAlbedo,
+-    lightSourceAlbedo: scaledToBondAlbedo(
+-      source.colorCalibration.averageHue, source.colorCalibration.bondAlbedo,
+-    ),
+-  };
+-}
+-
+ // 配信版(source)を持ち、地表要求へ世代とキャンセル信号を発行する。世代を進めると、それまでに
+ // 発行した要求は中断される。
+ export class EarthSurfaceContext {
+@@ -168,7 +157,8 @@ export class EarthSurface implements CelestialSurfaceLike {
+     this.coordinatorValue = coordinator;
+     this.statusValue = status;
+     this.reasonValue = reason;
+-    this.photometryValue = photometryOf(context.source);
++    this.photometryValue = surfacePhotometryOf(
++      context.source.colorCalibration.averageHue, context.source.colorCalibration.bondAlbedo);
+   }
+ 
+   private photometryValue: SurfacePhotometry | null;
+@@ -276,7 +266,8 @@ export class EarthSurface implements CelestialSurfaceLike {
+     if (this.pendingMaterialValue !== null) disposeCelestialSurfaceMaterialAttachment(this.pendingMaterialValue);
+     this.pendingMaterialValue = null;
+     this.context.replaceSource(source);
+-    this.photometryValue = photometryOf(source);
++    this.photometryValue = surfacePhotometryOf(
++      source.colorCalibration.averageHue, source.colorCalibration.bondAlbedo);
+     this.coordinatorValue = coordinator;
+     this.statusValue = status;
+     this.reasonValue = reason;
+diff --git a/src/render/pipeline/screen-space/correction-reconstruction.ts b/src/render/pipeline/screen-space/correction-reconstruction.ts
+index bb6fba337..2fbce9b33 100644
+--- a/src/render/pipeline/screen-space/correction-reconstruction.ts
++++ b/src/render/pipeline/screen-space/correction-reconstruction.ts
+@@ -5,13 +5,12 @@ import {
+   If, abs, clamp, cos, dot, exp2, float, floor, ivec2, length, max, min, normalize, round, screenSize, screenUV,
+   select, sin, textureLoad, vec2, vec3,
+ } from 'three/tsl';
++import { GOLDEN_ANGLE } from '../../../math/angle';
+ import { VOID_EXPONENT, type SurfaceReceiver, type SurfaceWeight } from './surface-weight';
+ import { projectedRadius } from './hemisphere-scan';
+ import type { ScanSurfaces, Texel, TexelSurface } from './texel-surface';
+ import type { FloatNode, Mat4Uniform, Vec2Node, Vec3Node } from '../../tsl-types';
+ 
+-// 最後の拡大でタップを並べる黄金角 [rad]。
+-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+ // 拡大の半径の下限 [走査の画素]。走査の解像度に起因するエイリアスを隠すので、受け手の距離によらず走査の画素で固定する。
+ const UPSAMPLE_FLOOR_RADIUS = 3 / Math.SQRT2;
+ // 補正が均されていない分の輝点を慣らす半径の、受け手の近傍の投影半径に対する比。
+diff --git a/src/render/pipeline/screen-space/q-reconstruction.ts b/src/render/pipeline/screen-space/q-reconstruction.ts
+index 6c7328be5..5b69857d6 100644
+--- a/src/render/pipeline/screen-space/q-reconstruction.ts
++++ b/src/render/pipeline/screen-space/q-reconstruction.ts
+@@ -4,6 +4,7 @@ import {
+   If, Loop, bool, clamp, cos, exp2, float, floor, ivec2, length, max, round, screenSize, screenUV, select, sin, sqrt,
+   textureLoad, vec2, vec3,
+ } from 'three/tsl';
++import { GOLDEN_ANGLE } from '../../../math/angle';
+ import type { SurfaceWeight, SurfaceReceiver } from './surface-weight';
+ import type { ScanSurfaces, Texel } from './texel-surface';
+ import type { FloatNode, Vec2Node, Vec3Node } from '../../tsl-types';
+@@ -12,7 +13,6 @@ const SPARSE_RADIUS = 12 / Math.SQRT2;
+ const DENSE_RADIUS = 1;
+ const DENSE_SIGMA = 1;
+ const UPSAMPLE_OFFSETS = [[0, 0], [1, 0], [0, 1], [1, 1]] as const;
+-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+ 
+ // 旧 7 の再構成。タップ数は実験で調整できるが、半径・確率的拡大の定義は固定する。
+ export class QReconstruction {
+diff --git a/src/theme.ts b/src/theme.ts
+index fe29e7d1e..d56bf877b 100644
+--- a/src/theme.ts
++++ b/src/theme.ts
+@@ -150,6 +150,10 @@ export const AXIS_PROGRADE = '#3b82f6';
+ export const AXIS_NORMAL = '#10b981';
+ export const AXIS_RADIAL = '#ef4444';
+ 
++// 建造候補の配置可否の色(3D のゴーストと接続面ガイドで共通)。
++export const PLACEMENT_VALID_COLOR = 0x53f089;
++export const PLACEMENT_INVALID_COLOR = 0xff5b63;
++
+ // 文字サイズ。8段。マーカーのグリフサイズ(GLYPH_*)はこれとは別スケール。
+ // 3D 空間へ重ねる DOM ラベル(縮尺・天球の方角)の小さな注記書体も別スケール。
+ export const FONT_SCENE_LABEL = '10px monospace';
+diff --git a/tests/render/earth-surface.test.ts b/tests/render/earth-surface.test.ts
+index c8fdddb86..04756b875 100644
+--- a/tests/render/earth-surface.test.ts
++++ b/tests/render/earth-surface.test.ts
+@@ -17,8 +17,8 @@ import { EARTH_SURFACE_FALLBACK_COLOR_CALIBRATION } from '../../src/render/earth
+ import type {
+   CelestialSurfaceFrame,
+   CelestialSurfaceLike,
+-  SurfacePhotometry,
+ } from '../../src/render/celestial/celestial-surface';
++import type { SurfacePhotometry } from '../../src/render/celestial/celestial-albedo';
+ 
+ const SOURCE = {
+   datasetId: 'earth-test',
+-- 
+2.43.0
+

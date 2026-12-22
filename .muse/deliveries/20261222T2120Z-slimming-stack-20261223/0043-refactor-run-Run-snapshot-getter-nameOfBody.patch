@@ -1,0 +1,127 @@
+From 55ce4dd2f6f246fd5b06e09f45cf988bed8fb191 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sun, 20 Dec 2026 02:59:15 +0000
+Subject: [PATCH 43/82] =?UTF-8?q?refactor(run):=20Run=20=E3=81=AE=E6=81=92?=
+ =?UTF-8?q?=E7=AD=89=20snapshot=20getter=20=E3=81=A8=E6=9C=AA=E4=BD=BF?=
+ =?UTF-8?q?=E7=94=A8=E3=81=AE=20nameOfBody=20=E3=82=92=E9=99=A4=E5=8E=BB?=
+ =?UTF-8?q?=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Run.snapshot は this を返すだけの恒等 getter で、記録側の面 SnapshotSource は Run 自身が構造的に満たす。呼び出し側(launcher / page-loop / main / save-browser)へ Run を直接渡し、CurrentGameSource.current は SnapshotSource と stageId の交差へ畳む
+- Run.nameOfBody は CurrentGameSource の宣言と実装だけが残り、呼び出しはどこにも無かったため両方消す
+- 挙動は不変
+---
+ src/launcher/launcher.ts                  |  2 +-
+ src/launcher/save-browser/save-browser.ts | 10 +++-------
+ src/main.ts                               |  2 +-
+ src/run/page-loop.ts                      |  2 +-
+ src/run/run.ts                            | 10 +---------
+ 5 files changed, 7 insertions(+), 19 deletions(-)
+
+diff --git a/src/launcher/launcher.ts b/src/launcher/launcher.ts
+index 76da3eea1..157b30f0d 100644
+--- a/src/launcher/launcher.ts
++++ b/src/launcher/launcher.ts
+@@ -212,7 +212,7 @@ export class Launcher implements RunTransitions, CurrentGameSource {
+     this.runSlotId = activeSlotId;
+     const stage = this.run.game.activeStage;
+     this.noteLaunched(stageClass);
+-    this.autoSave.beginRun(this.run.snapshot);
++    this.autoSave.beginRun(this.run);
+     // 決着済みのスナップショットから始まったランは決着の出来事を記録しないため、ここで締める。
+     if (!stage.isPlaying) this.showResult(stage);
+   }
+diff --git a/src/launcher/save-browser/save-browser.ts b/src/launcher/save-browser/save-browser.ts
+index 35f39f4d0..c9185f4b9 100644
+--- a/src/launcher/save-browser/save-browser.ts
++++ b/src/launcher/save-browser/save-browser.ts
+@@ -72,11 +72,7 @@ const OVERLAY_ID = 'save-browser';
+ 
+ // いま動いている周回の読み口。周回が無ければ current は null。
+ export interface CurrentGameSource {
+-  readonly current: {
+-    readonly stageId: string;
+-    readonly nameOfBody: (id: string) => string;
+-    readonly snapshot: SnapshotSource;
+-  } | null;
++  readonly current: (SnapshotSource & { readonly stageId: string }) | null;
+ }
+ 
+ export class SaveBrowser implements OverlayHandle {
+@@ -153,7 +149,7 @@ export class SaveBrowser implements OverlayHandle {
+   // (決着後の状態は復元しても操作不能)。
+   private canSaveNow(): boolean {
+     const game = this.gameSource.current;
+-    return game !== null && this.viewedSlotId === this.slots.activeSlotId && game.snapshot.isPlaying;
++    return game !== null && this.viewedSlotId === this.slots.activeSlotId && game.isPlaying;
+   }
+ 
+   // 表示しているスロット。一覧に無ければ null。
+@@ -319,7 +315,7 @@ export class SaveBrowser implements OverlayHandle {
+     if (game === null || !this.canSaveNow()) return;
+     this.textPrompt.open({ title: 'セーブの名前' }, (name) => {
+       const snap = this.service.addManualSave(
+-        game.snapshot.runSummary(), game.snapshot.serialize(), name || null,
++        game.runSummary(), game.serialize(), name || null,
+       );
+       this.setStatus(snap ? 'セーブしました。' : 'セーブに失敗しました。', !snap);
+       this.rebuild();
+diff --git a/src/main.ts b/src/main.ts
+index b77ff28fb..4c2859b4f 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -218,7 +218,7 @@ async function main() {
+   };
+ 
+   const snapshotControls = new SnapshotControls(hud, pauseMenu, saveBrowser, snapshotService);
+-  pauseMenu.onSave = () => snapshotControls.saveManually(launcher.current?.snapshot ?? null);
++  pauseMenu.onSave = () => snapshotControls.saveManually(launcher.current);
+ 
+   // 最初のタイトル画面でも設定面と BGM を引き直すため、周回を起こす前からフレームを回す。
+   if (process.env.NODE_ENV !== 'production') {
+diff --git a/src/run/page-loop.ts b/src/run/page-loop.ts
+index 569085745..f56e6e93d 100644
+--- a/src/run/page-loop.ts
++++ b/src/run/page-loop.ts
+@@ -52,7 +52,7 @@ export class PageLoop {
+           gameCommand(K.manualSave.code, K.manualSave),
+           gameCommand(K.openSaveBrowser.code, K.openSaveBrowser),
+         ],
+-        handleCommand: command => snapshotControls.handleCommand(command.id, launcher.current?.snapshot ?? null),
++        handleCommand: command => snapshotControls.handleCommand(command.id, launcher.current),
+       },
+       {
+         feature: 'launcher',
+diff --git a/src/run/run.ts b/src/run/run.ts
+index 7ed77daac..c6273c4eb 100644
+--- a/src/run/run.ts
++++ b/src/run/run.ts
+@@ -186,7 +186,7 @@ export class Run implements PerfCountSource {
+     this.presentation.routeInput(ports);
+     if (this.disposed) return false;
+     // ランを読む者へは、進行と導出の間のモデル層だけが確定した瞬間を渡す(R8)。
+-    this.progressReader.update(this.snapshot);
++    this.progressReader.update(this);
+     const t1 = debugInfo.isOpen ? performance.now() : 0;
+     this.syncSections.beginFrame();
+     this.presentation.sync(this.graphics.current, this.renderStyle.current, viewport, nowMs);
+@@ -232,14 +232,6 @@ export class Run implements PerfCountSource {
+   public get stageLabel(): string { return this.game.activeStage.stageClass.selectLabel; }
+   public get isPaused(): boolean { return this.presentation.isPaused; }
+   public get isPlaying(): boolean { return this.game.activeStage.isPlaying; }
+-  // 記録を1件残すときの読み口。返すのはランそのもので、記録側が読む面は
+-  // 構造的に満たす。
+-  public get snapshot(): Run { return this; }
+-
+-  // 天体 id の表示名。
+-  public nameOfBody(id: string): string {
+-    return this.game.celestialSystem.nameOf(id);
+-  }
+ 
+   // このランのいまの要約。
+   public runSummary(): RunSummary {
+-- 
+2.43.0
+

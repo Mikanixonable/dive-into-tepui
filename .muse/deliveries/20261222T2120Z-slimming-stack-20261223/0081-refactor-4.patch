@@ -1,0 +1,198 @@
+From 898fa57dd5191d083179f0866cdca56b6cce0c91 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Tue, 22 Dec 2026 19:04:55 +0000
+Subject: [PATCH 81/82] =?UTF-8?q?refactor:=20=E9=87=8D=E8=A4=87=E3=81=97?=
+ =?UTF-8?q?=E3=81=9F=E5=9E=8B=E5=AE=9A=E7=BE=A94=E4=BB=B6=E3=82=92?=
+ =?UTF-8?q?=E6=89=80=E6=9C=89=E8=80=85=E3=81=B8=E9=9B=86=E7=B4=84=E3=81=99?=
+ =?UTF-8?q?=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- ConstructionRole は assembly.role そのものなので ship-assembly-types の ShipRole へ
+- EllipticSizeForm は検証入力と同一形なので placement-validation の EllipticSizeInput を export して共有
+- orbit-guide-settings の LocalTime は physics へ渡る値そのものなので earth-reference-orbits の LocalTime へ
+- EarthSurfaceBootstrapState は CelestialSurfaceStatus へ流れる値なので同型の Exclude へ
+
+いずれも型だけの変更で実行時の挙動は不変。typecheck / test 1945/1945 / lint / check:boundaries green。
+---
+ src/game/creative/object-placer-panel.ts       | 12 +++---------
+ src/game/creative/placement-validation.ts      |  2 +-
+ src/game/hud/panels/reference-orbit-rows.ts    |  6 +++---
+ src/game/hud/panels/ship-construction-panel.ts |  6 ++----
+ src/game/ship/ship-construction-types.ts       |  6 ++----
+ src/game/viewer/orbit-guide-settings.ts        |  3 +--
+ src/render/earth-surface/runtime.ts            |  6 ++----
+ 7 files changed, 14 insertions(+), 27 deletions(-)
+
+diff --git a/src/game/creative/object-placer-panel.ts b/src/game/creative/object-placer-panel.ts
+index 6cd939902..9ff194218 100644
+--- a/src/game/creative/object-placer-panel.ts
++++ b/src/game/creative/object-placer-panel.ts
+@@ -11,7 +11,7 @@ import { isCompactViewport } from '../../hud-kit/breakpoints';
+ import { wireHeaderDrag } from '../../hud-kit/window-drag';
+ import type { OverlayHandle, OverlayManager } from '../../hud-kit/overlay-manager';
+ import type { CollinearPoint } from '../../physics/lagrange';
+-import type { PlacementFieldId, PlacementFieldIssue } from './placement-validation';
++import type { EllipticSizeInput, PlacementFieldId, PlacementFieldIssue } from './placement-validation';
+ import type { CelestialBodies } from '../celestial/celestial-bodies';
+ import type { DynamicEntityKind } from '../dynamic/entity/entity-kind';
+ import { ObjectPlacerElementsSection } from './object-placer-elements-section';
+@@ -20,13 +20,7 @@ import { ObjectPlacerLagrangeSection } from './object-placer-lagrange-section';
+ export type ReferenceCelestialBody = string;
+ type PlacementMode = 'elements' | 'lagrange';
+ 
+-// 軌道要素指定のサイズ/形: sizeMode が選んだ組の値だけを持つ。
+-type EllipticSizeForm =
+-  | { readonly sizeMode: 'apsides'; readonly peAltKm: number; readonly apAltKm: number }
+-  | { readonly sizeMode: 'semiMajorEcc'; readonly semiMajorKm: number; readonly eccentricity: number }
+-  | { readonly sizeMode: 'periodEcc'; readonly periodHours: number; readonly eccentricity: number };
+-
+-// 軌道要素指定一式: 基準天体・サイズ/形(上記)・向き/位相。
++// 軌道要素指定一式: 基準天体・サイズ/形(sizeMode が選んだ組の値だけを持つ)・向き/位相。
+ export type ElementsForm = {
+   readonly placementMode: 'elements';
+   readonly celestialBody: ReferenceCelestialBody;
+@@ -34,7 +28,7 @@ export type ElementsForm = {
+   readonly raanDeg: number;
+   readonly argpDeg: number;
+   readonly nuDeg: number;
+-} & EllipticSizeForm;
++} & EllipticSizeInput;
+ 
+ // ラグランジュ点指定一式: 軌道種別ごとに持つ振幅が異なる。リサジューは面内・面外の両方を取り、
+ // ハローは面外だけを取る — ハローの面内振幅は三次の振幅拘束から面外振幅が決める。
+diff --git a/src/game/creative/placement-validation.ts b/src/game/creative/placement-validation.ts
+index 03100dd8f..aa4818d1f 100644
+--- a/src/game/creative/placement-validation.ts
++++ b/src/game/creative/placement-validation.ts
+@@ -11,7 +11,7 @@ export type PlacementFieldId =
+ 
+ export interface PlacementFieldIssue { readonly field: PlacementFieldId; readonly message: string }
+ 
+-type EllipticSizeInput =
++export type EllipticSizeInput =
+   | { readonly sizeMode: 'apsides'; readonly peAltKm: number; readonly apAltKm: number }
+   | { readonly sizeMode: 'semiMajorEcc'; readonly semiMajorKm: number; readonly eccentricity: number }
+   | { readonly sizeMode: 'periodEcc'; readonly periodHours: number; readonly eccentricity: number };
+diff --git a/src/game/hud/panels/reference-orbit-rows.ts b/src/game/hud/panels/reference-orbit-rows.ts
+index 3c2f53b25..b922030b8 100644
+--- a/src/game/hud/panels/reference-orbit-rows.ts
++++ b/src/game/hud/panels/reference-orbit-rows.ts
+@@ -9,7 +9,7 @@ import {
+ } from './guide-value-field';
+ import { hexColorString } from '../../../math/color';
+ import type {
+-  CriticalInclinationSettings, DawnDuskSettings, LocalTime, SunSyncSettings,
++  CriticalInclinationSettings, DawnDuskSettings, SunSyncSettings,
+ } from '../../viewer/orbit-guide-settings';
+ import type { DirectionMarkerMode } from '../../../render/celestial/orbit-guide/direction-markers';
+ 
+@@ -107,7 +107,7 @@ export class SunSyncRow {
+ export class DawnDuskRow {
+   private readonly heading: Button;
+   private readonly configPanel: HTMLElement;
+-  private readonly localTime: SegmentedControl<LocalTime>;
++  private readonly localTime: SegmentedControl<DawnDuskSettings['localTime']>;
+   private readonly repeat: RepeatGroundTrackRows;
+   private readonly appearance: LineAppearanceRows;
+ 
+@@ -116,7 +116,7 @@ export class DawnDuskRow {
+     const { heading, configPanel } = buildKindRowHeading(parent, 'ドーンダスク軌道(dawn-dusk)', onToggle);
+     this.heading = heading;
+     this.configPanel = configPanel;
+-    this.localTime = new SegmentedControl<LocalTime>(
++    this.localTime = new SegmentedControl<DawnDuskSettings['localTime']>(
+       '昇交点の地方時', [['dawn', '朝(6時)'], ['dusk', '夕(18時)']], (v) => onCommit({ localTime: v }),
+     );
+     configPanel.appendChild(this.localTime.element);
+diff --git a/src/game/hud/panels/ship-construction-panel.ts b/src/game/hud/panels/ship-construction-panel.ts
+index 174d0f317..73f1b6025 100644
+--- a/src/game/hud/panels/ship-construction-panel.ts
++++ b/src/game/hud/panels/ship-construction-panel.ts
+@@ -10,9 +10,7 @@ import {
+   formatConstructionDelta, formatConstructionMetric, formatConstructionNumber,
+ } from './ship-construction-format';
+ import { hiddenShipConstructionModel } from '../../ship/ship-construction-types';
+-import type {
+-  ConstructionRole, ShipConstructionPanelCallbacks, ShipConstructionPanelModel,
+-} from '../../ship/ship-construction-types';
++import type { ShipConstructionPanelCallbacks, ShipConstructionPanelModel } from '../../ship/ship-construction-types';
+ import type { HudEls, HudElId } from '../hud-els';
+ import type { ConstructionMetricUnit } from './ship-construction-format';
+ import type { Projected } from '../../../math/projection';
+@@ -360,6 +358,6 @@ export class ShipConstructionPanel {
+ }
+ 
+ // role の内部語彙をUIの短い日本語ラベルへ変換する。
+-function roleLabel(role: ConstructionRole): string {
++function roleLabel(role: ShipConstructionPanelModel['role']): string {
+   return role === 'ship' ? '船' : role === 'base' ? '基地' : '物資';
+ }
+diff --git a/src/game/ship/ship-construction-types.ts b/src/game/ship/ship-construction-types.ts
+index 2994125ae..ecb3bd427 100644
+--- a/src/game/ship/ship-construction-types.ts
++++ b/src/game/ship/ship-construction-types.ts
+@@ -1,9 +1,7 @@
+ // 建造モードのゲーム状態とHUDの間で共有する、不変な表示語彙。
+ import type { ShipAssembly } from './ship-assembly';
+ import type { AxialFace, ModuleOrientation } from './ship-assembly-transform';
+-import type { SideSlot } from './ship-assembly-types';
+-
+-export type ConstructionRole = 'ship' | 'base' | 'material';
++import type { ShipRole, SideSlot } from './ship-assembly-types';
+ 
+ export interface ConstructionCapabilities {
+   readonly thrust: number;
+@@ -141,7 +139,7 @@ export interface ShipConstructionPanelModel {
+   readonly preview: ConstructionPreview | null;
+   // 閉じるときに確定する建造費と組立時間の見込み。無料のステージでは費用も時間も 0。
+   readonly estimate: ConstructionEstimateView;
+-  readonly role: ConstructionRole;
++  readonly role: ShipRole;
+   // 「置く」「付け替える」が押せない理由。押せるとき、確定ボタン自体を出さない状態では null。
+   readonly placeBlockReason: string | null;
+   readonly pointedTargetId: string | null;
+diff --git a/src/game/viewer/orbit-guide-settings.ts b/src/game/viewer/orbit-guide-settings.ts
+index f49ce17ed..87b0539ba 100644
+--- a/src/game/viewer/orbit-guide-settings.ts
++++ b/src/game/viewer/orbit-guide-settings.ts
+@@ -1,6 +1,7 @@
+ // 軌道ガイド(表示パネルの軌道ガイドタブ)の設定値。参照として描く軌道の種類ごとに、表示の
+ // 可否・本数・族の範囲・色・進行方向マーカー・安定度の見せ方と、直列化された形からの読み直しを持つ。
+ import type { CatalogSystemId } from '../../physics/orbit-catalog';
++import type { LocalTime } from '../../physics/earth-reference-orbits';
+ import { clampFinite, positiveModulo } from '../../math/scalar';
+ import type { DirectionMarkerMode } from '../../render/celestial/orbit-guide/direction-markers';
+ 
+@@ -70,8 +71,6 @@ export interface SunSyncSettings {
+   readonly animate: boolean;
+ }
+ 
+-export type LocalTime = 'dawn' | 'dusk';
+-
+ // ドーンダスク軌道は太陽同期準回帰軌道と同じパラメータに加え、昇交点の地方太陽時を持つ。
+ export interface DawnDuskSettings extends SunSyncSettings {
+   readonly localTime: LocalTime;
+diff --git a/src/render/earth-surface/runtime.ts b/src/render/earth-surface/runtime.ts
+index 4dd191ad4..e24a24e17 100644
+--- a/src/render/earth-surface/runtime.ts
++++ b/src/render/earth-surface/runtime.ts
+@@ -6,12 +6,10 @@ import {
+   type EarthSurfaceSource,
+ } from './source';
+ import { EarthSurfaceTileSource } from './tile-source';
+-
+-
+-type EarthSurfaceBootstrapState = 'loading' | 'ready' | 'error' | 'fallback';
++import type { CelestialSurfaceStatus } from '../celestial/celestial-surface';
+ 
+ export interface EarthSurfaceBootstrapResult {
+-  readonly state: Exclude<EarthSurfaceBootstrapState, 'loading'>;
++  readonly state: Exclude<CelestialSurfaceStatus, 'loading'>;
+   readonly source: EarthSurfaceSource | null;
+   readonly tileSource: EarthSurfaceTileSource | null;
+   readonly error: Error | null;
+-- 
+2.43.0
+

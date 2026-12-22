@@ -1,0 +1,382 @@
+From 67fb7ab5376a576422494a3d082ad22e56fc8400 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sat, 19 Dec 2026 23:07:05 +0000
+Subject: [PATCH 41/82] =?UTF-8?q?refactor:=20=E8=96=84=E3=81=84=E3=83=A9?=
+ =?UTF-8?q?=E3=83=83=E3=83=91=E3=83=BC=E3=81=A8=E5=8D=98=E3=81=AA=E3=82=8B?=
+ =?UTF-8?q?=E5=88=A5=E5=90=8D=E3=82=92=E3=82=A4=E3=83=B3=E3=83=A9=E3=82=A4?=
+ =?UTF-8?q?=E3=83=B3=E5=8C=96=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 状態を持たない NextEventTime クラス(単一利用)を Simulator の private メソッドへ畳み、モジュールを削除する
+- OrbitSlotOrbit / AttitudeHistoryParticipant の型別名を消し、定義元の ReferenceOrbit / EntityContactParticipant へ直接向ける(同型への as キャストも除去)
+- 単一利用の転送関数 isEnemyRecord / groupOf / pointOf を呼び出し側へインライン化する。groupOf の結果は null 判定にしか使われていなかったため、族 id の解析は1回に減る
+---
+ .../celestial/orbit-guide/orbit-guide-model.ts | 18 ++++--------------
+ src/game/creative/object-placement.ts          |  8 ++++----
+ src/game/dynamic/entity-contact-response.ts    | 12 +++++-------
+ src/game/dynamic/entity-lifecycle.ts           |  7 +------
+ src/game/dynamic/simulator.ts                  | 17 ++++++++++++++---
+ src/game/navigation/orbit-slot-builders.ts     |  7 ++++---
+ src/game/navigation/orbit-slot-registry.ts     |  5 +++--
+ src/game/navigation/orbit-slot.ts              | 18 +++++-------------
+ src/game/relic-catalog.ts                      |  4 ++--
+ src/game/stages/creative-stage-commands.ts     |  4 ++--
+ src/game/stages/creative-stage.ts              |  4 ++--
+ 11 files changed, 46 insertions(+), 58 deletions(-)
+
+diff --git a/src/game/celestial/orbit-guide/orbit-guide-model.ts b/src/game/celestial/orbit-guide/orbit-guide-model.ts
+index 63adfeb6c..6b0e8c426 100644
+--- a/src/game/celestial/orbit-guide/orbit-guide-model.ts
++++ b/src/game/celestial/orbit-guide/orbit-guide-model.ts
+@@ -16,7 +16,7 @@ import {
+   familyGradientColor, familyGradientColorAt, type GuideLineDisplay,
+ } from '../../../render/celestial/orbit-guide/orbit-guide-view';
+ import type { GuideKindSettings, OrbitGuideSettings } from '../../viewer/orbit-guide-settings';
+-import { GUIDE_SYSTEMS, type GuideGroupId } from './orbit-guide-groups';
++import { GUIDE_SYSTEMS } from './orbit-guide-groups';
+ import { combinedCandidateIds, parseGuideKindId } from './orbit-guide-kind-ids';
+ import { OrbitGuideCatalog } from './orbit-guide-catalog';
+ import { guideSecondaryFrameOf } from './orbit-guide-frame';
+@@ -133,16 +133,6 @@ function loopGeometry(loop: GuideLoop): GuideLineGeometry {
+   return { loop, origin, shape: { kind: 'hermite', knots: { ts: shape.us, positions, tangents } } };
+ }
+ 
+-// 族 id の属する群。解釈できない id なら null。
+-function groupOf(familyId: string): GuideGroupId | null {
+-  return parseGuideKindId(familyId)?.group ?? null;
+-}
+-
+-// 族 id が指す平衡点。点を持たない族・解釈できない id なら null。
+-function pointOf(familyId: string): string | null {
+-  return parseGuideKindId(familyId)?.point ?? null;
+-}
+-
+ // 族 id の表示設定を1つに解決する。小題に属する族は、押されている軸値から組める候補に入るかで
+ // on を決め、他の欄は小題の共有設定を使う。小題に属さない族は settings.kinds のまま。
+ function effectiveKind(settings: OrbitGuideSettings, familyId: string): GuideKindSettings | null {
+@@ -413,9 +403,9 @@ export class OrbitGuideModel {
+     for (const familyId of activeFamilyIds(settings)) {
+       const kind = effectiveKind(settings, familyId);
+       if (!kind?.on) continue;
+-      const group = groupOf(familyId);
+-      if (group === null) continue; // 未知の族 id(壊れた保存データ)は無視
+-      const point = pointOf(familyId);
++      const parsed = parseGuideKindId(familyId);
++      if (parsed === null) continue; // 未知の族 id(壊れた保存データ)は無視
++      const point = parsed.point ?? null;
+       for (const system of activeSystems(settings)) {
+         // その系に無い族の線は、何も描かれないのに線数の警告だけを膨らませる。
+         if (!this.catalog.hasFamily(system, familyId)) continue;
+diff --git a/src/game/creative/object-placement.ts b/src/game/creative/object-placement.ts
+index 965720e62..fb1b1c942 100644
+--- a/src/game/creative/object-placement.ts
++++ b/src/game/creative/object-placement.ts
+@@ -29,7 +29,7 @@ import {
+   type PlacementFieldIssue,
+ } from './placement-validation';
+ import { orbitSlotFromHalo, orbitSlotFromLissajous } from '../navigation/orbit-slot-builders';
+-import type { OrbitSlotOrbit } from '../navigation/orbit-slot';
++import type { ReferenceOrbit } from '../../physics/reference-orbit';
+ import { MARKER_PRIORITY } from '../marker/marker-priority';
+ import { pointPlacement } from '../marker/marker-placement';
+ import { COLOR_MARKER_ALLY, ENTITY_GLYPH } from '../marker/marker-identity';
+@@ -63,7 +63,7 @@ const PREVIEW_MARKER_ID = 'creative-preview';
+ // 別の口へ渡す。
+ interface ObjectPlacementSink {
+   placeObject(name: string, selection: ObjectPlacementSelection, state: KinematicState): void;
+-  placeOrbitSlot(name: string, orbit: OrbitSlotOrbit): void;
++  placeOrbitSlot(name: string, orbit: ReferenceOrbit): void;
+ }
+ 
+ export class ObjectPlacement {
+@@ -222,7 +222,7 @@ export class ObjectPlacement {
+ 
+   // フォームの値から軌道標識の参照軌道の記述を組む。元期は現在時刻で、位相点は
+   // フォームの位相(真近点角)に揃える。
+-  private buildSlotOrbit(form: ObjectPlacerForm): OrbitSlotOrbit {
++  private buildSlotOrbit(form: ObjectPlacerForm): ReferenceOrbit {
+     if (form.placementMode === 'lagrange') return this.buildLagrangeSlotOrbit(form);
+     const center = this.referenceCelestialBody(form);
+     const t = this.roster.simTime;
+@@ -241,7 +241,7 @@ export class ObjectPlacement {
+   }
+ 
+   // ラグランジュ点指定のフォームから、系と族の1メンバーを指す標識の記述を組む。
+-  private buildLagrangeSlotOrbit(form: LagrangeForm): OrbitSlotOrbit {
++  private buildLagrangeSlotOrbit(form: LagrangeForm): ReferenceOrbit {
+     const motion = this.celestialSystem.entityOf(form.lagrangeSecondary).motion;
+     if (!isOrbitingCelestialBody(motion)) {
+       throw new Error(`buildSlotOrbit: ${form.lagrangeSecondary} は公転していないのでラグランジュ点を持たない`);
+diff --git a/src/game/dynamic/entity-contact-response.ts b/src/game/dynamic/entity-contact-response.ts
+index 6b353b64e..d20955602 100644
+--- a/src/game/dynamic/entity-contact-response.ts
++++ b/src/game/dynamic/entity-contact-response.ts
+@@ -27,10 +27,8 @@ function reverseContactGeometry(geometry: ContactGeometry): ContactGeometry {
+ 
+ // compound shape は DynamicMotion の重心を原点とする。姿勢の履歴は動力学側が提供する
+ // optional な prevAtt を優先し、古い参加者実装では終端姿勢を始点にも使う。
+-type AttitudeHistoryParticipant = EntityContactParticipant;
+-
+ function poseOf(
+-  entity: AttitudeHistoryParticipant, state: KinematicState, previous: boolean,
++  entity: EntityContactParticipant, state: KinematicState, previous: boolean,
+ ): RigidPose {
+   const attitude = previous ? entity.prevAtt : entity.att;
+   return { position: state.r, rotation: attitude.q };
+@@ -48,8 +46,8 @@ function compoundGeometry(hit: CompoundCylinderContact & { readonly toi?: number
+ }
+ 
+ function compoundContactGeometry(
+-  a: AttitudeHistoryParticipant, aWork: KinematicState,
+-  b: AttitudeHistoryParticipant, bWork: KinematicState,
++  a: EntityContactParticipant, aWork: KinematicState,
++  b: EntityContactParticipant, bWork: KinematicState,
+   sweptValid: boolean,
+ ): ContactGeometry | null {
+   const shapeA = a.compoundShape;
+@@ -164,8 +162,8 @@ function customContactGeometry(
+   // 既存の固有形状を優先し、その次に compound の正確な狭域判定を使う。
+   // compound が外れた場合は外接球へ戻さず、形状間の空間を接触にしない。
+   const compound = compoundContactGeometry(
+-    a as AttitudeHistoryParticipant, aWork,
+-    b as AttitudeHistoryParticipant, bWork,
++    a, aWork,
++    b, bWork,
+     sweptValid,
+   );
+   if (compound !== null || a.compoundShape !== null || b.compoundShape !== null) return compound;
+diff --git a/src/game/dynamic/entity-lifecycle.ts b/src/game/dynamic/entity-lifecycle.ts
+index 5c1a62ae1..4f0c094eb 100644
+--- a/src/game/dynamic/entity-lifecycle.ts
++++ b/src/game/dynamic/entity-lifecycle.ts
+@@ -20,11 +20,6 @@ function readyToSpawn(record: SpawnRecord): boolean {
+   return gate === null || gate();
+ }
+ 
+-// 待機中の敵記録を敵数の集計対象か判定する。
+-function isEnemyRecord(record: SpawnRecord): boolean {
+-  return isSerializedEnemy(record.entity);
+-}
+-
+ export class EntityLifecycle implements EntityRegistry, DynamicSimulationRoster, SimulationLifecycle {
+   private readonly entities: DynamicEntity[] = [];
+   private readonly pendingSpawns: SpawnRecord[] = [];
+@@ -59,7 +54,7 @@ export class EntityLifecycle implements EntityRegistry, DynamicSimulationRoster,
+   public get pendingEnemyCount(): number {
+     let count = 0;
+     for (const record of this.pendingSpawns) {
+-      if (isEnemyRecord(record)) count++;
++      if (isSerializedEnemy(record.entity)) count++;
+     }
+     return count;
+   }
+diff --git a/src/game/dynamic/simulator.ts b/src/game/dynamic/simulator.ts
+index d8e9c435f..9129d7d65 100644
+--- a/src/game/dynamic/simulator.ts
++++ b/src/game/dynamic/simulator.ts
+@@ -15,7 +15,6 @@ import { EntityContactPhysics } from './entity-contact-physics';
+ import { EngagementZoneBuilder } from './engagement-zone';
+ import { SurfaceContactPhysics } from './surface-contact-physics';
+ import { SubstepCelestialBodies } from './substep-celestial-bodies';
+-import { NextEventTime } from './next-event-time';
+ import { simulationMaxStep, simulationStepDuration, SUBSTEP_MAX_DT, SUBSTEP_MAX_COUNT } from './time-step';
+ import type { NanWatchdog } from './nan-watchdog';
+ import { type FrameSections, SECTION } from '../frame-sections';
+@@ -39,7 +38,6 @@ export class Simulator {
+   private lastIntegratedSteps = 0;
+   // 今フレームに予測列から消費した(積分を省いた)延べ数。
+   private lastFollowedSteps = 0;
+-  private readonly nextEventTime = new NextEventTime();
+   // ゼロ長サブステップが連続した回数(キャッシュ)。simTime が実際に進んだら 0 へ戻す。
+   private consecutiveZeroSteps = 0;
+   private readonly contactEntitiesScratch: EntityContactParticipant[] = [];
+@@ -97,7 +95,7 @@ export class Simulator {
+     }
+     while (this._simTime < targetTime) {
+       const maxStep = simulationMaxStep(simDt, SUBSTEP_MAX_DT, SUBSTEP_MAX_COUNT);
+-      const eventTime = this.nextEventTime.at(this._simTime, activeStage, this.roster);
++      const eventTime = this.nextEventTime(this._simTime, activeStage);
+       const subDt = simulationStepDuration(this._simTime, targetTime, maxStep, eventTime);
+       // 丸めで前進しない刻みのイベントは現在時刻で消費する。判定は固定の ε ではなく「足しても
+       // 進まないか」で見る — simTime の分解能は |simTime| に比例する(CODING-RULE 1.9)。
+@@ -208,6 +206,19 @@ export class Simulator {
+     }
+   }
+ 
++  // simTime 以降で最も早い、サブステップを区切るべき締切。ステージ側(マニューバの点火・
++  // 燃焼終了)と個体側(弾の寿命・接触猶予・自動操縦の燃焼)のうち最も早いもので、無ければ
++  // null。個体側の時刻は計画・燃焼予定のような実行中に変わりうる生きた値なので、毎回引き直す。
++  private nextEventTime(simTime: number, activeStage: StageSimulationEvents): number | null {
++    let next = activeStage.nextSimulationEventTime(simTime);
++    for (const e of this.roster.allMotions()) {
++      if (!e.alive) continue;
++      const t = e.nextSimulationEventTime(simTime);
++      if (t !== null && (next === null || t < next)) next = t;
++    }
++    return next;
++  }
++
+   // 直近フレームの積分規模と接触候補の件数。
+   public perfCounts(): Pick<PerfCounts,
+   'simSubsteps' | 'simIntegrated' | 'simFollowed' | 'gravitySources'
+diff --git a/src/game/navigation/orbit-slot-builders.ts b/src/game/navigation/orbit-slot-builders.ts
+index a33be1955..9e7053ad9 100644
+--- a/src/game/navigation/orbit-slot-builders.ts
++++ b/src/game/navigation/orbit-slot-builders.ts
+@@ -1,17 +1,18 @@
+ // 「この軌道から軌道標識を作る」の記述を組む。艦・敵・基地・公転線の接触軌道要素、
+ // ガイド線の族メンバー、配置フォームのハロー/リサジュー指定から、台帳へ入れる
+-// 参照軌道の記述(orbit-slot.ts の OrbitSlotOrbit)を作る。
++// 参照軌道の記述(ReferenceOrbit)を作る。
+ import {
+   type OrbitalElements, meanMotionFromSemiMajor, timeSincePeriapsis,
+ } from '../../physics/elements';
+ import { cross, dot, norm, v3 } from '../../math/vec3';
+ import { DEG_TO_RAD } from '../../math/angle';
+ import type { CollinearPoint } from '../../physics/lagrange';
+-import type { OrbitSlotFamilyOrbit, OrbitSlotOrbit } from './orbit-slot';
++import type { ReferenceOrbit } from '../../physics/reference-orbit';
++import type { OrbitSlotFamilyOrbit } from './orbit-slot';
+ 
+ // 接触軌道要素 el を標識の軌道要素記述へ写す。位相点は位相の基準(phaseRef)が指す
+ // 対象の現在位相に揃える。位相の基準を持たない(形だけの)要素・閉じない軌道では null。
+-export function orbitSlotFromContactElements(el: OrbitalElements): OrbitSlotOrbit | null {
++export function orbitSlotFromContactElements(el: OrbitalElements): ReferenceOrbit | null {
+   const phaseRef = el.phaseRef;
+   if (phaseRef === null || !(el.e < 1)) return null;
+ 
+diff --git a/src/game/navigation/orbit-slot-registry.ts b/src/game/navigation/orbit-slot-registry.ts
+index d8fc55e71..61e3d182c 100644
+--- a/src/game/navigation/orbit-slot-registry.ts
++++ b/src/game/navigation/orbit-slot-registry.ts
+@@ -1,7 +1,8 @@
+ // 軌道標識の台帳: 1ランが持つ標識の正本。id の採番・追加・削除・列挙・改名と、
+ // 直列化/復元を担う。航行指令が標識を id で参照するため、視点ではなく進行に置く(R4)。
+ import { EntityIdAllocator } from '../dynamic/entity/entity-id';
+-import { OrbitSlot, type OrbitSlotOrbit, type SerializedOrbitSlot } from './orbit-slot';
++import type { ReferenceOrbit } from '../../physics/reference-orbit';
++import { OrbitSlot, type SerializedOrbitSlot } from './orbit-slot';
+ 
+ // 台帳の直列化した形。nameSeq は既定名「軌道標識 N」の次に使う番号。
+ export interface SerializedOrbitSlotRegistry {
+@@ -57,7 +58,7 @@ export class OrbitSlotRegistry {
+ 
+   // 参照軌道 orbit の標識を1件追加し、採番した標識を返す。name が空欄なら
+   // 「軌道標識 N」の既定名を付ける。
+-  public add(orbit: OrbitSlotOrbit, name?: string): OrbitSlot {
++  public add(orbit: ReferenceOrbit, name?: string): OrbitSlot {
+     const trimmed = name?.trim() ?? '';
+     const seq = this.nameSeq++;
+     const slot = new OrbitSlot(this.idAllocator.next(), trimmed !== '' ? trimmed : `軌道標識 ${seq}`, orbit);
+diff --git a/src/game/navigation/orbit-slot.ts b/src/game/navigation/orbit-slot.ts
+index e29cc1439..3638c2b0f 100644
+--- a/src/game/navigation/orbit-slot.ts
++++ b/src/game/navigation/orbit-slot.ts
+@@ -3,23 +3,15 @@
+ // 時刻 t の位置・速度は orbit-slot-state.ts が参照軌道の記述から決める。
+ import type { ReferenceOrbit } from '../../physics/reference-orbit';
+ 
+-// 軌道標識が指す参照軌道の記述。JSON の素の値だけで組むので、直列化された形としても
+-// そのまま使う(ARCHITECTURE R12)。型の正本は physics/reference-orbit.ts の ReferenceOrbit。
+-// - elements: 基準天体まわりの元期の平均軌道要素。bodyId は基準天体の id、epoch は
+-//   要素が位相を持つ基準時刻 [simTime s]。a [m]、e、i/raan/argPeriapsis [rad]、
+-//   meanAnomaly0 は元期の平均近点角 [rad]。
+-// - family: 系(主星 primaryId・副星 secondaryId)と族の1メンバー。phase0 は simTime=0 での
+-//   位相点の位相(メンバーの周期に対する経過割合 [0,1))。
+-export type OrbitSlotOrbit = ReferenceOrbit;
+-
+ // family 型だけを取り出す型(組み立て関数の返り値に使う)。
+-export type OrbitSlotFamilyOrbit = Extract<OrbitSlotOrbit, { readonly kind: 'family' }>;
++export type OrbitSlotFamilyOrbit = Extract<ReferenceOrbit, { readonly kind: 'family' }>;
+ 
+-// 軌道標識1件の直列化した形。
++// 軌道標識1件の直列化した形。orbit は参照軌道の記述(ReferenceOrbit)で、JSON の素の値だけで
++// 組むので直列化された形としてもそのまま使う(ARCHITECTURE R12)。
+ export interface SerializedOrbitSlot {
+   readonly id: string;
+   readonly name: string;
+-  readonly orbit: OrbitSlotOrbit;
++  readonly orbit: ReferenceOrbit;
+ }
+ 
+ // 軌道標識1件。実体ではない — 運動も接触も持たず、保持するのは参照軌道の記述と名前だけ。
+@@ -29,7 +21,7 @@ export class OrbitSlot {
+   public constructor(
+     public readonly id: string,
+     name: string,
+-    public readonly orbit: OrbitSlotOrbit,
++    public readonly orbit: ReferenceOrbit,
+   ) {
+     this.slotName = name;
+   }
+diff --git a/src/game/relic-catalog.ts b/src/game/relic-catalog.ts
+index 94651b26e..a27601eeb 100644
+--- a/src/game/relic-catalog.ts
++++ b/src/game/relic-catalog.ts
+@@ -2,7 +2,7 @@
+ // 発見の記録は stage-utils/relic-hunt.ts が持ち、セーブ枠へは launcher が書く。
+ import { semiMajorEccentricityFromApsides } from '../physics/elements';
+ import { DEG_TO_RAD } from '../math/angle';
+-import type { OrbitSlotOrbit } from './navigation/orbit-slot';
++import type { ReferenceOrbit } from '../physics/reference-orbit';
+ 
+ const KM = 1000;
+ 
+@@ -19,7 +19,7 @@ export interface RelicDefinition {
+   // 発見になる距離 [m]。
+   readonly discoverRange: number;
+   // 地球の半径 earthRadius [m] を受けて、参照軌道の記述を組む。
+-  readonly orbit: (earthRadius: number) => OrbitSlotOrbit;
++  readonly orbit: (earthRadius: number) => ReferenceOrbit;
+ }
+ 
+ // LAGEOS-1: 地球を回る近地点高度 5,860 km・遠地点高度 5,960 km・傾斜角 109.8° の軌道。
+diff --git a/src/game/stages/creative-stage-commands.ts b/src/game/stages/creative-stage-commands.ts
+index 0b6ec3877..485585471 100644
+--- a/src/game/stages/creative-stage-commands.ts
++++ b/src/game/stages/creative-stage-commands.ts
+@@ -2,7 +2,7 @@
+ import type { CommandQueue } from '../command-queue';
+ import type { ObjectPlacementSelection } from '../creative/object-placer-panel';
+ import type { KinematicState } from '../../physics/kinematic-state';
+-import type { OrbitSlotOrbit } from '../navigation/orbit-slot';
++import type { ReferenceOrbit } from '../../physics/reference-orbit';
+ import type { CreativeStage } from './creative-stage';
+ 
+ // クリエイティブステージの状態を外から変える命令。どれも受け付けるだけで、適用は次の進行の位相。
+@@ -26,7 +26,7 @@ export interface CreativeStageCommands {
+   // 検証を通った配置の指定から物体を作り、シミュレーション対象へ追加する。
+   placeObject(name: string, selection: ObjectPlacementSelection, state: KinematicState): void;
+   // 検証を通った配置の指定から軌道標識を作り、台帳へ追加する。
+-  placeOrbitSlot(name: string, orbit: OrbitSlotOrbit): void;
++  placeOrbitSlot(name: string, orbit: ReferenceOrbit): void;
+ }
+ 
+ // stage へのコマンドを queue へエンキューする実装を構築する。
+diff --git a/src/game/stages/creative-stage.ts b/src/game/stages/creative-stage.ts
+index 0f1d59943..6e2282e0c 100644
+--- a/src/game/stages/creative-stage.ts
++++ b/src/game/stages/creative-stage.ts
+@@ -19,7 +19,7 @@ import { creativeStageCommands, type CreativeStageCommands } from './creative-st
+ import { FREE_PLAY_STAGE_RULES } from './stage-rules';
+ import { queuedEventSink, type RunEventSink } from '../run-events';
+ import type { KinematicState } from '../../physics/kinematic-state';
+-import type { OrbitSlotOrbit } from '../navigation/orbit-slot';
++import type { ReferenceOrbit } from '../../physics/reference-orbit';
+ import type { CameraFrame } from '../../render/camera/camera-frame';
+ import type { SimSpeedManager } from '../dynamic/sim-speed-manager';
+ import type { PresentationStageAuthoring } from '../presentation-ports';
+@@ -231,7 +231,7 @@ export class CreativeStage extends Stage {
+   }
+ 
+   // 検証を通過した配置指定から軌道標識を作り、台帳へ追加して配置を記録する。
+-  public placeOrbitSlot(name: string, orbit: OrbitSlotOrbit): void {
++  public placeOrbitSlot(name: string, orbit: ReferenceOrbit): void {
+     const slot = this._orbitSlots.add(orbit, name);
+     this._dynamicSystem.events.record({ kind: 'objectPlaced', name: slot.name });
+   }
+-- 
+2.43.0
+

@@ -1,0 +1,129 @@
+From 310892bed6b9a6c78216a9409e14b2dccfbeb3f1 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sat, 19 Dec 2026 08:55:59 +0000
+Subject: [PATCH 33/82] =?UTF-8?q?refactor(math):=20=E7=B4=A0=E3=81=AE=20Ma?=
+ =?UTF-8?q?th.acos=20=E3=82=92=E7=AF=84=E5=9B=B2=E8=A8=BC=E6=98=8E?=
+ =?UTF-8?q?=E4=BB=98=E3=81=8D=E3=81=A7=20acosClamped=20=E3=81=B8=E5=AF=84?=
+ =?UTF-8?q?=E3=81=9B=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+quat の qSlerp と attitude の attitudeAlignError は clamp 中間変数を acosClamped へ畳んだ。qSlerp の小角度判定は素の cosine で行うが、閾値 0.9995 が 1 未満なので clamp 前後で判定は一致する。attitude の軸計算 s は qErr.w から直接組むが、|w|>1 では旧式も新式も max(0, ...) で 0 になる。earth-reference-orbits は臨界傾斜角の定数 1/√5 と、[-1,1] ガード通過後の cosInc を寄せた。stage-debug-load は mulberry32 の出力域 [0,1) から引数が [-1,1) に収まる。NaN・±Infinity・-0・境界値・任意ビット列・乱数を含む 1600057 件で旧式と Object.is 一致を実測した。orbit-form-fields の sunSyncInclinationDeg は altKm が無制限で、高度 20000km では cosI≈-14.25 となり旧式 NaN・新式 π と結果が変わるため残置する。雲モジュールの素の acos も雲トラック停止中のため触れていない。
+---
+ src/game/stages/stage-debug-load.ts   | 3 ++-
+ src/math/quat.ts                      | 8 +++-----
+ src/physics/attitude.ts               | 7 +++----
+ src/physics/earth-reference-orbits.ts | 5 +++--
+ 4 files changed, 11 insertions(+), 12 deletions(-)
+
+diff --git a/src/game/stages/stage-debug-load.ts b/src/game/stages/stage-debug-load.ts
+index 17db360f2..d0a791c7e 100644
+--- a/src/game/stages/stage-debug-load.ts
++++ b/src/game/stages/stage-debug-load.ts
+@@ -3,6 +3,7 @@ import { Stage, type SerializedStage, type StageDeps, STORY_EPOCH } from './stag
+ import {
+   DebrisPiece, DESTROY_FRAG_SIZE_MAX, DESTROY_FRAG_SIZE_MIN,
+ } from '../dynamic/entity/debris-piece';
++import { acosClamped } from '../../math/angle';
+ import { randomQuat } from '../../math/quat';
+ import { kinematicState } from '../../physics/kinematic-state';
+ import { mulberry32 } from '../../math/random';
+@@ -78,6 +79,6 @@ function randomOffset(rand: () => number, maxDist: number): Vec3 {
+   const min3 = PLACEMENT_MIN_DIST ** 3;
+   const dist = Math.cbrt(min3 + rand() * (maxDist ** 3 - min3));
+   const theta = rand() * Math.PI * 2;
+-  const phi = Math.acos(2 * rand() - 1);
++  const phi = acosClamped(2 * rand() - 1);
+   return v3(dist * Math.sin(phi) * Math.cos(theta), dist * Math.sin(phi) * Math.sin(theta), dist * Math.cos(phi));
+ }
+diff --git a/src/math/quat.ts b/src/math/quat.ts
+index 8a7f140de..74f53f44c 100644
+--- a/src/math/quat.ts
++++ b/src/math/quat.ts
+@@ -1,6 +1,7 @@
+ // クォータニオンの代数と、ベクトル/基底からの組み立て。回転そのものを表す道具で、
+ // 何を回すか(剛体・カメラ・座標系)は知らない。
+-import { clamp, lerp } from './scalar';
++import { acosClamped } from './angle';
++import { lerp } from './scalar';
+ import { type Vec3, cross, dot, lenSq, norm, v3 } from './vec3';
+ 
+ // 回転の基準となる局所基底。qFromForwardUp / qFromBasis が組む回転は、この3本を渡された
+@@ -72,9 +73,6 @@ export function qSlerp(a: Quat, b: Quat, t: number): Quat {
+     end = { x: -end.x, y: -end.y, z: -end.z, w: -end.w };
+     cosine = -cosine;
+   }
+-  // 丸め誤差で acos の定義域を出ないようにする。
+-  cosine = clamp(cosine, -1, 1);
+-
+   if (t === 0) return start;
+   if (t === 1) return end;
+ 
+@@ -88,7 +86,7 @@ export function qSlerp(a: Quat, b: Quat, t: number): Quat {
+     });
+   }
+ 
+-  const theta = Math.acos(cosine);
++  const theta = acosClamped(cosine);
+   const sinTheta = Math.sin(theta);
+   const startWeight = Math.sin((1 - t) * theta) / sinTheta;
+   const endWeight = Math.sin(t * theta) / sinTheta;
+diff --git a/src/physics/attitude.ts b/src/physics/attitude.ts
+index e6b448308..c89e3208d 100644
+--- a/src/physics/attitude.ts
++++ b/src/physics/attitude.ts
+@@ -1,7 +1,7 @@
+ // 剛体姿勢力学: クォータニオン + 機体座標系角速度をオイラーの運動方程式で積分。
+ // 非対称な慣性主軸を与えると中間軸まわりの回転が不安定化し、
+ // ジャニベコフ効果(デブリの周期的な反転)が自然に現れる。
+-import { clamp } from '../math/scalar';
++import { acosClamped } from '../math/angle';
+ import { type Vec3, add, addScaled, cross, len, scale, sub, v3, type SerializedVec3 } from '../math/vec3';
+ import { type Quat, qMul, qNormalize, qFromAxisAngle, qInvert, qRotate, qFromForwardUp } from '../math/quat';
+ 
+@@ -139,10 +139,9 @@ export function attitudeAlignError(desiredFwd: Vec3, desiredUp: Vec3, q: Quat):
+   const qCurInv = qInvert(q);
+   // ワールド系での誤差回転: qCurrent を qDesired へ重ねる回転
+   const qErr = qMul(qDesired, qCurInv);
+-  const w = clamp(qErr.w, -1, 1);
+-  let angle = 2 * Math.acos(w);
++  let angle = 2 * acosClamped(qErr.w);
+   if (angle > Math.PI) angle -= 2 * Math.PI;
+-  const s = Math.sqrt(Math.max(0, 1 - w * w));
++  const s = Math.sqrt(Math.max(0, 1 - qErr.w * qErr.w));
+   const axisWorld = s > 1e-6 ? v3(qErr.x / s, qErr.y / s, qErr.z / s) : v3(1, 0, 0);
+   const axisBody = qRotate(qCurInv, axisWorld);
+   return { angle, axisBody };
+diff --git a/src/physics/earth-reference-orbits.ts b/src/physics/earth-reference-orbits.ts
+index 3cd9a9ce2..2aeab4dbf 100644
+--- a/src/physics/earth-reference-orbits.ts
++++ b/src/physics/earth-reference-orbits.ts
+@@ -5,13 +5,14 @@ import {
+   meanMotionFromSemiMajor, orbitalElementsFromClassical, type OrbitalElements, semiMajorFromMeanMotion,
+   semiMajorFromPeriod,
+ } from './elements';
++import { acosClamped } from '../math/angle';
+ import type { CelestialBody } from './celestial-body';
+ 
+ // 太陽に対する昇交点の歳差が一致すべき角速度の基準となる回帰年 [s]。
+ const TROPICAL_YEAR_SEC = 365.2422 * 86400;
+ 
+ // 臨界傾斜角(近地点引数の長期摂動が止まる傾斜角、cos²i = 1/5) [deg]。モルニヤ・ツンドラ軌道が使う。
+-const CRITICAL_INCLINATION_DEG = (Math.acos(1 / Math.sqrt(5)) * 180) / Math.PI;
++const CRITICAL_INCLINATION_DEG = (acosClamped(1 / Math.sqrt(5)) * 180) / Math.PI;
+ const J2_MEAN_MOTION_ITERATIONS = 6;
+ 
+ // 円軌道の接触軌道要素で、ケプラー平均運動 nK と J2 の一次平均運動 nbar を結ぶ係数。
+@@ -47,7 +48,7 @@ function sunSynchronousElements(
+   cosInc = sunRate / finalPrecessionPerRad;
+   if (!(cosInc >= -1 && cosInc <= 1)) return null;
+   if (a <= planet.def.radius) return null; // 解の高度が地表以下(中心天体に埋まる非物理的な解)。
+-  const incDeg = (Math.acos(cosInc) * 180) / Math.PI;
++  const incDeg = (acosClamped(cosInc) * 180) / Math.PI;
+   return orbitalElementsFromClassical(
+     a, 0, incDeg, raanOffsetDeg, 0, planet, planet.stateAt(planetPivot));
+ }
+-- 
+2.43.0
+

@@ -1,0 +1,684 @@
+From 951837e95190151bef92b5110769aca61cdcc532 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sun, 20 Dec 2026 19:03:14 +0000
+Subject: [PATCH 51/82] =?UTF-8?q?refactor(game):=20=E5=BB=BA=E9=80=A0?=
+ =?UTF-8?q?=E3=83=91=E3=83=8D=E3=83=AB=E7=AD=89=E3=81=AE=E5=BE=8C=E4=BB=98?=
+ =?UTF-8?q?=E3=81=91=E3=82=B3=E3=83=BC=E3=83=AB=E3=83=90=E3=83=83=E3=82=AF?=
+ =?UTF-8?q?=E6=AC=84=E3=82=92=E6=9D=9F=E3=81=AE=E5=8F=97=E3=81=91=E6=B8=A1?=
+ =?UTF-8?q?=E3=81=97=E3=81=B8=E7=95=B3=E3=82=80?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+ShipConstructionPanel の20欄は、パネルがランを跨いで残り受け手の
+ShipConstruction がランごとに替わるためコンストラクタ注入にできず、
+ShipConstructionPanelCallbacks 束を bindCallbacks で付け外しする形に
+した。公開可変欄20本と ShipConstructionPanelPort の同20欄、dispose の
+個別 null 代入20行が消え、null の期間の挙動は従来どおり。
+
+OrbitalObjectPanel(4欄)と NavigationCommandWindow(3欄)は非公開の
+Callbacks 束を、OrbitAnalysisWindow(onClose)は単一コールバックを
+コンストラクタで受け取る形にした。いずれも生成直後に一度だけ代入
+される欄で、null の期間に呼ばれる経路は無かった。単なる転送だった
+箇所はコールバックをそのまま渡し、配線は生成箇所へ寄せた。
+テストの偽パネル3箇所へ bindCallbacks の空実装を足した。
+挙動は変えていない。
+---
+ src/game/hud/hud.ts                           |   2 +-
+ src/game/hud/orbit/orbit-analysis-window.ts   |   7 +-
+ src/game/hud/panels/orbital-object-panel.ts   |  33 +++--
+ .../hud/panels/ship-construction-panel.ts     |  73 ++++------
+ .../hud/windows/navigation-command-window.ts  |  21 ++-
+ src/game/navigation/navigation-command.ts     |  14 +-
+ src/game/pickable/map-picking.ts              |  41 +++---
+ src/game/ship/ship-construction-types.ts      |  26 ++++
+ src/game/ship/ship-construction.ts            | 137 +++++++-----------
+ tests/game/ship-construction-pointer.test.ts  |   1 +
+ tests/game/ship-construction.test.ts          |   2 +
+ 11 files changed, 176 insertions(+), 181 deletions(-)
+
+diff --git a/src/game/hud/hud.ts b/src/game/hud/hud.ts
+index 6c9a39d46..fde291b52 100644
+--- a/src/game/hud/hud.ts
++++ b/src/game/hud/hud.ts
+@@ -124,8 +124,8 @@ export class Hud implements HudLayers, Notifier {
+     }
+     const win = new OrbitAnalysisWindow(
+       ANALYSIS_WINDOW_OPEN_X, ANALYSIS_WINDOW_OPEN_Y, this.overlayManager,
++      () => { this.orbitAnalysisWindow = null; },
+     );
+-    win.onClose = () => { this.orbitAnalysisWindow = null; };
+     this.orbitAnalysisWindow = win;
+   }
+ 
+diff --git a/src/game/hud/orbit/orbit-analysis-window.ts b/src/game/hud/orbit/orbit-analysis-window.ts
+index d990b26c1..f5b9a4e72 100644
+--- a/src/game/hud/orbit/orbit-analysis-window.ts
++++ b/src/game/hud/orbit/orbit-analysis-window.ts
+@@ -43,12 +43,11 @@ export class OrbitAnalysisWindow {
+   // 直前に描いた操作対象。切り替わったフレームでタブの表示範囲を開き直す。
+   private drawnEntity: DynamicEntity | null = null;
+ 
+-  // ESC・外側クリック・✕ ボタンのどの経路で閉じても発火する。
+-  public onClose: (() => void) | null = null;
+-
+   // (clientX, clientY) にウィンドウを開き、高度タブを選んだ状態にする。
++  // onClose は ESC・外側クリック・✕ ボタンのどの経路で閉じても発火する。
+   public constructor(
+     clientX: number, clientY: number, overlayManager: OverlayManager,
++    onClose: () => void,
+   ) {
+     // ウィンドウの器。
+     injectOnce('orbit-analysis-window', STYLE);
+@@ -57,7 +56,7 @@ export class OrbitAnalysisWindow {
+       { title: '軌道分析', initiallyClipped: true, unclippedWindowGroup: UNCLIPPED_WINDOW_GROUP }, overlayManager,
+     );
+     this.win.element.classList.add('orbit-analysis');
+-    this.win.onClose = () => this.onClose?.();
++    this.win.onClose = onClose;
+ 
+     // 3タブを積み、選択中の1つだけが見える状態にする。
+     this.tabs = [this.altitudeTab, new ApproachTab(), new ProjectionTab()];
+diff --git a/src/game/hud/panels/orbital-object-panel.ts b/src/game/hud/panels/orbital-object-panel.ts
+index 89f0f38f4..e0b96c4e6 100644
+--- a/src/game/hud/panels/orbital-object-panel.ts
++++ b/src/game/hud/panels/orbital-object-panel.ts
+@@ -39,15 +39,19 @@ interface StationView {
+   readonly name: HTMLElement;
+ }
+ 
+-export class OrbitalObjectPanel {
++// パネル操作の受け手。対象は id で指す。
++interface OrbitalObjectPanelCallbacks {
+   // id の対象へマップ視点のフォーカスを移す。
+-  public onFocus: ((id: string) => void) | null = null;
++  readonly onFocus: (id: string) => void;
+   // id の自艦へフォーカスを移し、操作対象にする。
+-  public onControl: ((id: string) => void) | null = null;
++  readonly onControl: (id: string) => void;
+   // id の対象をターゲットに設定/解除する。
+-  public onNavTarget: ((id: string) => void) | null = null;
++  readonly onNavTarget: (id: string) => void;
+   // id の対象のプロパティウィンドウを画面座標 (clientX, clientY) に開く。
+-  public onSelectRight: ((id: string, clientX: number, clientY: number) => void) | null = null;
++  readonly onSelectRight: (id: string, clientX: number, clientY: number) => void;
++}
++
++export class OrbitalObjectPanel {
+ 
+   private readonly panel: HTMLElement;
+   private readonly body: HTMLElement;
+@@ -74,7 +78,10 @@ export class OrbitalObjectPanel {
+   private lastFocusId: string | null = null;
+ 
+   // 見出し・路線図・軌道図・札・検索面を組んで root の右レールへ置く。隠した状態で始まる。
+-  public constructor(root: HTMLElement, collapse: PanelCollapse, private readonly bodies: CelestialBodies) {
++  public constructor(
++    root: HTMLElement, collapse: PanelCollapse, private readonly bodies: CelestialBodies,
++    private readonly callbacks: OrbitalObjectPanelCallbacks,
++  ) {
+     injectOnce('orbital-object-panel', ORBITAL_OBJECT_PANEL_STYLE);
+     this.panel = document.createElement('div');
+     this.panel.id = 'hud-orbital-objects';
+@@ -137,9 +144,9 @@ export class OrbitalObjectPanel {
+     this.diagram.append(this.rings, this.center.element, this.centerName);
+ 
+     this.card = new OrbitalObjectCard(this.actions, {
+-      target: (id) => this.onNavTarget?.(id),
+-      control: (id) => this.onControl?.(id),
+-      detail: (id, x, y) => this.onSelectRight?.(id, x, y),
++      target: (id) => this.callbacks.onNavTarget(id),
++      control: (id) => this.callbacks.onControl(id),
++      detail: (id, x, y) => this.callbacks.onSelectRight(id, x, y),
+       closeBundle: () => { this.openBundleId = null; },
+     });
+     this.chartView.append(this.strip, kinds, this.diagram, this.card.element);
+@@ -207,9 +214,9 @@ export class OrbitalObjectPanel {
+ 
+   private readonly handlers: ObjectKeyHandlers = {
+     focus: (id) => this.pick(id),
+-    target: (id) => this.onNavTarget?.(id),
+-    detail: (id, x, y) => this.onSelectRight?.(id, x, y),
+-    control: (id) => this.onControl?.(id),
++    target: (id) => this.callbacks.onNavTarget(id),
++    detail: (id, x, y) => this.callbacks.onSelectRight(id, x, y),
++    control: (id) => this.callbacks.onControl(id),
+   };
+ 
+   // 中心天体の記号は系が変わっても同じ要素を使うので、操作する id はその時点の中心を引く。
+@@ -219,7 +226,7 @@ export class OrbitalObjectPanel {
+ 
+   // id の対象へフォーカスを移す。検索中なら図へ戻る。
+   private pick(id: string): void {
+-    this.onFocus?.(id);
++    this.callbacks.onFocus(id);
+     if (this.search.isOpen) this.closeSearch();
+   }
+ 
+diff --git a/src/game/hud/panels/ship-construction-panel.ts b/src/game/hud/panels/ship-construction-panel.ts
+index e1297e486..174d0f317 100644
+--- a/src/game/hud/panels/ship-construction-panel.ts
++++ b/src/game/hud/panels/ship-construction-panel.ts
+@@ -11,7 +11,7 @@ import {
+ } from './ship-construction-format';
+ import { hiddenShipConstructionModel } from '../../ship/ship-construction-types';
+ import type {
+-  ConstructionCardDragEvent, ConstructionRole, ShipConstructionPanelModel,
++  ConstructionRole, ShipConstructionPanelCallbacks, ShipConstructionPanelModel,
+ } from '../../ship/ship-construction-types';
+ import type { HudEls, HudElId } from '../hud-els';
+ import type { ConstructionMetricUnit } from './ship-construction-format';
+@@ -43,26 +43,13 @@ const STATE_PANE_ITEMS: readonly (readonly [StatePane, string])[] = [
+ 
+ export class ShipConstructionPanel {
+   public get element(): HTMLElement { return this.panel; }
+-  public onSelectionChange: ((definitionId: string) => void) | null = null;
+-  public onBlueprintHold: ((blueprintId: string) => void) | null = null;
+-  public onCardDrag: ((event: ConstructionCardDragEvent) => void) | null = null;
+-  public onBlueprintRename: ((id: string, name: string) => void) | null = null;
+-  public onBlueprintDelete: ((id: string) => void) | null = null;
+-  public onSlotChange: ((slotId: string) => void) | null = null;
+-  public onPlace: (() => void) | null = null;
+-  public onRemove: (() => void) | null = null;
+-  public onDuplicate: (() => void) | null = null;
+-  public onReattach: (() => void) | null = null;
+-  public onRelease: (() => void) | null = null;
+-  public onRotate: ((delta: 1 | -1) => void) | null = null;
+-  public onSwapEnds: (() => void) | null = null;
+-  public onCycleSymmetry: (() => void) | null = null;
+-  public onFocus: (() => void) | null = null;
+-  public onUndo: (() => void) | null = null;
+-  public onRedo: (() => void) | null = null;
+-  public onJumpHistory: ((index: number) => void) | null = null;
+-  public onFinish: (() => void) | null = null;
+-  public onDiscard: (() => void) | null = null;
++  // 操作の受け手。ランごとに差し替わり、ランが無い間は null。
++  private callbacks: ShipConstructionPanelCallbacks | null = null;
++
++  // 操作の受け手を付け替える。null で外す。
++  public bindCallbacks(callbacks: ShipConstructionPanelCallbacks | null): void {
++    this.callbacks = callbacks;
++  }
+ 
+   private readonly panel: HTMLElement;
+   private readonly shipName: HTMLElement;
+@@ -134,11 +121,11 @@ export class ShipConstructionPanel {
+       els.get('construction-category-tabs'),
+       els.get('construction-module-cards'),
+       {
+-        onSelectModule: (definitionId) => this.onSelectionChange?.(definitionId),
+-        onSelectBlueprint: (blueprintId) => this.onBlueprintHold?.(blueprintId),
+-        onRenameBlueprint: (id, name) => this.onBlueprintRename?.(id, name),
+-        onDeleteBlueprint: (id) => this.onBlueprintDelete?.(id),
+-        onCardDrag: (event) => this.onCardDrag?.(event),
++        onSelectModule: (definitionId) => this.callbacks?.onSelectionChange(definitionId),
++        onSelectBlueprint: (blueprintId) => this.callbacks?.onBlueprintHold(blueprintId),
++        onRenameBlueprint: (id, name) => this.callbacks?.onBlueprintRename(id, name),
++        onDeleteBlueprint: (id) => this.callbacks?.onBlueprintDelete(id),
++        onCardDrag: (event) => this.callbacks?.onCardDrag(event),
+       },
+     );
+ 
+@@ -151,23 +138,23 @@ export class ShipConstructionPanel {
+ 
+     // 3D の下の手元バー。状態の言い切りと、手持ちの間に効く操作と視点操作を持つ。
+     this.hand = new ShipConstructionHand(els, {
+-      onPlace: () => this.onPlace?.(),
+-      onRelease: () => this.onRelease?.(),
+-      onRotate: (delta) => this.onRotate?.(delta),
+-      onSwapEnds: () => this.onSwapEnds?.(),
+-      onCycleSymmetry: () => this.onCycleSymmetry?.(),
+-      onFocus: () => this.onFocus?.(),
++      onPlace: () => this.callbacks?.onPlace(),
++      onRelease: () => this.callbacks?.onRelease(),
++      onRotate: (delta) => this.callbacks?.onRotate(delta),
++      onSwapEnds: () => this.callbacks?.onSwapEnds(),
++      onCycleSymmetry: () => this.callbacks?.onCycleSymmetry(),
++      onFocus: () => this.callbacks?.onFocus(),
+     });
+ 
+     // 選んだモジュールの脇へ追従する操作メニュー。marker レイヤの子として組む。
+     const menuLayer = this.panel.closest('#hud')?.querySelector<HTMLElement>('#hud-layer-marker')
+       ?? this.panel;
+     this.selectionMenu = new ShipConstructionSelectionMenu(menuLayer, {
+-      onRotate: (delta) => this.onRotate?.(delta),
+-      onSwapEnds: () => this.onSwapEnds?.(),
+-      onReattach: () => this.onReattach?.(),
+-      onRemove: () => this.onRemove?.(),
+-      onDuplicate: () => this.onDuplicate?.(),
++      onRotate: (delta) => this.callbacks?.onRotate(delta),
++      onSwapEnds: () => this.callbacks?.onSwapEnds(),
++      onReattach: () => this.callbacks?.onReattach(),
++      onRemove: () => this.callbacks?.onRemove(),
++      onDuplicate: () => this.callbacks?.onDuplicate(),
+     });
+ 
+     // 右ペインの表示切替タブとその本文。
+@@ -182,14 +169,14 @@ export class ShipConstructionPanel {
+ 
+     // 履歴の取り消し・やり直し。
+     const historyActions = els.get('construction-history-actions');
+-    this.undo = new Button('取り消し', () => this.onUndo?.(), undefined, 'secondary', K.constructionUndo.label);
+-    this.redo = new Button('やり直し', () => this.onRedo?.(), undefined, 'secondary', K.constructionRedo.label);
++    this.undo = new Button('取り消し', () => this.callbacks?.onUndo(), undefined, 'secondary', K.constructionUndo.label);
++    this.redo = new Button('やり直し', () => this.callbacks?.onRedo(), undefined, 'secondary', K.constructionRedo.label);
+     historyActions.append(this.undo.element, this.redo.element);
+ 
+     // 建造の締めくくり。タブによらず下端に常に見える。
+     const closeActions = els.get('construction-close-actions');
+-    this.finish = new Button('建造終了', () => this.onFinish?.(), undefined, 'primary', K.pauseMenu.label);
+-    this.discard = new Button('変更をすべて取り消す', () => this.onDiscard?.(), undefined, 'secondary');
++    this.finish = new Button('建造終了', () => this.callbacks?.onFinish(), undefined, 'primary', K.pauseMenu.label);
++    this.discard = new Button('変更をすべて取り消す', () => this.callbacks?.onDiscard(), undefined, 'secondary');
+     const destructive = document.createElement('div');
+     destructive.className = 'construction-destructive-actions';
+     destructive.appendChild(this.discard.element);
+@@ -284,7 +271,7 @@ export class ShipConstructionPanel {
+       this.slotList.replaceChildren();
+       this.slotButtons.clear();
+       for (const slot of model.targets) {
+-        const button = new Button(slot.label, () => this.onSlotChange?.(slot.id), undefined, 'dense');
++        const button = new Button(slot.label, () => this.callbacks?.onSlotChange(slot.id), undefined, 'dense');
+         button.element.classList.add('construction-slot-button');
+         button.element.dataset['valid'] = String(slot.valid);
+         button.element.title = slot.reason ?? 'この取り付け先を選ぶ';
+@@ -314,7 +301,7 @@ export class ShipConstructionPanel {
+       // 新しい操作が先頭に来るよう逆順で並べる。
+       for (let index = model.history.names.length - 1; index >= 0; index--) {
+         const position = index;
+-        const button = new Button(model.history.names[index] ?? '', () => this.onJumpHistory?.(position), undefined, 'dense');
++        const button = new Button(model.history.names[index] ?? '', () => this.callbacks?.onJumpHistory(position), undefined, 'dense');
+         button.element.classList.add('construction-history-item');
+         this.historyList.appendChild(button.element);
+         this.historyButtons.push(button);
+diff --git a/src/game/hud/windows/navigation-command-window.ts b/src/game/hud/windows/navigation-command-window.ts
+index 91dbdc651..658b524fc 100644
+--- a/src/game/hud/windows/navigation-command-window.ts
++++ b/src/game/hud/windows/navigation-command-window.ts
+@@ -31,12 +31,16 @@ const STYLE = `
+ #hud .navigation-command-message { color: var(--text-dim); font-size: var(--font-xs); padding: var(--space-2); }
+ `;
+ 
+-export class NavigationCommandWindow {
++// ウィンドウ操作の受け手。
++interface NavigationCommandWindowCallbacks {
+   // 候補行が選ばれたときに呼ぶ。
+-  public onChoose: ((candidate: TransferCandidate) => void) | null = null;
++  readonly onChoose: (candidate: TransferCandidate) => void;
+   // Δv 上限の確定または「再求解」で呼ぶ。null は上限なし。
+-  public onSolve: ((maxDeltaV: number | null) => void) | null = null;
+-  public onClose: (() => void) | null = null;
++  readonly onSolve: (maxDeltaV: number | null) => void;
++  readonly onClose: () => void;
++}
++
++export class NavigationCommandWindow {
+ 
+   private readonly win: DraggableWindow;
+   private readonly deltaVInput: ValueInput;
+@@ -47,6 +51,7 @@ export class NavigationCommandWindow {
+   public constructor(
+     overlayManager: OverlayManager,
+     targetName: string, shipName: string, maxDeltaV: number | null,
++    private readonly callbacks: NavigationCommandWindowCallbacks,
+   ) {
+     injectOnce('navigation-command-window', STYLE);
+     this.win = new DraggableWindow(
+@@ -58,7 +63,7 @@ export class NavigationCommandWindow {
+       overlayManager,
+     );
+     this.win.element.classList.add('navigation-command');
+-    this.win.onClose = () => this.onClose?.();
++    this.win.onClose = callbacks.onClose;
+ 
+     const body = document.createElement('div');
+     body.className = 'navigation-command-body';
+@@ -70,11 +75,11 @@ export class NavigationCommandWindow {
+     constraint.appendChild(label);
+     this.deltaVInput = new ValueInput(
+       { type: 'number', min: 0, step: 10, placeholder: '無制限' },
+-      () => this.onSolve?.(this.deltaVLimit()),
++      () => this.callbacks.onSolve(this.deltaVLimit()),
+     );
+     this.deltaVInput.setValue(maxDeltaV === null ? '' : String(Math.round(maxDeltaV)));
+     constraint.appendChild(this.deltaVInput.element);
+-    const resolveButton = new Button('再求解', () => this.onSolve?.(this.deltaVLimit()), undefined, ['dense', 'secondary']);
++    const resolveButton = new Button('再求解', () => this.callbacks.onSolve(this.deltaVLimit()), undefined, ['dense', 'secondary']);
+     constraint.appendChild(resolveButton.element);
+     body.appendChild(constraint);
+ 
+@@ -116,7 +121,7 @@ export class NavigationCommandWindow {
+       dv.className = 'navcmd-dv';
+       dv.textContent = `Δv ${fmtSpeed(candidate.deltaV)} · 燃焼${candidate.nodes.length}回`;
+       row.append(method, times, dv);
+-      row.addEventListener('click', () => this.onChoose?.(candidate));
++      row.addEventListener('click', () => this.callbacks.onChoose(candidate));
+       this.list.appendChild(row);
+     }
+   }
+diff --git a/src/game/navigation/navigation-command.ts b/src/game/navigation/navigation-command.ts
+index 3f0700682..3566d6a34 100644
+--- a/src/game/navigation/navigation-command.ts
++++ b/src/game/navigation/navigation-command.ts
+@@ -109,13 +109,15 @@ export class NavigationCommand {
+     this.deltaVLimit = goal.maxDeltaV;
+     this.window = new NavigationCommandWindow(
+       this.overlayManager, targetName, ship.name, inputValue,
++      {
++        onSolve: (maxDeltaV) => {
++          this.deltaVLimit = maxDeltaV;
++          this.solve();
++        },
++        onChoose: (candidate) => this.apply(candidate),
++        onClose: () => this.clear(),
++      },
+     );
+-    this.window.onSolve = (maxDeltaV) => {
+-      this.deltaVLimit = maxDeltaV;
+-      this.solve();
+-    };
+-    this.window.onChoose = (candidate) => this.apply(candidate);
+-    this.window.onClose = () => this.clear();
+     this.solve();
+   }
+ 
+diff --git a/src/game/pickable/map-picking.ts b/src/game/pickable/map-picking.ts
+index 2043f5840..2fb0380b9 100644
+--- a/src/game/pickable/map-picking.ts
++++ b/src/game/pickable/map-picking.ts
+@@ -53,7 +53,27 @@ export class MapPicking {
+     private readonly controlCommands: ControlSelectionCommands,
+     private readonly displayWindowController: Pick<DisplayWindowController, 'current'>,
+   ) {
+-    this.objectPanel = new OrbitalObjectPanel(hud.mapRoot, hud.panelCollapse, celestialBodies);
++    // パネルからは、マップ上で隠れている対象でも id で操作できる(SPEC/MAP.md「軌道物体パネル」)。
++    // 押しただけでは操作対象を切り替えず、切り替えは onControl だけが行う。
++    this.objectPanel = new OrbitalObjectPanel(hud.mapRoot, hud.panelCollapse, celestialBodies, {
++      onFocus: (id) => {
++        this.focusOnly(id, this.findListPickable(id));
++      },
++      onControl: (id) => {
++        this.focusTarget(id, this.findListPickable(id));
++      },
++      onNavTarget: (id) => {
++        const target = this.findListPickable(id);
++        if (target && this.navTargetPresenter.canTarget(
++          id, this.roster, this.celestialBodies, this.displayWindowController.current.simTime)) {
++          this.navTargetCommands.toggle(id, target.name);
++        }
++      },
++      onSelectRight: (id, clientX, clientY) => {
++        const target = this.findListPickable(id);
++        if (target) this.objectWindows.open(clientX, clientY, target);
++      },
++    });
+     this.orbitLineWindows = new OrbitLineWindows(
+       hud, linePickables, pickables,
+       (id, name) => {
+@@ -62,25 +82,6 @@ export class MapPicking {
+       },
+       (clientX, clientY, target) => this.objectWindows.open(clientX, clientY, target),
+     );
+-    // パネルからは、マップ上で隠れている対象でも id で操作できる(SPEC/MAP.md「軌道物体パネル」)。
+-    // 押しただけでは操作対象を切り替えず、切り替えは onControl だけが行う。
+-    this.objectPanel.onFocus = (id) => {
+-      this.focusOnly(id, this.findListPickable(id));
+-    };
+-    this.objectPanel.onControl = (id) => {
+-      this.focusTarget(id, this.findListPickable(id));
+-    };
+-    this.objectPanel.onNavTarget = (id) => {
+-      const target = this.findListPickable(id);
+-      if (target && this.navTargetPresenter.canTarget(
+-        id, this.roster, this.celestialBodies, this.displayWindowController.current.simTime)) {
+-        this.navTargetCommands.toggle(id, target.name);
+-      }
+-    };
+-    this.objectPanel.onSelectRight = (id, clientX, clientY) => {
+-      const target = this.findListPickable(id);
+-      if (target) this.objectWindows.open(clientX, clientY, target);
+-    };
+   }
+ 
+   // パネルが指す id から被選択物を引く。見つからなければ null。
+diff --git a/src/game/ship/ship-construction-types.ts b/src/game/ship/ship-construction-types.ts
+index 6d6e2a06b..969512da3 100644
+--- a/src/game/ship/ship-construction-types.ts
++++ b/src/game/ship/ship-construction-types.ts
+@@ -163,6 +163,32 @@ export interface ConstructionConfirmationPort {
+   close(): void;
+ }
+ 
++// 建造パネルの操作の受け手。パネルはランを跨いで残り、受け手はランごとに
++// 差し替わるため、束ごと付け外しする。
++export interface ShipConstructionPanelCallbacks {
++  readonly onSelectionChange: (definitionId: string) => void;
++  readonly onBlueprintHold: (blueprintId: string) => void;
++  readonly onCardDrag: (event: ConstructionCardDragEvent) => void;
++  readonly onBlueprintRename: (id: string, name: string) => void;
++  readonly onBlueprintDelete: (id: string) => void;
++  readonly onSlotChange: (slotId: string) => void;
++  readonly onPlace: () => void;
++  readonly onRemove: () => void;
++  readonly onDuplicate: () => void;
++  // 「付け替える」。選択中の先端部を手持ちにする。
++  readonly onReattach: () => void;
++  readonly onRelease: () => void;
++  readonly onRotate: (delta: 1 | -1) => void;
++  readonly onSwapEnds: () => void;
++  readonly onCycleSymmetry: () => void;
++  readonly onFocus: () => void;
++  readonly onUndo: () => void;
++  readonly onRedo: () => void;
++  readonly onJumpHistory: (index: number) => void;
++  readonly onFinish: () => void;
++  readonly onDiscard: () => void;
++}
++
+ // 閉じた建造パネルへ同期する、何も持たない表示モデル。
+ export function hiddenShipConstructionModel(): ShipConstructionPanelModel {
+   return {
+diff --git a/src/game/ship/ship-construction.ts b/src/game/ship/ship-construction.ts
+index 83110500c..1ecdc5f72 100644
+--- a/src/game/ship/ship-construction.ts
++++ b/src/game/ship/ship-construction.ts
+@@ -30,7 +30,8 @@ import {
+   type ConstructionCardDrag, type ConstructionCardDragEvent,
+   type ConstructionConfirmationPort, type ConstructionDeniedRecord,
+   type ConstructionHeld, type ConstructionHistoryView, type ConstructionOperationRecord,
+-  type ConstructionSymmetry, type ShipConstructionPanelModel,
++  type ConstructionSymmetry, type ShipConstructionPanelCallbacks,
++  type ShipConstructionPanelModel,
+ } from './ship-construction-types';
+ import type { ShipBlueprintShelf } from './ship-blueprint';
+ import {
+@@ -59,27 +60,8 @@ interface ConstructionSession {
+ 
+ export interface ShipConstructionPanelPort {
+   readonly element: { contains(target: Node): boolean };
+-  onSelectionChange: ((definitionId: string) => void) | null;
+-  onBlueprintHold: ((blueprintId: string) => void) | null;
+-  onCardDrag: ((event: ConstructionCardDragEvent) => void) | null;
+-  onBlueprintRename: ((id: string, name: string) => void) | null;
+-  onBlueprintDelete: ((id: string) => void) | null;
+-  onSlotChange: ((slotId: string) => void) | null;
+-  onPlace: (() => void) | null;
+-  onRemove: (() => void) | null;
+-  onDuplicate: (() => void) | null;
+-  // 「付け替える」。選択中の先端部を手持ちにする。
+-  onReattach: (() => void) | null;
+-  onRelease: (() => void) | null;
+-  onRotate: ((delta: 1 | -1) => void) | null;
+-  onSwapEnds: (() => void) | null;
+-  onCycleSymmetry: (() => void) | null;
+-  onFocus: (() => void) | null;
+-  onUndo: (() => void) | null;
+-  onRedo: (() => void) | null;
+-  onJumpHistory: ((index: number) => void) | null;
+-  onFinish: (() => void) | null;
+-  onDiscard: (() => void) | null;
++  // 操作の受け手を付け替える。null で外す。
++  bindCallbacks(callbacks: ShipConstructionPanelCallbacks | null): void;
+   // カタログの表示カテゴリをタブの並び順の index で選ぶ。
+   selectCatalogCategory(index: number): void;
+   sync(model: ShipConstructionPanelModel): void;
+@@ -133,49 +115,51 @@ export class ShipConstruction implements OverlayHandle {
+     this.commandOps = new ShipConstructionCommands(commands, notifier, confirmation, this);
+     this.blueprintOps = new ShipConstructionBlueprints(blueprints, events, confirmation, this.commandOps, this);
+     // パネルの操作を建造の各操作へ繋ぐ。
+-    panel.onSelectionChange = (definitionId) => {
+-      if (this.heldValue?.kind === 'catalog' && this.heldValue.definitionId === definitionId) {
+-        this.release();
+-      } else {
+-        this.hold({ kind: 'catalog', definitionId });
+-      }
+-      this.syncPanel();
+-    };
+-    panel.onBlueprintHold = (blueprintId) => {
+-      if (this.blueprintOps.heldBlueprintId === blueprintId && this.heldValue !== null) {
+-        this.release();
+-      } else {
+-        this.holdBlueprint(blueprintId);
+-      }
+-    };
+-    panel.onCardDrag = (event) => this.noteCardDrag(event);
+-    panel.onBlueprintRename = (id, name) => this.renameBlueprint(id, name);
+-    panel.onBlueprintDelete = (id) => this.deleteBlueprint(id);
+-    panel.onSlotChange = (slotId) => {
+-      this.setPointedTarget(slotId);
+-      this.syncPanel();
+-    };
+-    panel.onPlace = () => {
+-      // 手持ちが無く選択中のモジュールがあるとき、配置は付け替えとして働く。
+-      if (this.heldValue !== null) this.placeAt();
+-      else if (this.selectedId !== null && this.pointedId !== null) {
+-        this.moveSelectedTo(this.pointedId);
+-      }
+-      this.syncPanel();
+-    };
+-    panel.onRemove = () => this.removeSelected();
+-    panel.onDuplicate = () => this.duplicateSelected();
+-    panel.onReattach = () => this.holdSelectedPiece();
+-    panel.onRelease = () => this.release();
+-    panel.onRotate = (delta) => this.rotate(delta);
+-    panel.onSwapEnds = () => this.swapEnds();
+-    panel.onCycleSymmetry = () => this.cycleSymmetry();
+-    panel.onFocus = () => this.focus();
+-    panel.onUndo = () => this.undo();
+-    panel.onRedo = () => this.redo();
+-    panel.onJumpHistory = (index) => this.jumpToHistory(index);
+-    panel.onFinish = () => this.close();
+-    panel.onDiscard = () => this.revertAll();
++    panel.bindCallbacks({
++      onSelectionChange: (definitionId) => {
++        if (this.heldValue?.kind === 'catalog' && this.heldValue.definitionId === definitionId) {
++          this.release();
++        } else {
++          this.hold({ kind: 'catalog', definitionId });
++        }
++        this.syncPanel();
++      },
++      onBlueprintHold: (blueprintId) => {
++        if (this.blueprintOps.heldBlueprintId === blueprintId && this.heldValue !== null) {
++          this.release();
++        } else {
++          this.holdBlueprint(blueprintId);
++        }
++      },
++      onCardDrag: (event) => this.noteCardDrag(event),
++      onBlueprintRename: (id, name) => this.renameBlueprint(id, name),
++      onBlueprintDelete: (id) => this.deleteBlueprint(id),
++      onSlotChange: (slotId) => {
++        this.setPointedTarget(slotId);
++        this.syncPanel();
++      },
++      onPlace: () => {
++        // 手持ちが無く選択中のモジュールがあるとき、配置は付け替えとして働く。
++        if (this.heldValue !== null) this.placeAt();
++        else if (this.selectedId !== null && this.pointedId !== null) {
++          this.moveSelectedTo(this.pointedId);
++        }
++        this.syncPanel();
++      },
++      onRemove: () => this.removeSelected(),
++      onDuplicate: () => this.duplicateSelected(),
++      onReattach: () => this.holdSelectedPiece(),
++      onRelease: () => this.release(),
++      onRotate: (delta) => this.rotate(delta),
++      onSwapEnds: () => this.swapEnds(),
++      onCycleSymmetry: () => this.cycleSymmetry(),
++      onFocus: () => this.focus(),
++      onUndo: () => this.undo(),
++      onRedo: () => this.redo(),
++      onJumpHistory: (index) => this.jumpToHistory(index),
++      onFinish: () => this.close(),
++      onDiscard: () => this.revertAll(),
++    });
+   }
+ 
+   public get active(): boolean { return this.current !== null; }
+@@ -745,27 +729,8 @@ export class ShipConstruction implements OverlayHandle {
+   // ランを畳むための終了なので、建造費の支払いや組立時間の経過はしない。
+   public dispose(): void {
+     this.teardownSession();
+-    // パネルがセッションの callback を握り続けないよう、すべて外す。
+-    this.panel.onSelectionChange = null;
+-    this.panel.onBlueprintHold = null;
+-    this.panel.onCardDrag = null;
+-    this.panel.onBlueprintRename = null;
+-    this.panel.onBlueprintDelete = null;
+-    this.panel.onSlotChange = null;
+-    this.panel.onPlace = null;
+-    this.panel.onRemove = null;
+-    this.panel.onDuplicate = null;
+-    this.panel.onReattach = null;
+-    this.panel.onRelease = null;
+-    this.panel.onRotate = null;
+-    this.panel.onSwapEnds = null;
+-    this.panel.onCycleSymmetry = null;
+-    this.panel.onFocus = null;
+-    this.panel.onUndo = null;
+-    this.panel.onRedo = null;
+-    this.panel.onJumpHistory = null;
+-    this.panel.onFinish = null;
+-    this.panel.onDiscard = null;
++    // パネルがセッションの callback を握り続けないよう、外す。
++    this.panel.bindCallbacks(null);
+   }
+ 
+   // ---- 内部の導出 ----
+diff --git a/tests/game/ship-construction-pointer.test.ts b/tests/game/ship-construction-pointer.test.ts
+index 610e86d98..d86634cda 100644
+--- a/tests/game/ship-construction-pointer.test.ts
++++ b/tests/game/ship-construction-pointer.test.ts
+@@ -340,6 +340,7 @@ export function register(): void {
+       queue,
+       {
+         element: { contains: () => false },
++        bindCallbacks: () => {},
+         selectCatalogCategory: () => {},
+         sync: () => {},
+       } as unknown as ShipConstructionPanelPort,
+diff --git a/tests/game/ship-construction.test.ts b/tests/game/ship-construction.test.ts
+index f403204a2..28ea88586 100644
+--- a/tests/game/ship-construction.test.ts
++++ b/tests/game/ship-construction.test.ts
+@@ -82,6 +82,7 @@ function createConstruction(
+     queue,
+     {
+       element: { contains: () => false },
++      bindCallbacks: () => {},
+       selectCatalogCategory: () => {},
+       sync: (model: ShipConstructionPanelModel) => { lastModel = model; },
+     } as unknown as ShipConstructionPanelPort,
+@@ -574,6 +575,7 @@ export function register(): void {
+       new CommandQueue(),
+       {
+         element: { contains: () => false },
++        bindCallbacks: () => {},
+         selectCatalogCategory: () => {},
+         sync: () => {},
+       } as unknown as ShipConstructionPanelPort,
+-- 
+2.43.0
+

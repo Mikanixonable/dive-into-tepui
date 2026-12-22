@@ -1,0 +1,63 @@
+From 205f34196c66ca519d80b03aef3e3f23dbca604e Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Thu, 17 Dec 2026 02:59:04 +0000
+Subject: [PATCH 07/82] =?UTF-8?q?refactor(ship):=20=E5=8F=82=E7=85=A7?=
+ =?UTF-8?q?=E3=82=BC=E3=83=AD=E3=81=AE=20repairDockedAssembly=20=E9=87=8D?=
+ =?UTF-8?q?=E8=A4=87=E5=AE=9A=E7=BE=A9=E3=82=92=E9=99=A4=E5=8E=BB=E3=81=99?=
+ =?UTF-8?q?=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+ship-connection-rules に残っていた repairDockedAssembly は
+src/tests のどこからも参照されておらず、実働の定義は
+ship-repair 側にある(modular-ship-connection-operations と
+tests/game/ship-repair.test.ts がそちらを参照する)。
+両者は等価で、ship-repair 側は冒頭の dock 検査を
+assertRepairableDock へ切り出しただけで、検査の順序・例外文言・
+HP 回復のループは同一である。死んだ重複定義とそのコメントを
+除去し、冒頭コメントの責務表記から「修理」を外した。
+src は 1 ファイル +1/-23 行(net -22 行)。挙動は不変。
+---
+ src/game/ship/ship-connection-rules.ts | 24 +-----------------------
+ 1 file changed, 1 insertion(+), 23 deletions(-)
+
+diff --git a/src/game/ship/ship-connection-rules.ts b/src/game/ship/ship-connection-rules.ts
+index 49ce96896..caf69a903 100644
+--- a/src/game/ship/ship-connection-rules.ts
++++ b/src/game/ship/ship-connection-rules.ts
+@@ -1,4 +1,4 @@
+-// 接舷・分離・修理の可否判定と、その物理量の純粋な規則。
++// 接舷・分離の可否判定と、その物理量の純粋な規則。
+ // 命令の適用は modular-ship-connection-operations が担う。
+ import { LOCAL_FORWARD, qMul, qRotate, type Quat } from '../../math/quat';
+ import { clamp } from '../../math/scalar';
+@@ -136,25 +136,3 @@ export function decoupledMasses(split: ShipDecouplingSplit): { readonly retained
+   if (retained === null || detached === null) throw new Error('decoupling produced an empty assembly');
+   return { retained: retained.mass.totalMass, detached: detached.mass.totalMass };
+ }
+-
+-// 接舷済み船体を、指定接舷部から一括修理する。
+-
+-/** 健全かつ接続済みの dock から、統合船体の全 module HP を即時回復する。 */
+-export function repairDockedAssembly(assembly: ShipAssembly, dockId: string): number {
+-  const dock = assembly.module(dockId);
+-  if (dock?.kind !== 'dock') {
+-    throw new Error(`not a docking module: ${dockId}`);
+-  }
+-  if (dock.hp <= 0) throw new Error(`docking module is destroyed: ${dockId}`);
+-  if (!assembly.isDockingPortOccupied(dockId)) throw new Error(`docking module is not connected: ${dockId}`);
+-  let repaired = 0;
+-  for (const module of assembly.modules) {
+-    const definition = assembly.definition(module.id);
+-    if (definition === null) throw new Error(`missing ship module definition: ${module.id}`);
+-    const maxHp = definition.maxHp;
+-    repaired += Math.max(0, maxHp - module.hp);
+-    assembly.setHp(module.id, maxHp);
+-  }
+-  return repaired;
+-}
+-
+-- 
+2.43.0
+

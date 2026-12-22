@@ -1,0 +1,138 @@
+From 27845a40ea9bdb810b7e4967b3be9e304b936d21 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Tue, 22 Dec 2026 02:58:32 +0000
+Subject: [PATCH 69/82] =?UTF-8?q?refactor:=20=E3=82=A4=E3=83=B3=E3=83=A9?=
+ =?UTF-8?q?=E3=82=A4=E3=83=B3=E7=AF=84=E5=9B=B2=E4=B9=B1=E6=95=B06?=
+ =?UTF-8?q?=E7=AE=87=E6=89=80=E3=82=92=20randIn=20=E3=81=B8=E9=9B=86?=
+ =?UTF-8?q?=E7=B4=84=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+min + Math.random() * (max - min) の形を math/random の randIn(Math.random, min, max) へ置換する。乱数の消費回数・順序・分布・値域 [min, max) は不変。あわせて randIn のコメントの値域表記を [min, max) へ直す。
+---
+ src/game/dynamic/entity/debris-piece.ts    | 4 ++--
+ src/game/stages/stage-utils/logistics.ts   | 6 +++---
+ src/game/stages/stage-utils/wave-attack.ts | 5 +++--
+ src/game/stages/stage1.ts                  | 3 ++-
+ src/math/random.ts                         | 2 +-
+ 5 files changed, 11 insertions(+), 9 deletions(-)
+
+diff --git a/src/game/dynamic/entity/debris-piece.ts b/src/game/dynamic/entity/debris-piece.ts
+index 4235d0b56..5d8cb8a3e 100644
+--- a/src/game/dynamic/entity/debris-piece.ts
++++ b/src/game/dynamic/entity/debris-piece.ts
+@@ -1,6 +1,6 @@
+ import type * as THREE from 'three/webgpu';
+ import { qRotate, randomQuat } from '../../../math/quat';
+-import { randSym } from '../../../math/random';
++import { randIn, randSym } from '../../../math/random';
+ import { add, cross, randVec, type SerializedVec3, type Vec3, v3 } from '../../../math/vec3';
+ import { deserializeAttitude, type Attitude } from '../../../physics/attitude';
+ import { deserializeKinematicState, kinematicState, type KinematicState } from '../../../physics/kinematic-state';
+@@ -139,7 +139,7 @@ export function buildDestroyFragments(
+ ): DebrisPiece[] {
+   const pieces: DebrisPiece[] = [];
+   for (let i = 0; i < count; i++) {
+-    const size = sizeMin + Math.random() * (sizeMax - sizeMin);
++    const size = randIn(Math.random, sizeMin, sizeMax);
+     const state = kinematicState<'eci'>(t, add(origin, randVec(2.5)), add(baseVel, randVec(spread)));
+     // 姿勢はばらばらに、回転は y 軸まわりを主にどちらかの向きへ振る。
+     const attitude = {
+diff --git a/src/game/stages/stage-utils/logistics.ts b/src/game/stages/stage-utils/logistics.ts
+index b4dbc43f3..49fdde936 100644
+--- a/src/game/stages/stage-utils/logistics.ts
++++ b/src/game/stages/stage-utils/logistics.ts
+@@ -1,6 +1,6 @@
+ // 軌道上の弾薬/RCS燃料/素材補給ピックアップの投入・回収・デスポーンを担う。
+ import { randomQuat } from '../../../math/quat';
+-import { randSym } from '../../../math/random';
++import { randIn, randSym } from '../../../math/random';
+ import { add, addScaled, len, lenSq, randVec, rotateAxis, sub, v3, type Vec3 } from '../../../math/vec3';
+ import {
+   AmmoPickup, AMMO_PICKUP_RADIUS, isAmmoPickup,
+@@ -132,7 +132,7 @@ export class Logistics {
+     maxDist = LOGISTICS_AUTO_MAX_DIST,
+   ): void {
+     // 自機の軌道上で minDist〜maxDist 先の位相へずらし、ランダムな乱れと姿勢で補給エンティティを作る
+-    const shifted = phaseShiftedBy(player.motion.state, minDist + Math.random() * (maxDist - minDist));
++    const shifted = phaseShiftedBy(player.motion.state, randIn(Math.random, minDist, maxDist));
+     const ammoPickup = AmmoPickup.create(
+       {
+         state: kinematicState<'eci'>(shifted.t, shifted.r, add(shifted.v, randVec(1.5))),
+@@ -153,7 +153,7 @@ export class Logistics {
+     maxDist = LOGISTICS_AUTO_MAX_DIST,
+   ): void {
+     // 自機の軌道上で minDist〜maxDist 先の位相へずらし、ランダムな乱れと姿勢で燃料補給エンティティを作る
+-    const shifted = phaseShiftedBy(player.motion.state, minDist + Math.random() * (maxDist - minDist));
++    const shifted = phaseShiftedBy(player.motion.state, randIn(Math.random, minDist, maxDist));
+     const fuelPickup = RcsFuelPickup.create(
+       {
+         state: kinematicState<'eci'>(shifted.t, shifted.r, add(shifted.v, randVec(1.5))),
+diff --git a/src/game/stages/stage-utils/wave-attack.ts b/src/game/stages/stage-utils/wave-attack.ts
+index 4661248b4..5b72f833a 100644
+--- a/src/game/stages/stage-utils/wave-attack.ts
++++ b/src/game/stages/stage-utils/wave-attack.ts
+@@ -9,6 +9,7 @@ import { frameOfCelestialBody, framePoint, toFramePoint, toFrameState, toInertia
+ import { strongestAttractor } from '../../../physics/attractor';
+ import { add, addScaled, len, norm, randPerp, randVec, scale, sub, v3, type Vec3 } from '../../../math/vec3';
+ import { clamp, clamp01 } from '../../../math/scalar';
++import { randIn } from '../../../math/random';
+ import { generateApproachingEnemy } from '../enemy-generator';
+ import type { CelestialBody } from '../../../physics/celestial-body';
+ import type { Enemy } from '../../dynamic/entity/enemy';
+@@ -244,7 +245,7 @@ function maxWaveGroups(waveCount: number): number {
+ // ウェーブ出現位置: 自機と同じ高度の水平方向(全方位)にランダムな距離で配置する。水平と後方は、
+ // 自機の位置で最も強く引く天体に対して取る。
+ function pickWaveCenter(player: KinematicState, wave: number, attractors: readonly CelestialBody[]): Vec3 {
+-  const dist = STAGE00_SPAWN_DIST_MIN + Math.random() * (STAGE00_SPAWN_DIST_MAX - STAGE00_SPAWN_DIST_MIN);
++  const dist = randIn(Math.random, STAGE00_SPAWN_DIST_MIN, STAGE00_SPAWN_DIST_MAX);
+   const center = strongestAttractor(player.r, attractors, player.t);
+   const rel = toFrameState(frameOfCelestialBody(center, player.t), player);
+ 
+@@ -355,7 +356,7 @@ function waveShipPosition(
+   const frame = frameOfCelestialBody(center, t);
+   const relPoint = toFramePoint(frame, pos);
+   const rel = v3(relPoint.x, relPoint.y, relPoint.z);
+-  const altDrop = STAGE00_ALT_OFFSET_MIN + Math.random() * (STAGE00_ALT_OFFSET_MAX - STAGE00_ALT_OFFSET_MIN);
++  const altDrop = randIn(Math.random, STAGE00_ALT_OFFSET_MIN, STAGE00_ALT_OFFSET_MAX);
+   const dropped = addScaled(rel, norm(rel), altDrop);
+ 
+   // 出現高度が大気圏上限(+10km)を下回るなら、鉛直方向へ持ち上げてそこへ揃える。
+diff --git a/src/game/stages/stage1.ts b/src/game/stages/stage1.ts
+index ac2fa91d6..1f9936f3b 100644
+--- a/src/game/stages/stage1.ts
++++ b/src/game/stages/stage1.ts
+@@ -8,6 +8,7 @@ import {
+   MAX_ACTIVE_AMMO_PICKUPS, LOGISTICS_SCRIPTED_MIN_DIST, LOGISTICS_SCRIPTED_MAX_DIST, phaseShiftedBy,
+ } from './stage-utils/logistics';
+ import { ModularShip } from '../ship/modular-ship';
++import { randIn } from '../../math/random';
+ import { createSalvageTenderPreset } from '../ship/ship-presets';
+ import type { SimSpeedManager } from '../dynamic/sim-speed-manager';
+ import { SURVIVAL_STAGE_RULES } from './stage-rules';
+@@ -103,7 +104,7 @@ export class Stage1 extends Stage {
+     const player = this.ship;
+     if (player === null || this.salvageCargo.pending.length === 0) return false;
+     // 同じ軌道の上へずらして置くので、自機との相対速度は小さく保たれ、ドッキングの速度条件を満たせる。
+-    const dist = TENDER_MIN_DIST + Math.random() * (TENDER_MAX_DIST - TENDER_MIN_DIST);
++    const dist = randIn(Math.random, TENDER_MIN_DIST, TENDER_MAX_DIST);
+     const tender = ModularShip.create(
+       {
+         name: '補給艇',
+diff --git a/src/math/random.ts b/src/math/random.ts
+index 0c528cd79..19bf4fa67 100644
+--- a/src/math/random.ts
++++ b/src/math/random.ts
+@@ -17,7 +17,7 @@ export function randSym(amp: number, rand: () => number = Math.random): number {
+   return (rand() * 2 - 1) * amp;
+ }
+ 
+-// [min, max] の一様乱数。rand は [0, 1) を返す生成器。
++// [min, max) の一様乱数。rand は [0, 1) を返す生成器。
+ export function randIn(rand: () => number, min: number, max: number): number {
+   return min + rand() * (max - min);
+ }
+-- 
+2.43.0
+

@@ -1,0 +1,147 @@
+From 496b25f5fd4cd2c3e06d785553b6f4590328019f Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sat, 19 Dec 2026 07:03:23 +0000
+Subject: [PATCH 32/82] =?UTF-8?q?refactor(math):=20=E5=8D=8A=E5=BE=84?=
+ =?UTF-8?q?=E6=AF=94=E3=81=AE=20asin=20=E7=89=87=E5=81=B4=E3=82=AF?=
+ =?UTF-8?q?=E3=83=A9=E3=83=B3=E3=83=97=E3=82=92=20asinClamped=20=E3=81=B8?=
+ =?UTF-8?q?=E5=AF=84=E3=81=9B=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+occlusion の見かけ角半径、shadow の maxShadowedFraction の恒星視半径、planet-light-image の円錐角半径を asinClamped へ寄せた。等価性に要るのは radius の正値ではなく非負で、0 は半径を持たない退化として既存の radius <= 0 ガード（影・光源にならない）と両立する。その契約を CelestialBody.def と StarDef / PlanetDef の radius へ明示し、登録された全天体の radius が有限で正であることをテストで固定した。radius >= 0・距離のガード下では比が -1 未満にならず、planet-light-image は距離 > 1.001 * radius のガードで比が 1 未満に収まる。NaN・±Infinity・-0・境界値と乱数を含む 900264 件で旧式と Object.is 一致を実測した。負の radius は契約で排除される。shadow の sinSunAng 経由の asin は sin 値自体が再利用され片側クランプが残るため、比が 1 未満と証明できる素の asin 2 箇所とあわせて残置する。
+---
+ src/physics/celestial-body-def.ts                  | 4 ++--
+ src/physics/celestial-body.ts                      | 1 +
+ src/physics/occlusion.ts                           | 4 ++--
+ src/physics/shadow.ts                              | 4 ++--
+ src/render/pipeline/lighting/planet-light-image.ts | 5 +++--
+ tests/physics/celestial-motions.test.ts            | 6 ++++++
+ 6 files changed, 16 insertions(+), 8 deletions(-)
+
+diff --git a/src/physics/celestial-body-def.ts b/src/physics/celestial-body-def.ts
+index f89fdc2e4..a48d7d25e 100644
+--- a/src/physics/celestial-body-def.ts
++++ b/src/physics/celestial-body-def.ts
+@@ -117,13 +117,13 @@ export function shapeSpheroidRadii(
+ export interface StarDef {
+   readonly id: string;
+   readonly mu: number;
+-  readonly radius: number;
++  readonly radius: number; // 半径 [m]。0 以上で、0 は半径を持たない退化
+   readonly radiantIntensity: number; // 全波長の放射強度 [W/sr]
+ }
+ export interface PlanetDef {
+   readonly id: string;
+   readonly mu: number;
+-  readonly radius: number;
++  readonly radius: number; // 半径 [m]。0 以上で、0 は半径を持たない退化
+   readonly orbit: KeplerOrbit; // 中心は必ず恒星で、乗っているのは惑星本体ではなく惑星-衛星系の重心
+   readonly pole?: PoleModel; // 省略時は自転軸を持たない
+   readonly degree2?: Degree2GravityDef; // 省略時は質点として扱う
+diff --git a/src/physics/celestial-body.ts b/src/physics/celestial-body.ts
+index de260d227..7c825e010 100644
+--- a/src/physics/celestial-body.ts
++++ b/src/physics/celestial-body.ts
+@@ -39,6 +39,7 @@ export interface CelestialBody {
+   readonly id: string;
+   readonly kind: CelestialKind;
+   // どの天体も必ず持つ宣言の部分。二体の幾何と表面からの高度はこれで組める。
++  // radius は半径 [m] で 0 以上。0 は半径を持たない退化で、影も光源も作らない。
+   readonly def: { readonly id: string; readonly mu: number; readonly radius: number };
+   // 主天体。惑星なら恒星、衛星ならその惑星、恒星自身は null。
+   readonly primary: CelestialBody | null;
+diff --git a/src/physics/occlusion.ts b/src/physics/occlusion.ts
+index a93e88d53..797976a0f 100644
+--- a/src/physics/occlusion.ts
++++ b/src/physics/occlusion.ts
+@@ -3,7 +3,7 @@
+ // マップビューでの軌道要素アイコンの表示可否とピック候補の選出可否は、この1関数を両方が
+ // 呼ぶことで揃える — 見えているのに押せない/見えないのに押せる、という食い違いを防ぐ。
+ import { addScaled, dot, len, lenSq, scale, sub, type Vec3 } from '../math/vec3';
+-import { acosClamped } from '../math/angle';
++import { acosClamped, asinClamped } from '../math/angle';
+ import { clamp01 } from '../math/scalar';
+ import type { CelestialBody } from './celestial-body';
+ 
+@@ -47,7 +47,7 @@ export function occlusionOpacity(
+ 
+     const centerDir = scale(oc, 1 / centerDistance);
+     const separation = acosClamped(dot(dir, centerDir));
+-    const apparentRadius = Math.asin(Math.min(1, radius / centerDistance));
++    const apparentRadius = asinClamped(radius / centerDistance);
+     const normalizedSeparation = separation / Math.max(apparentRadius, 1e-12);
+     const fade = clamp01((normalizedSeparation - OCCLUSION_FADE_END) / (OCCLUSION_FADE_START - OCCLUSION_FADE_END));
+     opacity = Math.min(opacity, fade);
+diff --git a/src/physics/shadow.ts b/src/physics/shadow.ts
+index 0cb1a0667..d89dce0fb 100644
+--- a/src/physics/shadow.ts
++++ b/src/physics/shadow.ts
+@@ -7,7 +7,7 @@
+ // 多数の位置で同じ区間の日照率を引くときは ShadowCasters を使う。影を落としえない天体を保守的な
+ // 幾何で先に除くだけで、値は全天体を走査した sunlitFactor と一致する。
+ import { distSq, len3, lenSq3, type Vec3 } from '../math/vec3';
+-import { acosClamped } from '../math/angle';
++import { acosClamped, asinClamped } from '../math/angle';
+ import { clamp01 } from '../math/scalar';
+ import type { CelestialBody } from './celestial-body';
+ import type { KinematicState } from './kinematic-state';
+@@ -119,7 +119,7 @@ export function maxShadowedFraction(
+   const dist = len3(dx, dy, dz);
+   if (dist <= body.def.radius) return 1;
+   const occAngRadius = Math.asin(body.def.radius / dist);
+-  const sunAngRadius = Math.asin(Math.min(1, star.def.radius / sunDist));
++  const sunAngRadius = asinClamped(star.def.radius / sunDist);
+   return Math.min(1, (occAngRadius / sunAngRadius) ** 2);
+ }
+ 
+diff --git a/src/render/pipeline/lighting/planet-light-image.ts b/src/render/pipeline/lighting/planet-light-image.ts
+index 9cb06efa9..ac1839e26 100644
+--- a/src/render/pipeline/lighting/planet-light-image.ts
++++ b/src/render/pipeline/lighting/planet-light-image.ts
+@@ -8,6 +8,7 @@ import { BakedField } from '../../baked-field';
+ import { EquidistantCap } from '../../field-projection';
+ import { GPU_PASS } from '../../gpu-timings';
+ import { PlanetLightSubject, type PlanetLightAppearance } from './planet-light-subject';
++import { asinClamped } from '../../../math/angle';
+ import type { WebGPURenderer } from 'three/webgpu';
+ import type { GpuTimingSink } from '../../gpu-timings';
+ import type { FloatNode, Vec2Node, Vec3Node, Vec3Uniform, Vec4Node } from '../../tsl-types';
+@@ -59,7 +60,7 @@ export class PlanetLightImage {
+   // 写す天体。何を写すかの描画設定はここへ置く。
+   public get subject(): PlanetLightSubject { return this._subject; }
+ 
+-  // このフレームに焼く内容を置く。reference / center は描画座標、radius は [m]。
++  // このフレームに焼く内容を置く。reference / center は描画座標、radius は 0 以上の半径 [m]。
+   public set(
+     reference: THREE.Vector3, center: THREE.Vector3, radius: number, appearance: PlanetLightAppearance,
+   ): void {
+@@ -70,7 +71,7 @@ export class PlanetLightImage {
+     this.aimed = distance > radius * MIN_REFERENCE_DISTANCE_RATIO;
+     if (!this.aimed) return;
+     this.axis.subVectors(center, reference).divideScalar(distance);
+-    this.projection.aimAt(this.axis, Math.max(Math.asin(radius / distance), MIN_CONE_ANGLE));
++    this.projection.aimAt(this.axis, Math.max(asinClamped(radius / distance), MIN_CONE_ANGLE));
+   }
+ 
+   // 置いた内容を写しへ描く。毎フレーム、写しを読むより前に呼ぶ。
+diff --git a/tests/physics/celestial-motions.test.ts b/tests/physics/celestial-motions.test.ts
+index 5148029ec..6cb172b13 100644
+--- a/tests/physics/celestial-motions.test.ts
++++ b/tests/physics/celestial-motions.test.ts
+@@ -21,6 +21,12 @@ export function register(): void {
+     assert.equal(celestialBodies[0]!.def.radius, R_EARTH_EQ);
+   });
+ 
++  test('celestialMotions: 登録された全天体の radius は有限で正', () => {
++    for (const body of system.celestialMotions) {
++      assert.ok(Number.isFinite(body.def.radius) && body.def.radius > 0, `${body.id} の radius`);
++    }
++  });
++
+   test('celestialMotions: gravityMotions は mu が 0 でない天体だけを宣言順で返す', () => {
+     const gravity = system.gravityMotions;
+     assert.ok(gravity.every((b) => b.def.mu !== 0));
+-- 
+2.43.0
+

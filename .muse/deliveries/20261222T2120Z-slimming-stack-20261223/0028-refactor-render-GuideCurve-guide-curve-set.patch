@@ -1,0 +1,325 @@
+From a54e9a530a4e83cd11acf08dcdd6e794388d76ab Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Fri, 18 Dec 2026 23:01:19 +0000
+Subject: [PATCH 28/82] =?UTF-8?q?refactor(render):=20=E9=8D=B5=E4=BB=98?=
+ =?UTF-8?q?=E3=81=8D=20GuideCurve=20=E3=81=AE=E4=BF=9D=E6=8C=81=E3=83=BB?=
+ =?UTF-8?q?=E7=A0=B4=E6=A3=84=E3=82=92=20guide-curve-set=20=E3=81=B8?=
+ =?UTF-8?q?=E9=9B=86=E7=B4=84?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+軌道ガイド線(orbit-guide-view)と軌道標識の軌道線(orbit-slot-lines-view)に
+逐語複写されていた、鍵ごとの曲線の生成・宣言に無い鍵の破棄・全破棄・点列引きを
+GuideCurveSet へ一本化する。操作の順序と引数はそのままで、挙動は不変
+(標識側は maxVertices 未指定のまま undefined が渡る)。
+
+契約テストを tests/render/guide-curve-set.test.ts へ 3 件追加(同一鍵は同一曲線で
+シーンへ1回だけ加わる、retainOnly は宣言に無い鍵だけ外して組み直せる、
+samplePoints は曲線が無い鍵では空で dispose 後は組み直せる)。
+src 行数: +70/-64(純増 6 行、複写2件を実装1件へ)。検証: typecheck・lint・
+check:boundaries 通過、test 1936/1936。
+---
+ .../celestial/orbit-guide/guide-curve-set.ts  | 51 ++++++++++++++++++
+ .../celestial/orbit-guide/orbit-guide-view.ts | 41 ++++-----------
+ src/render/lines/orbit-slot-lines-view.ts     | 42 ++++-----------
+ tests/render/guide-curve-set.test.ts          | 52 +++++++++++++++++++
+ 4 files changed, 122 insertions(+), 64 deletions(-)
+ create mode 100644 src/render/celestial/orbit-guide/guide-curve-set.ts
+ create mode 100644 tests/render/guide-curve-set.test.ts
+
+diff --git a/src/render/celestial/orbit-guide/guide-curve-set.ts b/src/render/celestial/orbit-guide/guide-curve-set.ts
+new file mode 100644
+index 000000000..574a0f53a
+--- /dev/null
++++ b/src/render/celestial/orbit-guide/guide-curve-set.ts
+@@ -0,0 +1,51 @@
++// 鍵付きの宣言の列に対応する GuideCurve の集合。初めて出てきた鍵の曲線を組んでシーンへ
++// 加え、宣言から消えた鍵の曲線はシーンから外して破棄する。
++import type * as THREE from 'three/webgpu';
++import { GuideCurve } from './guide-curve';
++import type { LineStyle } from '../../lines/line-style';
++import type { Vec3 } from '../../../math/vec3';
++
++export class GuideCurveSet {
++  // 鍵ごとの曲線。
++  private readonly curves = new Map<string, GuideCurve>();
++
++  // 曲線を足す先のシーンを受ける。
++  public constructor(private readonly scene: THREE.Scene) {}
++
++  // 鍵に対応する曲線。初めて出てきた鍵の線はここで組んでシーンへ加える。style は最初の
++  // フレームの見た目で、maxVertices は収束しない曲線の頂点数の打ち切り。
++  public curveFor(key: string, style: LineStyle, maxVertices?: number): GuideCurve {
++    const existing = this.curves.get(key);
++    if (existing !== undefined) return existing;
++    const curve = new GuideCurve(style, maxVertices);
++    this.scene.add(curve.line);
++    this.curves.set(key, curve);
++    return curve;
++  }
++
++  // 宣言の列に現れない鍵の曲線を、シーンから外して破棄する。
++  public retainOnly(displays: readonly { readonly key: string }[]): void {
++    const keys = new Set(displays.map((display) => display.key));
++    for (const [key, curve] of this.curves) {
++      if (keys.has(key)) continue;
++      curve.line.removeFromParent();
++      curve.dispose();
++      this.curves.delete(key);
++    }
++  }
++
++  // 鍵の曲線上の count+1 点を ECI 絶対座標で返す(両端を含む)。曲線が無い・消えている
++  // あいだは空。
++  public samplePoints(key: string, count: number): readonly Vec3[] {
++    return this.curves.get(key)?.samplePoints(count) ?? [];
++  }
++
++  // 全ての曲線をシーンから外して破棄する。
++  public dispose(): void {
++    for (const curve of this.curves.values()) {
++      curve.line.removeFromParent();
++      curve.dispose();
++    }
++    this.curves.clear();
++  }
++}
+diff --git a/src/render/celestial/orbit-guide/orbit-guide-view.ts b/src/render/celestial/orbit-guide/orbit-guide-view.ts
+index 8df757fe0..9dbc1a1aa 100644
+--- a/src/render/celestial/orbit-guide/orbit-guide-view.ts
++++ b/src/render/celestial/orbit-guide/orbit-guide-view.ts
+@@ -1,7 +1,8 @@
+ // 軌道ガイド線の描画資源。1フレームぶんの宣言の列を、線1本ごとの曲線と進行方向マーカーへ
+ // 反映する。描かれている点列を、宣言が添えた識別情報とともに返す。
+ import * as THREE from 'three/webgpu';
+-import { GuideCurve, type GuideCurveDisplay } from './guide-curve';
++import type { GuideCurveDisplay } from './guide-curve';
++import { GuideCurveSet } from './guide-curve-set';
+ import { DirectionMarkers } from './direction-markers';
+ import { LINE_RENDER_ORDER } from '../../lines/line-style';
+ import type { CurveColorSampler } from '../../curve';
+@@ -62,12 +63,13 @@ export function familyGradientColorAt(
+ export class OrbitGuideView {
+   private readonly markers: DirectionMarkers;
+   // 線ごとの曲線。鍵は宣言の key。
+-  private readonly curves = new Map<string, GuideCurve>();
++  private readonly curves: GuideCurveSet;
+   // 直近に同期した宣言の列。
+   private displays: readonly GuideLineDisplay[] = [];
+ 
+   // 線を足す先のシーンを受け、全ての線が共有するマーカーのプールを1本組む。
+-  public constructor(private readonly scene: THREE.Scene) {
++  public constructor(scene: THREE.Scene) {
++    this.curves = new GuideCurveSet(scene);
+     this.markers = new DirectionMarkers(scene, MARKER_POOL_CAPACITY, LINE_RENDER_ORDER.reference);
+   }
+ 
+@@ -77,7 +79,7 @@ export class OrbitGuideView {
+   public sync(displays: readonly GuideLineDisplay[], camera: CameraFrame, nowMs: number): void {
+     // 宣言の配列参照が入れ替わったフレームのみ、線ごとの曲線オブジェクトを同期し直す。
+     if (displays !== this.displays) {
+-      this.retainOnly(displays);
++      this.curves.retainOnly(displays);
+       this.displays = displays;
+     }
+     // マーカーは前のフレームの行列を保つので、線が無いフレームでも空のフレームを流して消す。
+@@ -85,7 +87,7 @@ export class OrbitGuideView {
+     this.markers.cacheCamera(camera);
+     for (const display of displays) {
+       // マーカーは描かれている曲線から位置と接線を引くので、曲線を同期してから積む。
+-      const curve = this.curveFor(display);
++      const curve = this.curves.curveFor(display.key, display.style, display.maxVertices);
+       curve.sync(display, camera);
+       this.markers.addLoop(
+         curve, display.revolutions, display.direction, display.animate, nowMs, display.markerColor,
+@@ -101,7 +103,7 @@ export class OrbitGuideView {
+     const visible: VisibleGuideLine[] = [];
+     for (const display of this.displays) {
+       // 折れ線として引けない2点未満の線は除く。
+-      const points = this.curves.get(display.key)?.samplePoints(sampleCount) ?? [];
++      const points = this.curves.samplePoints(display.key, sampleCount);
+       if (points.length < 2) continue;
+       visible.push({
+         key: display.key, familyId: display.familyId, system: display.system,
+@@ -113,33 +115,8 @@ export class OrbitGuideView {
+ 
+   // 全ての曲線とマーカーをシーンから外して破棄する。
+   public dispose(): void {
+-    for (const curve of this.curves.values()) {
+-      curve.line.removeFromParent();
+-      curve.dispose();
+-    }
+-    this.curves.clear();
++    this.curves.dispose();
+     this.displays = [];
+     this.markers.dispose();
+   }
+-
+-  // 宣言に対応する曲線。初めて出てきた鍵の線はここで組んでシーンへ加える。
+-  private curveFor(display: GuideLineDisplay): GuideCurve {
+-    const existing = this.curves.get(display.key);
+-    if (existing !== undefined) return existing;
+-    const curve = new GuideCurve(display.style, display.maxVertices);
+-    this.scene.add(curve.line);
+-    this.curves.set(display.key, curve);
+-    return curve;
+-  }
+-
+-  // 宣言の列に現れない鍵の曲線を、シーンから外して破棄する。
+-  private retainOnly(displays: readonly GuideLineDisplay[]): void {
+-    const keys = new Set(displays.map((display) => display.key));
+-    for (const [key, curve] of this.curves) {
+-      if (keys.has(key)) continue;
+-      curve.line.removeFromParent();
+-      curve.dispose();
+-      this.curves.delete(key);
+-    }
+-  }
+ }
+diff --git a/src/render/lines/orbit-slot-lines-view.ts b/src/render/lines/orbit-slot-lines-view.ts
+index dd9c92685..6495e66e4 100644
+--- a/src/render/lines/orbit-slot-lines-view.ts
++++ b/src/render/lines/orbit-slot-lines-view.ts
+@@ -1,7 +1,8 @@
+ // 軌道標識の軌道線の描画資源。1フレームぶんの宣言の列を、標識1件ごとの曲線へ反映する。
+ // 描かれている点列を、宣言が添えた所属先の識別情報とともに返す。
+ import type * as THREE from 'three/webgpu';
+-import { GuideCurve, type GuideCurveDisplay } from '../celestial/orbit-guide/guide-curve';
++import type { GuideCurveDisplay } from '../celestial/orbit-guide/guide-curve';
++import { GuideCurveSet } from '../celestial/orbit-guide/guide-curve-set';
+ import type { CameraFrame } from '../camera/camera-frame';
+ import type { Vec3 } from '../../math/vec3';
+ 
+@@ -20,21 +21,23 @@ export interface VisibleOrbitSlotLine {
+ 
+ export class OrbitSlotLinesView {
+   // 線ごとの曲線。鍵は宣言の key(標識の id)。
+-  private readonly curves = new Map<string, GuideCurve>();
++  private readonly curves: GuideCurveSet;
+   // 直近に同期した宣言の列。
+   private displays: readonly OrbitSlotLineDisplay[] = [];
+ 
+   // 線を足す先のシーンを受ける。
+-  public constructor(private readonly scene: THREE.Scene) {}
++  public constructor(scene: THREE.Scene) {
++    this.curves = new GuideCurveSet(scene);
++  }
+ 
+   // このフレームに描く線を反映する。宣言に無い線は描画資源ごと解放されるので、
+   // 何も描かないフレームには空の列を渡す。
+   public sync(displays: readonly OrbitSlotLineDisplay[], camera: CameraFrame): void {
+     if (displays !== this.displays) {
+-      this.retainOnly(displays);
++      this.curves.retainOnly(displays);
+       this.displays = displays;
+     }
+-    for (const display of displays) this.curveFor(display).sync(display, camera);
++    for (const display of displays) this.curves.curveFor(display.key, display.style).sync(display, camera);
+   }
+ 
+   // 表示中の線を所属先の識別情報付きで返す(1本も描いていない間は空)。sampleCount は
+@@ -43,7 +46,7 @@ export class OrbitSlotLinesView {
+     const visible: VisibleOrbitSlotLine[] = [];
+     for (const display of this.displays) {
+       // 折れ線として引けない2点未満の線は除く。
+-      const points = this.curves.get(display.key)?.samplePoints(sampleCount) ?? [];
++      const points = this.curves.samplePoints(display.key, sampleCount);
+       if (points.length < 2) continue;
+       visible.push({ key: display.key, ownerKeys: display.ownerKeys, points });
+     }
+@@ -52,32 +55,7 @@ export class OrbitSlotLinesView {
+ 
+   // 全ての曲線をシーンから外して破棄する。
+   public dispose(): void {
+-    for (const curve of this.curves.values()) {
+-      curve.line.removeFromParent();
+-      curve.dispose();
+-    }
+-    this.curves.clear();
++    this.curves.dispose();
+     this.displays = [];
+   }
+-
+-  // 宣言に対応する曲線。初めて出てきた鍵の線はここで組んでシーンへ加える。
+-  private curveFor(display: OrbitSlotLineDisplay): GuideCurve {
+-    const existing = this.curves.get(display.key);
+-    if (existing !== undefined) return existing;
+-    const curve = new GuideCurve(display.style);
+-    this.scene.add(curve.line);
+-    this.curves.set(display.key, curve);
+-    return curve;
+-  }
+-
+-  // 宣言の列に現れない鍵の曲線を、シーンから外して破棄する。
+-  private retainOnly(displays: readonly OrbitSlotLineDisplay[]): void {
+-    const keys = new Set(displays.map((display) => display.key));
+-    for (const [key, curve] of this.curves) {
+-      if (keys.has(key)) continue;
+-      curve.line.removeFromParent();
+-      curve.dispose();
+-      this.curves.delete(key);
+-    }
+-  }
+ }
+diff --git a/tests/render/guide-curve-set.test.ts b/tests/render/guide-curve-set.test.ts
+new file mode 100644
+index 000000000..57b97d1d7
+--- /dev/null
++++ b/tests/render/guide-curve-set.test.ts
+@@ -0,0 +1,52 @@
++// 鍵付き GuideCurve の集合(guide-curve-set.ts)の契約テスト。
++// 軌道ガイド線・軌道標識の軌道線が共有する、曲線の生成・保持・破棄を見る。
++import * as assert from 'node:assert/strict';
++import * as THREE from 'three/webgpu';
++import { GuideCurveSet } from '../../src/render/celestial/orbit-guide/guide-curve-set';
++import type { LineStyle } from '../../src/render/lines/line-style';
++import { test } from '../harness';
++
++const STYLE: LineStyle = { color: 0xffffff, opacity: 1, renderOrder: 0 };
++
++export function register(): void {
++  test('guide-curve-set: 同じ鍵は同じ曲線を返し、シーンへは1回だけ加える', () => {
++    const scene = new THREE.Scene();
++    const curves = new GuideCurveSet(scene);
++    const first = curves.curveFor('a', STYLE);
++    assert.equal(curves.curveFor('a', STYLE), first);
++    assert.notEqual(curves.curveFor('b', STYLE), first);
++    assert.equal(scene.children.length, 2);
++    assert.equal(first.line.parent, scene);
++    curves.dispose();
++  });
++
++  test('guide-curve-set: retainOnly は宣言に無い鍵の曲線だけを外して破棄する', () => {
++    const scene = new THREE.Scene();
++    const curves = new GuideCurveSet(scene);
++    const kept = curves.curveFor('a', STYLE);
++    const dropped = curves.curveFor('b', STYLE);
++    curves.retainOnly([{ key: 'a' }]);
++    assert.equal(kept.line.parent, scene);
++    assert.equal(dropped.line.parent, null);
++    assert.equal(curves.curveFor('a', STYLE), kept);
++    // 破棄された鍵は、次に出てきたときに組み直される。
++    assert.notEqual(curves.curveFor('b', STYLE), dropped);
++    curves.dispose();
++  });
++
++  test('guide-curve-set: samplePoints は曲線が無い鍵では空、dispose 後は組み直せる', () => {
++    const scene = new THREE.Scene();
++    const curves = new GuideCurveSet(scene);
++    assert.deepEqual(curves.samplePoints('a', 4), []);
++    const curve = curves.curveFor('a', STYLE);
++    // まだ sync していない曲線は点列を持たない。
++    assert.deepEqual(curves.samplePoints('a', 4), []);
++    curves.dispose();
++    assert.equal(curve.line.parent, null);
++    assert.equal(scene.children.length, 0);
++    // 所有は空になっているので、もう一度呼んでも解放し直さない。
++    curves.dispose();
++    assert.notEqual(curves.curveFor('a', STYLE), curve);
++    curves.dispose();
++  });
++}
+-- 
+2.43.0
+

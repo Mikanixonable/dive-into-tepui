@@ -1,0 +1,300 @@
+From 337a2999ea94c6243b104eb62a8aa2a0128cdeae Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Tue, 22 Dec 2026 04:54:48 +0000
+Subject: [PATCH 71/82] =?UTF-8?q?refactor:=20=E3=82=A4=E3=83=B3=E3=83=A9?=
+ =?UTF-8?q?=E3=82=A4=E3=83=B3=E6=95=B4=E6=95=B0=E4=B9=B1=E6=95=B018?=
+ =?UTF-8?q?=E7=AE=87=E6=89=80=E3=82=92=20randInt=20=E3=81=B8=E9=9B=86?=
+ =?UTF-8?q?=E7=B4=84=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Math.floor(Math.random() * n) の形を math/random に新設した randInt(Math.random, n) へ置換する。外側のオフセット(個数の下限、2桁番号の +10)や >>> 0 はそのまま残し、内側の式だけを置き換えるので、乱数の消費回数・順序・分布・値域 [0, n) は不変。
+---
+ src/audio/bgm/conductor.ts                        |  5 +++--
+ src/audio/sfx/world-sfx.ts                        |  6 +++---
+ src/game/dynamic/entity/enemy-fire-controller.ts  |  3 ++-
+ src/game/dynamic/entity/legacy-metal-enemy.ts     |  3 ++-
+ src/game/random-name.ts                           |  9 +++++----
+ src/game/ship/modular-ship-reactions.ts           |  3 ++-
+ src/game/stages/enemy-generator.ts                |  3 ++-
+ src/game/stages/stage-utils/wave-attack.ts        | 10 +++++-----
+ src/launcher/stage-select.ts                      |  3 ++-
+ src/math/random.ts                                |  5 +++++
+ src/render/dynamic/entity/debris-fragment-view.ts |  4 ++--
+ 11 files changed, 33 insertions(+), 21 deletions(-)
+
+diff --git a/src/audio/bgm/conductor.ts b/src/audio/bgm/conductor.ts
+index be61d3d66..79ade44df 100644
+--- a/src/audio/bgm/conductor.ts
++++ b/src/audio/bgm/conductor.ts
+@@ -1,5 +1,6 @@
+ // BGM 再生の進行管理。再生トラックの選択・遷移タイミング制御、および先読み発音スケジューリングを行う。
+ // トラックごとの個別発音処理は TrackPlayback が担当する。
++import { randInt } from '../../math/random';
+ import { clamp } from '../../math/scalar';
+ import { BGM_TRACKS } from './tracks/tracks';
+ import { createComposer } from './composer-factory';
+@@ -39,7 +40,7 @@ export class Conductor {
+   public start(trackIdx?: number): void {
+     if (BGM_TRACKS.length === 0) return;
+     const index = trackIdx === undefined
+-      ? Math.floor(Math.random() * BGM_TRACKS.length)
++      ? randInt(Math.random, BGM_TRACKS.length)
+       : clamp(Math.floor(trackIdx), 0, BGM_TRACKS.length - 1);
+     this.openPlayback(index, this.ctx.currentTime + START_DELAY_SEC);
+     this.playback?.fadeIn(FADE_IN_SEC);
+@@ -113,7 +114,7 @@ export class Conductor {
+   // 同じ曲が連続しないよう、今の曲以外から次の曲を選ぶ。曲が1つしかなければそのまま。
+   private nextTrackIndex(): number {
+     if (BGM_TRACKS.length <= 1) return this.trackIdx;
+-    let next = Math.floor(Math.random() * (BGM_TRACKS.length - 1));
++    let next = randInt(Math.random, BGM_TRACKS.length - 1);
+     if (next >= this.trackIdx) next++;
+     return next;
+   }
+diff --git a/src/audio/sfx/world-sfx.ts b/src/audio/sfx/world-sfx.ts
+index e59e010f8..1ce0b38e3 100644
+--- a/src/audio/sfx/world-sfx.ts
++++ b/src/audio/sfx/world-sfx.ts
+@@ -1,6 +1,6 @@
+ // ゲーム世界内の物体・出来事(発砲・被弾・接触・爆発・噴射など)が発する合成効果音。
+ // そのフレームの宣言どおりに、一回きりの音とループ音を鳴らす。
+-import { randSym } from '../../math/random';
++import { randInt, randSym } from '../../math/random';
+ import { clamp01 } from '../../math/scalar';
+ import type { AudioEngine } from '../audio-engine';
+ import type { SoundCue } from './sound-cue';
+@@ -321,7 +321,7 @@ export class WorldSfx {
+     });
+     noiseAt(t, 0.04, 'bandpass', 5200 * (1 + randSym(0.25)), 4, 0.06);
+     // 高域の粒: 擦れ合う金属のビリビリ。
+-    const grains = 4 + Math.floor(Math.random() * 4);
++    const grains = 4 + randInt(Math.random, 4);
+     for (let i = 0; i < grains; i++) {
+       noiseAt(t + Math.random() * 0.015, 0.005, 'bandpass', 4500 * (1 + randSym(0.5)), 5, 0.056);
+     }
+@@ -395,7 +395,7 @@ export class WorldSfx {
+ 
+     // フィラメント: 本体の周囲を不規則に通り過ぎる小さな唸り。
+     let ft = t + 0.05;
+-    const filamentCount = 3 + Math.floor(Math.random() * 3);
++    const filamentCount = 3 + randInt(Math.random, 3);
+     for (let i = 0; i < filamentCount; i++) {
+       ft += 0.04 + Math.random() * 0.06;
+       const fLow = 55 + Math.random() * 40;
+diff --git a/src/game/dynamic/entity/enemy-fire-controller.ts b/src/game/dynamic/entity/enemy-fire-controller.ts
+index faa0a10ee..425bad6f0 100644
+--- a/src/game/dynamic/entity/enemy-fire-controller.ts
++++ b/src/game/dynamic/entity/enemy-fire-controller.ts
+@@ -1,5 +1,6 @@
+ // 敵1体の射撃制御。照準・発射機会・バーストの進行とプラズマ弾の生成、その途中経過の直列化。
+ import { DEG_TO_RAD } from '../../../math/angle';
++import { randInt } from '../../../math/random';
+ import { sunGlareSpreadScale } from '../../sun-glare-spread';
+ import type { CelestialBodies } from '../../celestial/celestial-bodies';
+ import type { ModularShip } from '../../ship/modular-ship';
+@@ -103,7 +104,7 @@ export class EnemyFireController {
+     this.lastFireSim = simTime;
+     const countInGroup = countAttackingEnemiesInGroup(enemies, this.port.attackGroupId);
+     if (countInGroup >= attackLimit || Math.random() >= ENEMY_ATTACK_CHANCE) return;
+-    const burstCount = ENEMY_BURST_COUNTS[Math.floor(Math.random() * ENEMY_BURST_COUNTS.length)] ?? 1;
++    const burstCount = ENEMY_BURST_COUNTS[randInt(Math.random, ENEMY_BURST_COUNTS.length)] ?? 1;
+     this.burstLeft = burstCount - 1;
+     this.burstDelay = ENEMY_BURST_INTERVAL;
+     this.firePlasma(simTime, player, registry, celestialBodies);
+diff --git a/src/game/dynamic/entity/legacy-metal-enemy.ts b/src/game/dynamic/entity/legacy-metal-enemy.ts
+index c872c00d7..7783ba5f0 100644
+--- a/src/game/dynamic/entity/legacy-metal-enemy.ts
++++ b/src/game/dynamic/entity/legacy-metal-enemy.ts
+@@ -1,6 +1,7 @@
+ // 敵を組み立て型へ統一する前のセーブにいる金属の敵機(kind 'metal-enemy')を、読み込み時に
+ // 組み立て型の敵へ置き換える入口(SPEC/SAVE.md)。旧い直列化の形はここへ閉じ込める。
+ import type * as THREE from 'three/webgpu';
++import { randInt } from '../../../math/random';
+ import { generateAssemblyShape } from '../../../physics/assembly-shape';
+ import { AssemblyCombatState } from '../../enemy-assembly/assembly-combat-state';
+ import { AssemblyEnemy, type SerializedAssemblyEnemy } from './assembly-enemy';
+@@ -21,7 +22,7 @@ export class LegacyMetalEnemy {
+   public static deserialize(
+     serialized: SerializedLegacyMetalEnemy, registry: EntityRegistry, scene?: THREE.Scene,
+   ): AssemblyEnemy {
+-    const seed = Math.floor(Math.random() * 2 ** 31);
++    const seed = randInt(Math.random, 2 ** 31);
+     const converted: SerializedAssemblyEnemy = {
+       ...serialized,
+       kind: AssemblyEnemy.kind,
+diff --git a/src/game/random-name.ts b/src/game/random-name.ts
+index 1a0e23aa9..aa34f2046 100644
+--- a/src/game/random-name.ts
++++ b/src/game/random-name.ts
+@@ -1,6 +1,7 @@
+ // 船艇・基地・敵機等の未指定時デフォルト命名ジェネレータ。
+ // ポリネシア語（航海・星・自然）、広東語（星海・勇猛・天空）、フランス語（天体・要塞・航海）の
+ // 単語群からランダムに選定し、ランダムな識別番号(10〜99)を付与する。
++import { randInt } from '../math/random';
+ import type { DynamicEntityKind } from './dynamic/entity/entity-kind';
+ 
+ const POLYNESIAN_SHIPS = [
+@@ -36,11 +37,11 @@ const FRENCH_ENEMIES = [
+ // 均等確率でポリネシア語(0)・広東語(1)・フランス語(2)のプールを選択し、単語+2桁番号を返す
+ export function generateRandomName(category: DynamicEntityKind): string {
+   if (category === 'ammo' || category === 'fuel') {
+-    const num = Math.floor(Math.random() * 90) + 10;
++    const num = randInt(Math.random, 90) + 10;
+     return `${category === 'fuel' ? 'RCS-Fuel' : 'Ammo'}-${num}`;
+   }
+ 
+-  const lang = Math.floor(Math.random() * 3);
++  const lang = randInt(Math.random, 3);
+   let pool: readonly string[];
+ 
+   if (lang === 0) {
+@@ -51,7 +52,7 @@ export function generateRandomName(category: DynamicEntityKind): string {
+     pool = category === 'player' ? FRENCH_SHIPS : category === 'base' ? FRENCH_BASES : FRENCH_ENEMIES;
+   }
+ 
+-  const baseWord = pool[Math.floor(Math.random() * pool.length)]!;
+-  const num = Math.floor(Math.random() * 90) + 10;
++  const baseWord = pool[randInt(Math.random, pool.length)]!;
++  const num = randInt(Math.random, 90) + 10;
+   return `${baseWord}-${num}`;
+ }
+diff --git a/src/game/ship/modular-ship-reactions.ts b/src/game/ship/modular-ship-reactions.ts
+index 3d0ae4446..50db14014 100644
+--- a/src/game/ship/modular-ship-reactions.ts
++++ b/src/game/ship/modular-ship-reactions.ts
+@@ -1,5 +1,6 @@
+ // モジュール船の接触・被弾・構造喪失・焼失の帰結を所有する。船体の構造と寿命を持つ
+ // ModularShip から、接触結果を assembly と演出へ適用する状態機械を分離する。
++import { randInt } from '../../math/random';
+ import { bulletReactionOf, type BulletType } from '../dynamic/entity/bullet-reaction';
+ import type { Contact } from '../dynamic/entity/contact';
+ import { collisionDamageFraction, contactDamageSpeed } from '../dynamic/entity/contact';
+@@ -103,7 +104,7 @@ export class ModularShipReactions {
+ 
+   // assembly へ damage を与えて派生状態を同期する。対象は targetModuleId か乱択。
+   private damageAssembly(amount: number, targetModuleId: string | null): void {
+-    this.port.assembly.damage(amount, Math.floor(Math.random() * 0x1_0000_0000), targetModuleId);
++    this.port.assembly.damage(amount, randInt(Math.random, 0x1_0000_0000), targetModuleId);
+     this.port.syncAfterDamage();
+   }
+ 
+diff --git a/src/game/stages/enemy-generator.ts b/src/game/stages/enemy-generator.ts
+index 34e51889f..2d43fdd85 100644
+--- a/src/game/stages/enemy-generator.ts
++++ b/src/game/stages/enemy-generator.ts
+@@ -3,6 +3,7 @@
+ // 高度はその天体の表面半径の球面から測る(扁平な天体の基準楕円体とのずれ — 地球の極で 21km — は
+ // 出現高度の余裕に埋もれる)。
+ import { DEG_TO_RAD } from '../../math/angle';
++import { randInt } from '../../math/random';
+ import { addPrimaryRelative, kinematicState, type KinematicState } from '../../physics/kinematic-state';
+ import { strongestAttractor } from '../../physics/attractor';
+ import { frameOfCelestialBody, toFrameState } from '../../physics/frame';
+@@ -24,7 +25,7 @@ function phasedState(referenceState: KinematicState, center: CelestialBody, dAlo
+ 
+ // 個体の形を決める乱数の種を引く。種は出た個体の形を決めるだけなので、呼ぶたびに新しい乱数でよい。
+ function randomShapeSeed(): number {
+-  return Math.floor(Math.random() * 2 ** 31);
++  return randInt(Math.random, 2 ** 31);
+ }
+ 
+ // state に、不規則な姿勢と回転で漂う組み立て型の敵(SPEC/ASSEMBLY.md)を生成する。形は個体ごとに
+diff --git a/src/game/stages/stage-utils/wave-attack.ts b/src/game/stages/stage-utils/wave-attack.ts
+index 5b72f833a..805909408 100644
+--- a/src/game/stages/stage-utils/wave-attack.ts
++++ b/src/game/stages/stage-utils/wave-attack.ts
+@@ -9,7 +9,7 @@ import { frameOfCelestialBody, framePoint, toFramePoint, toFrameState, toInertia
+ import { strongestAttractor } from '../../../physics/attractor';
+ import { add, addScaled, len, norm, randPerp, randVec, scale, sub, v3, type Vec3 } from '../../../math/vec3';
+ import { clamp, clamp01 } from '../../../math/scalar';
+-import { randIn } from '../../../math/random';
++import { randIn, randInt } from '../../../math/random';
+ import { generateApproachingEnemy } from '../enemy-generator';
+ import type { CelestialBody } from '../../../physics/celestial-body';
+ import type { Enemy } from '../../dynamic/entity/enemy';
+@@ -301,14 +301,14 @@ function pickWaveBaseHex(): number {
+   const randCol = Math.random();
+   if (randCol < 0.7) {
+     const earthColors = [0xc2b280, 0x808080, 0xb2beb5, 0x8b4513, 0xc3b091, 0x556b2f, 0x8f9779, 0x5f9ea0];
+-    return earthColors[Math.floor(Math.random() * earthColors.length)]!;
++    return earthColors[randInt(Math.random, earthColors.length)]!;
+   }
+   if (randCol < 0.9) {
+     const coolColors = [0x722f37, 0x8a2be2, 0x0000ff, 0x00ffff, 0x40e0d0, 0x008000, 0x9acd32];
+-    return coolColors[Math.floor(Math.random() * coolColors.length)]!;
++    return coolColors[randInt(Math.random, coolColors.length)]!;
+   }
+   const accentColors = [0xffa500, 0xffc0cb, 0xff0000, 0xffffff];
+-  return accentColors[Math.floor(Math.random() * accentColors.length)]!;
++  return accentColors[randInt(Math.random, accentColors.length)]!;
+ }
+ 
+ // 基調色から HSL をずらした複数の準拠色(部隊内の識別カラー)を生成する。
+@@ -317,7 +317,7 @@ function makeSubGroupHexes(baseHex: number): number[] {
+   const hsl = { h: 0, s: 0, l: 0 };
+   baseColor.getHSL(hsl);
+ 
+-  const subGroupCount = 2 + Math.floor(Math.random() * 3);
++  const subGroupCount = 2 + randInt(Math.random, 3);
+   const subGroups: number[] = [];
+   for (let i = 0; i < subGroupCount; i++) {
+     // 色相/彩度/明度をそれぞれ小さくランダムに揺らす
+diff --git a/src/launcher/stage-select.ts b/src/launcher/stage-select.ts
+index fadce82f5..e4e88e5ed 100644
+--- a/src/launcher/stage-select.ts
++++ b/src/launcher/stage-select.ts
+@@ -1,4 +1,5 @@
+ // 起動時のステージ選択画面。タイトルの3D場面と並べてステージ一覧を出し、選ばれたステージを返す。
++import { randInt } from '../math/random';
+ import { STAGE_CLASSES } from '../game/stages/stage-dictionary';
+ import { StageDebug } from '../game/stages/stage-debug';
+ import { Button, TabBar } from '../hud-kit/widgets';
+@@ -169,7 +170,7 @@ function randomUint32(): number {
+     globalThis.crypto.getRandomValues(bytes);
+     return bytes[0] ?? 0;
+   }
+-  return Math.floor(Math.random() * 0x100000000) >>> 0;
++  return randInt(Math.random, 0x100000000) >>> 0;
+ }
+ 
+ // items から一様に1つ選ぶ。
+diff --git a/src/math/random.ts b/src/math/random.ts
+index 19bf4fa67..8dfb1654b 100644
+--- a/src/math/random.ts
++++ b/src/math/random.ts
+@@ -21,3 +21,8 @@ export function randSym(amp: number, rand: () => number = Math.random): number {
+ export function randIn(rand: () => number, min: number, max: number): number {
+   return min + rand() * (max - min);
+ }
++
++// [0, count) の一様な整数乱数。rand は [0, 1) を返す生成器。
++export function randInt(rand: () => number, count: number): number {
++  return Math.floor(rand() * count);
++}
+diff --git a/src/render/dynamic/entity/debris-fragment-view.ts b/src/render/dynamic/entity/debris-fragment-view.ts
+index a0f38b759..1f6ba06f7 100644
+--- a/src/render/dynamic/entity/debris-fragment-view.ts
++++ b/src/render/dynamic/entity/debris-fragment-view.ts
+@@ -1,7 +1,7 @@
+ // 撃破時に飛び散る破片1個の表示と、全個体が共有する描画資源とプール。個体は数種類の形から1つを
+ // 抽選し、個体ごとの色で描く。
+ import * as THREE from 'three/webgpu';
+-import { mulberry32 } from '../../../math/random';
++import { mulberry32, randInt } from '../../../math/random';
+ import { InstancedPool } from '../../instanced-pool';
+ import { attachThermalEmissive } from '../../thermal-emissive';
+ import { memoTemplate } from '../model-template';
+@@ -134,7 +134,7 @@ export class DebrisFragmentView extends DynamicView {
+     const root = new THREE.Object3D();
+     root.scale.setScalar(size);
+     super(root, scene, false);
+-    this.fragmentVariant = Math.floor(Math.random() * DEBRIS_FRAGMENT_VARIANT_COUNT);
++    this.fragmentVariant = randInt(Math.random, DEBRIS_FRAGMENT_VARIANT_COUNT);
+     const dark = Math.random() < 0.30;
+     this.fragmentColor = new THREE.Color(dark ? SHIP_DARK_HULL_COLOR : accent);
+   }
+-- 
+2.43.0
+

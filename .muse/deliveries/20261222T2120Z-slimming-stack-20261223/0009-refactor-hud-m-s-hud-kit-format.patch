@@ -1,0 +1,135 @@
+From c2caf4f5062d5e08b4ce59c0b43fd1006d48a617 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Thu, 17 Dec 2026 06:55:32 +0000
+Subject: [PATCH 09/82] =?UTF-8?q?refactor(hud):=20m/s=E5=9B=BA=E5=AE=9A?=
+ =?UTF-8?q?=E3=81=AE=E9=80=9F=E5=BA=A6=E8=A1=A8=E7=A4=BA=E3=82=92=20hud-ki?=
+ =?UTF-8?q?t/format=20=E3=81=B8=E9=9B=86=E7=B4=84=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+`${x.toFixed(1)} m/s` の手書き6箇所（plan-panel 5箇所、plan-guide 1箇所）を、新規 fmtSpeedMps へ集約した。既存 fmtSpeed は 1000 m/s 以上で km/s へ換算し非有限値を --- にするため契約が違い、寄せると挙動が変わる。fmtSpeedMps は式をそのまま移し、換算も非有限ガードも足していない。
+
+残置: node-gizmo の空白なし `m/s`（表記が違う）、module-windows の toFixed(2)、armament-band の Math.round、player-markers の toFixed(0)、vessel-panel と run-event-presenter の m/s² は意味・精度が違うため対象外。
+
+src は +6行（関数定義とコメント。呼び出し側は同行置換で増減なし）、tests は +14行。契約テストで丸め境界・-0・1000超え・NaN・±Infinity を固定した。
+---
+ src/game/hud/panels/plan-panel.ts | 12 ++++++------
+ src/game/plan/plan-guide.ts       |  4 ++--
+ src/hud-kit/format.ts             |  6 ++++++
+ tests/game/hud-format.test.ts     | 16 +++++++++++++++-
+ 4 files changed, 29 insertions(+), 9 deletions(-)
+
+diff --git a/src/game/hud/panels/plan-panel.ts b/src/game/hud/panels/plan-panel.ts
+index 3554672a7..f7ae9f627 100644
+--- a/src/game/hud/panels/plan-panel.ts
++++ b/src/game/hud/panels/plan-panel.ts
+@@ -5,7 +5,7 @@ import { getApsisLabelSpec } from '../orbit/orbit-labels';
+ import type { Vec3 } from '../../../math/vec3';
+ import { AXIS_NORMAL, AXIS_PROGRADE, AXIS_RADIAL, FONT_XXS, SPACE_1, SPACE_2, SPACE_3, SPACE_4 } from '../../../theme';
+ import { HoldButton, ValueInput } from '../../../hud-kit/widgets';
+-import { fmtDist, fmtInclinationDeg, fmtTime } from '../../../hud-kit/format';
++import { fmtDist, fmtInclinationDeg, fmtSpeedMps, fmtTime } from '../../../hud-kit/format';
+ import { hudRail } from '../hud-rail';
+ import { PanelChrome, configurePanelRegion, type PanelCollapse } from '../panel-chrome';
+ import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
+@@ -80,7 +80,7 @@ function planPanelHtml(
+     .map((n, i) => {
+       const sign = n.tRel >= 0 ? 'T-' : 'T+';
+       const mark = i === selectedIdx ? '▸ ' : '';
+-      return row(`${mark}◈ NODE${i + 1} ${sign}${fmtTime(Math.abs(n.tRel))}`, `${n.dvMag.toFixed(1)} m/s`);
++      return row(`${mark}◈ NODE${i + 1} ${sign}${fmtTime(Math.abs(n.tRel))}`, fmtSpeedMps(n.dvMag));
+     })
+     .join('');
+   // 噴射後の軌道要素、近点が大気圏内なら警告
+@@ -216,11 +216,11 @@ export class PlanPanel {
+     this.state.classList.toggle('hidden', selected === null);
+     if (selected !== null) {
+       this.stateLabel.textContent = `MANEUVER / ${String((selectedIdx ?? 0) + 1).padStart(2, '0')}`;
+-      this.stateDv.textContent = `${selected.dvMag.toFixed(1)} m/s`;
++      this.stateDv.textContent = fmtSpeedMps(selected.dvMag);
+       this.stateTime.textContent = `${selected.tRel >= 0 ? 'T-' : 'T+'}${fmtTime(Math.abs(selected.tRel))}`;
+-      this.statePro.textContent = localDv === null ? '—' : `${localDv.x.toFixed(1)} m/s`;
+-      this.stateNrm.textContent = localDv === null ? '—' : `${localDv.y.toFixed(1)} m/s`;
+-      this.stateRad.textContent = localDv === null ? '—' : `${localDv.z.toFixed(1)} m/s`;
++      this.statePro.textContent = localDv === null ? '—' : fmtSpeedMps(localDv.x);
++      this.stateNrm.textContent = localDv === null ? '—' : fmtSpeedMps(localDv.y);
++      this.stateRad.textContent = localDv === null ? '—' : fmtSpeedMps(localDv.z);
+     }
+     this.editForm.classList.toggle('hidden', selected === null || localDv === null);
+     if (selected === null || localDv === null) return;
+diff --git a/src/game/plan/plan-guide.ts b/src/game/plan/plan-guide.ts
+index 64b5814ef..8a1765aaa 100644
+--- a/src/game/plan/plan-guide.ts
++++ b/src/game/plan/plan-guide.ts
+@@ -1,7 +1,7 @@
+ // 直近ノードの実行ガイド: NODE/BURN マーカーと、噴射方向が視界外のときの方位ガイド。
+ import type { KinematicState } from '../../physics/kinematic-state';
+ import { addScaled, len, norm, sub } from '../../math/vec3';
+-import { fmtDist, fmtSpeed, fmtTime } from '../../hud-kit/format';
++import { fmtDist, fmtSpeed, fmtSpeedMps, fmtTime } from '../../hud-kit/format';
+ import type { CameraFrame } from '../../render/camera/camera-frame';
+ import type { MarkerDeclaration } from '../../marker-kit/marker-declaration';
+ import type { MarkerSink } from '../../marker-kit/marker-sink';
+@@ -70,7 +70,7 @@ export class PlanGuide {
+     out.push({
+       id: 'burn', cls: 'mk-burn', sym: ORBIT_POINT_GLYPH.burnPoint,
+       ...directionPlacement(shipPos, burnDir, project),
+-      label: `BURN ${mag.toFixed(1)} m/s → ${fmtSpeed(len(node.v))}`,
++      label: `BURN ${fmtSpeedMps(mag)} → ${fmtSpeed(len(node.v))}`,
+       priority: MARKER_PRIORITY.MANEUVER_NODE,
+     });
+     // 噴射方向が視界外(背面を含む)なら、画面端に方位ガイドを出す。
+diff --git a/src/hud-kit/format.ts b/src/hud-kit/format.ts
+index 5efa1f24f..4ec073d36 100644
+--- a/src/hud-kit/format.ts
++++ b/src/hud-kit/format.ts
+@@ -48,6 +48,12 @@ export function fmtSpeed(ms: number): string {
+   return unit === '' ? value : `${value} ${unit}`;
+ }
+ 
++// m/s 固定の速度表記(例: "12.3 m/s" / "7660.0 m/s")。km/s へ換算せず、
++// 非有限値もそのまま出す — fmtSpeed とは契約が違う。
++export function fmtSpeedMps(ms: number): string {
++  return `${ms.toFixed(1)} m/s`;
++}
++
+ // パネル用傾斜角表記(例: "51.64°")。非有限値は "---"。
+ export function fmtInclinationDeg(deg: number): string {
+   return isFinite(deg) ? `${deg.toFixed(2)}°` : '---';
+diff --git a/tests/game/hud-format.test.ts b/tests/game/hud-format.test.ts
+index 8d8e99e59..903a77e1d 100644
+--- a/tests/game/hud-format.test.ts
++++ b/tests/game/hud-format.test.ts
+@@ -1,6 +1,6 @@
+ import * as assert from 'node:assert/strict';
+ import {
+-  fmtDist, fmtDistParts, fmtInclinationDeg, fmtLensSummary, fmtPercent, fmtSpeed, fmtSpeedParts,
++  fmtDist, fmtDistParts, fmtInclinationDeg, fmtLensSummary, fmtPercent, fmtSpeed, fmtSpeedMps, fmtSpeedParts,
+ } from '../../src/hud-kit/format';
+ import { worstAlarmLevel } from '../../src/hud-kit/alarm-level-ui';
+ import { test } from '../harness';
+@@ -29,6 +29,20 @@ export function register(): void {
+     assert.equal(fmtSpeed(Number.NaN), '---');
+   });
+ 
++  test('hud format: m/s speed keeps one decimal without km/s conversion or non-finite guard', () => {
++    assert.equal(fmtSpeedMps(12.34), '12.3 m/s');
++    assert.equal(fmtSpeedMps(0), '0.0 m/s');
++    assert.equal(fmtSpeedMps(-0), '0.0 m/s');
++    assert.equal(fmtSpeedMps(-0.04), '-0.0 m/s');
++    assert.equal(fmtSpeedMps(0.25), '0.3 m/s');
++    assert.equal(fmtSpeedMps(-0.25), '-0.3 m/s');
++    assert.equal(fmtSpeedMps(999.95), '1000.0 m/s');
++    assert.equal(fmtSpeedMps(7660), '7660.0 m/s');
++    assert.equal(fmtSpeedMps(Number.NaN), 'NaN m/s');
++    assert.equal(fmtSpeedMps(Number.POSITIVE_INFINITY), 'Infinity m/s');
++    assert.equal(fmtSpeedMps(Number.NEGATIVE_INFINITY), '-Infinity m/s');
++  });
++
+   test('hud format: inclination degrees keep two decimals and dash non-finite values', () => {
+     assert.equal(fmtInclinationDeg(51.64), '51.64°');
+     assert.equal(fmtInclinationDeg(0), '0.00°');
+-- 
+2.43.0
+

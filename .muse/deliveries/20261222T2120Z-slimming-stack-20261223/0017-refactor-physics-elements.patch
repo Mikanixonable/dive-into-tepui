@@ -1,0 +1,120 @@
+From 655a4074d7b3a53514ab9bdce6b186b25ac872e8 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Fri, 18 Dec 2026 00:57:32 +0000
+Subject: [PATCH 17/82] =?UTF-8?q?refactor(physics):=20=E5=8F=82=E7=85=A7?=
+ =?UTF-8?q?=E8=BB=8C=E9=81=93=E3=81=AE=E5=B9=B3=E5=9D=87=E8=BF=91=E7=82=B9?=
+ =?UTF-8?q?=E8=A7=92=E5=A4=89=E6=8F=9B=E3=82=92=20elements=20=E3=81=B8?=
+ =?UTF-8?q?=E9=9B=86=E7=B4=84=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- reference-orbit のローカル trueAnomaly は elements.trueAnomalyFromMean と
+  逐語一致だった(初期値切替の閾値 0.8 は HIGH_ECCENTRICITY_THRESHOLD と同値、
+  ニュートン法の反復・打ち切り・真近点角の式も同一)。OrbitalElements を組まない
+  ための複写とコメントされていたが、集約先は (m, e) だけを受ける純粋関数で、
+  reference-orbit は既に elements から import している。
+- 呼び出し2箇所(referenceOrbitStateAt / referenceOrbitPointAt)を集約先へ向け、
+  ローカル実装13行を削除。src は +3/-16 で純減13行。
+- 境界の契約テストを追加: 円軌道での恒等と ±π の畳み込み、近点・遠点、
+  閾値 e=0.8 ちょうどと両側、-0 の符号、NaN・±Infinity の伝播。
+- 残置: deg/rad の手展開 (x * Math.PI) / 180 等は DEG_TO_RAD 乗算と
+  最終 ulp が変わりうるため完全等価でなく、今回は寄せない。動圧表示は
+  orbit-panel と vessel-panel で閾値・代替値が違い、温度 K 表示は
+  薄いラッパーになるため寄せない。
+---
+ src/physics/reference-orbit.ts | 19 +++----------------
+ tests/physics/elements.test.ts | 21 +++++++++++++++++++++
+ 2 files changed, 24 insertions(+), 16 deletions(-)
+
+diff --git a/src/physics/reference-orbit.ts b/src/physics/reference-orbit.ts
+index b6fe281a0..c6e7c5f1c 100644
+--- a/src/physics/reference-orbit.ts
++++ b/src/physics/reference-orbit.ts
+@@ -5,7 +5,7 @@
+ // - family: 制限三体問題の族メンバーを、その瞬間の実天体位置で組んだ回転座標系へ載せる。
+ //   理想解なので、その上に乗った実体は現実の摂動でずれていく。
+ // THREE/DOM 非依存の純粋関数群。
+-import { stateFromOrbitalElements, meanMotionFromSemiMajor } from './elements';
++import { stateFromOrbitalElements, meanMotionFromSemiMajor, trueAnomalyFromMean } from './elements';
+ import { kinematicState, type KinematicState } from './kinematic-state';
+ import type { CelestialBody } from './celestial-body';
+ import type { CollinearPoint } from './lagrange';
+@@ -91,7 +91,7 @@ export function referenceOrbitStateAt(
+       field?.j2 ?? 0, field?.refRadius ?? body.def.radius,
+     );
+     const dt = t - orbit.epoch;
+-    const nu = trueAnomaly(orbit.meanAnomaly0 + meanMotion * dt, orbit.e);
++    const nu = trueAnomalyFromMean(orbit.meanAnomaly0 + meanMotion * dt, orbit.e);
+     const rel = stateFromOrbitalElements(
+       t, orbit.a, orbit.e, orbit.i,
+       orbit.raan + raanDot * dt, orbit.argPeriapsis + argpDot * dt,
+@@ -145,7 +145,7 @@ export function referenceOrbitPointAt(
+     const rel = stateFromOrbitalElements(
+       t, orbit.a, orbit.e, orbit.i,
+       orbit.raan + raanDot * dt, orbit.argPeriapsis + argpDot * dt,
+-      trueAnomaly(p * 2 * Math.PI, orbit.e), body.def.mu,
++      trueAnomalyFromMean(p * 2 * Math.PI, orbit.e), body.def.mu,
+     );
+     return addScaled(body.stateAt(t).r, rel.r, 1);
+   }
+@@ -160,19 +160,6 @@ export function referenceOrbitPointAt(
+   ), 1);
+ }
+ 
+-// 平均近点角 M [rad] → 真近点角 ν。elements.trueAnomalyFromMean と同じ式だが、
+-// OrbitalElements を組まずに済ませるためローカルに持つ。
+-function trueAnomaly(m: number, e: number): number {
+-  const M = Math.atan2(Math.sin(m), Math.cos(m));
+-  let E = e > 0.8 ? Math.PI * Math.sign(M || 1) : M;
+-  for (let i = 0; i < 50; i++) {
+-    const dE = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+-    E -= dE;
+-    if (Math.abs(dE) < 1e-14) break;
+-  }
+-  return 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2));
+-}
+-
+ // 標識の周期 [s]。elements は J2 補正済みの平均運動から、family はメンバー周期から。
+ // 求まらないときは null。
+ export function referenceOrbitPeriod(orbit: ReferenceOrbit, env: ReferenceOrbitEnv): number | null {
+diff --git a/tests/physics/elements.test.ts b/tests/physics/elements.test.ts
+index 3f6dee9ce..ba6dd7acc 100644
+--- a/tests/physics/elements.test.ts
++++ b/tests/physics/elements.test.ts
+@@ -18,6 +18,7 @@ import {
+   timeSincePeriapsis,
+   tofBetween,
+   trueAnomalyAt,
++  trueAnomalyFromMean,
+   velocityOnOrbit,
+ } from '../../src/physics/elements';
+ import type { CelestialMotion } from '../../src/physics/celestial-motion';
+@@ -250,4 +251,24 @@ export function register(): void {
+       }
+     }
+   });
++
++  test('elements: trueAnomalyFromMean の境界(円軌道・近点・遠点・非有限値)', () => {
++    // 円軌道では真近点角は平均近点角そのもの([-π, π] へ畳んだ値)。
++    assert.ok(Math.abs(trueAnomalyFromMean(0.3, 0) - 0.3) < 1e-12);
++    assert.ok(Math.abs(trueAnomalyFromMean(Math.PI + 0.3, 0) - (-Math.PI + 0.3)) < 1e-12);
++    assert.ok(Math.abs(trueAnomalyFromMean(-Math.PI - 0.3, 0) - (Math.PI - 0.3)) < 1e-12);
++    // 近点(M=0)では ν=0、遠点(M=±π)では ν=±π。初期値切替の境界 e=0.8 ちょうどと
++    // その両側でも同じ。
++    for (const e of [0, 0.5, 0.8, 0.81, 0.99]) {
++      assert.ok(Math.abs(trueAnomalyFromMean(0, e)) < 1e-12, `ν at M=0, e=${e}`);
++      assert.ok(Math.abs(trueAnomalyFromMean(Math.PI, e) - Math.PI) < 1e-12, `ν at M=π, e=${e}`);
++      assert.ok(Math.abs(trueAnomalyFromMean(-Math.PI, e) + Math.PI) < 1e-12, `ν at M=-π, e=${e}`);
++    }
++    // -0 は符号を保つ。非有限値は NaN として伝播する。
++    assert.ok(Object.is(trueAnomalyFromMean(-0, 0.5), -0));
++    assert.ok(Number.isNaN(trueAnomalyFromMean(Number.NaN, 0.5)));
++    assert.ok(Number.isNaN(trueAnomalyFromMean(Number.POSITIVE_INFINITY, 0.5)));
++    assert.ok(Number.isNaN(trueAnomalyFromMean(Number.NEGATIVE_INFINITY, 0.5)));
++    assert.ok(Number.isNaN(trueAnomalyFromMean(0.3, Number.NaN)));
++  });
+ }
+-- 
+2.43.0
+

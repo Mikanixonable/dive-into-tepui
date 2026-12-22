@@ -1,0 +1,128 @@
+From ca84f8e3d0bdc578b4a8984b3956b02fe6f2aff6 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Mon, 21 Dec 2026 05:01:00 +0000
+Subject: [PATCH 56/82] =?UTF-8?q?refactor:=20=E5=8F=82=E7=85=A7=E3=82=BC?=
+ =?UTF-8?q?=E3=83=AD=E3=81=AE=E5=85=AC=E9=96=8B=E3=83=A1=E3=83=B3=E3=83=90?=
+ =?UTF-8?q?12=E4=BB=B6=E3=82=92=E9=99=A4=E5=8E=BB=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- PredictedArc.decimation / RadiatorSystem.foldThetas（互換 API と明記されていた）/ ModularShip の controlHint・releaseHint・toggleSolarPanel・toggleRadiator・totalFireRate / ShipAssembly の totalPower・totalRadiation・totalWeaponDamage / ModularShipView.moduleViews / TemporalAccumulation.previousNormalTexture は src・tests・tools のいずれからも参照が無い
+- foldThetas の除去で不要になった lerp の import も外す
+- 挙動不変。typecheck・test 1943/1943・lint・check:boundaries 通過
+---
+ src/game/dynamic/predicted-arc.ts                      |  1 -
+ src/game/player/radiator.ts                            | 10 +---------
+ src/game/ship/modular-ship.ts                          |  6 ------
+ src/game/ship/ship-assembly.ts                         |  3 ---
+ src/render/dynamic/ship/modular-ship-view.ts           |  2 --
+ .../pipeline/screen-space/temporal-accumulation.ts     |  1 -
+ 6 files changed, 1 insertion(+), 22 deletions(-)
+
+diff --git a/src/game/dynamic/predicted-arc.ts b/src/game/dynamic/predicted-arc.ts
+index b68991b5e..ee442463c 100644
+--- a/src/game/dynamic/predicted-arc.ts
++++ b/src/game/dynamic/predicted-arc.ts
+@@ -106,7 +106,6 @@ export class PredictedArc {
+   public get apsides(): ApsisTrack | null { return this._apsides; }
+   // 打ち切られておらず、先端がまだ requiredEnd に届いていないか。
+   public get needsGrowth(): boolean { return !this._truncated && this._trajectory.state.t < this.requiredEnd; }
+-  public get decimation(): number { return this._decimation; }
+ 
+   // 積分先端が到達すべき絶対時刻 requiredEnd と、保持窓の左端 retainFrom を受ける。伸ばす前に毎フレーム
+   // 渡す。保持窓より前の極値は捨てる。
+diff --git a/src/game/player/radiator.ts b/src/game/player/radiator.ts
+index 909d4d318..a67d75a22 100644
+--- a/src/game/player/radiator.ts
++++ b/src/game/player/radiator.ts
+@@ -2,7 +2,7 @@
+ import { pointVelocityLocal, type Attitude } from '../../physics/attitude';
+ import { qRotate } from '../../math/quat';
+ import { add, dot, v3, type Vec3 } from '../../math/vec3';
+-import { clamp01, lerp } from '../../math/scalar';
++import { clamp01 } from '../../math/scalar';
+ import { deployablePanelPoses } from '../../physics/ship-panel-layout';
+ import { RADIATOR_FOLD_COUNT, RADIATOR_PANEL_WIDTH, RADIATOR_SEGMENT_LENGTH } from '../../physics/player-shape';
+ import { kinematicState } from '../../physics/kinematic-state';
+@@ -83,14 +83,6 @@ export class RadiatorSystem {
+     }
+   }
+ 
+-  // side の展開方向を残した互換 API。実際の配置は module local layout が所有する。
+-  public foldThetas(sideOrId: RadiatorSide | string): { even: number; odd: number } {
+-    const key = this.panels.key(sideOrId);
+-    const deploy = key === null ? 0 : this.panels.get(key)?.value ?? 0;
+-    const tilt = lerp(Math.PI / 2, 15 * Math.PI / 180, deploy);
+-    return { even: tilt, odd: -tilt };
+-  }
+-
+   private panelArea(key: string, totalCoolingRate: number): number {
+     if ((this.wear.get(key) ?? 0) >= 1) return 0;
+     const assembly = this.panels.assembly;
+diff --git a/src/game/ship/modular-ship.ts b/src/game/ship/modular-ship.ts
+index 1f0d25210..44d84a177 100644
+--- a/src/game/ship/modular-ship.ts
++++ b/src/game/ship/modular-ship.ts
+@@ -126,11 +126,6 @@ export class ModularShip extends CombatShipEntity implements Controllable {
+   public readonly autopilot: ShipAutopilot;
+ 
+   private _fineAttitude: boolean;
+-  // 自機の操作方法は HUD とヘルプが常設で示しているので、選び直しても案内は出さない。
+-  public readonly controlHint = null;
+-  public readonly releaseHint = null;
+-  public readonly toggleSolarPanel = (side: 'up' | 'down'): void => this.motion.power.toggle(side);
+-  public readonly toggleRadiator = (side: 'up' | 'down'): void => this.motion.radiator.toggle(side);
+ 
+   public get totalTorque(): number { return this.capabilities.totalTorque; }
+   public get totalThrust(): number { return this.capabilities.totalThrust; }
+@@ -177,7 +172,6 @@ export class ModularShip extends CombatShipEntity implements Controllable {
+   public get totalCoolingRate(): number { return this.capabilities.totalCoolingRate; }
+   public get totalPowerGeneration(): number { return this.capabilities.totalPowerGeneration; }
+   public get weaponDamage(): number { return this.capabilities.weaponDamage; }
+-  public get totalFireRate(): number { return this.capabilities.totalFireRate; }
+   public get averageMuzzleVelocity(): number { return this.capabilities.averageMuzzleVelocity; }
+ 
+   // placement に新しいモジュール船を置く。
+diff --git a/src/game/ship/ship-assembly.ts b/src/game/ship/ship-assembly.ts
+index 96d971a2a..49839631b 100644
+--- a/src/game/ship/ship-assembly.ts
++++ b/src/game/ship/ship-assembly.ts
+@@ -323,9 +323,6 @@ export class ShipAssembly {
+   public get totalThrust(): number { return this.totals().thrust; }
+   public get totalTorque(): number { return this.totals().torque; }
+   public get totalMass(): number { return this.totals().mass; }
+-  public get totalPower(): number { return this.totals().power; }
+-  public get totalRadiation(): number { return this.totals().radiation; }
+-  public get totalWeaponDamage(): number { return this.totals().weaponDamage; }
+ 
+   // kind の燃料を健全なタンクから順に amount だけ消費し、実際に消費できた量を返す。
+   public consumeFuel(kind: 'main' | 'rcs', amount: number): number {
+diff --git a/src/render/dynamic/ship/modular-ship-view.ts b/src/render/dynamic/ship/modular-ship-view.ts
+index f745986fd..9fbe6ab9d 100644
+--- a/src/render/dynamic/ship/modular-ship-view.ts
++++ b/src/render/dynamic/ship/modular-ship-view.ts
+@@ -26,8 +26,6 @@ export class ModularShipView {
+ 
+   public module(id: string): ShipModuleView | null { return this.modules.get(id) ?? null; }
+ 
+-  public moduleViews(): readonly ShipModuleView[] { return [...this.modules.values()]; }
+-
+   // module 座標を ship の COM 原点へ合わせて同期する。centerOffset は physics shape の
+   // centerOfMass と同じ assembly-local 軸で渡すので、model/collider の +Z/m を保てる。
+   // emphasis は モジュール id → 強調とずらしの宣言で、宣言の無いモジュールは通常どおり描く。
+diff --git a/src/render/pipeline/screen-space/temporal-accumulation.ts b/src/render/pipeline/screen-space/temporal-accumulation.ts
+index 2f4591970..11670f3da 100644
+--- a/src/render/pipeline/screen-space/temporal-accumulation.ts
++++ b/src/render/pipeline/screen-space/temporal-accumulation.ts
+@@ -90,7 +90,6 @@ export class TemporalAccumulation {
+ 
+   public get historyTexture(): THREE.Texture { return this.correction.targetAt((1 - this.writeIndex) as 0 | 1).textures[0]!; }
+   public get previousDepthTexture(): THREE.Texture { return this.correction.targetAt((1 - this.writeIndex) as 0 | 1).textures[1]!; }
+-  public get previousNormalTexture(): THREE.Texture { return this.correction.targetAt((1 - this.writeIndex) as 0 | 1).textures[2]!; }
+   public get accumulation(): ScreenSpaceStage { return this.accumulationStages[this.writeIndex]; }
+   // 静止時の履歴の上限 s [フレーム]。
+   public get historyCapFrames(): number { return this.historyCap.value; }
+-- 
+2.43.0
+

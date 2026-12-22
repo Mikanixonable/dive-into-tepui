@@ -1,0 +1,341 @@
+From 9067352b2a19210f5117bc290f6cb091bc9cc4cc Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Fri, 18 Dec 2026 09:10:28 +0000
+Subject: [PATCH 21/82] =?UTF-8?q?refactor(math):=20=E6=AD=A3=E3=81=AE?=
+ =?UTF-8?q?=E5=89=B0=E4=BD=99=E3=81=AE=E6=89=8B=E5=B1=95=E9=96=8B=E3=82=92?=
+ =?UTF-8?q?=20scalar=20=E3=81=B8=E9=9B=86=E7=B4=84=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+剰余を [0, divisor) へ畳む ((x % n) + n) % n が、周期・位相・角度・回転段数など11箇所に手展開されていた（うち2箇所はローカル関数 wrap360 / wrapDeg の定義）。所有モジュール math/scalar へ positiveModulo として一本化し、ローカル関数の呼び出し7箇所も合わせて置き換えた。式はそのまま移行したので、負値・境界のちょうど倍数（+0 になる）・NaN・Infinity・除数 0 まで含めて完全等価。契約テストを1件追加し、境界と非有限入力を固定した。
+
+残置: angle の wrapAngle / wrapAnglePi は turns の floor / round 方式で丸めが違うため寄せない。(index 差 + 3) % 3 のような単独剰余は負にならない前提の別契約のため対象外。
+---
+ src/audio/bgm/conductor.ts                      |  4 ++--
+ src/game/creative/duplicate-form.ts             |  8 ++++----
+ src/game/hud/panels/ship-construction-format.ts |  3 ++-
+ src/game/nav-target-presenter.ts                |  3 ++-
+ src/game/navigation/orbit-slot-family.ts        |  4 ++--
+ src/game/ship/ship-construction.ts              |  3 ++-
+ src/game/viewer/orbit-guide-settings.ts         |  4 ++--
+ src/math/scalar.ts                              |  7 ++++++-
+ src/physics/elements.ts                         |  3 ++-
+ src/physics/reference-orbit.ts                  |  5 +++--
+ src/render/celestial/ring.ts                    | 13 ++++---------
+ tests/math/scalar.test.ts                       | 14 +++++++++++++-
+ 12 files changed, 44 insertions(+), 27 deletions(-)
+
+diff --git a/src/audio/bgm/conductor.ts b/src/audio/bgm/conductor.ts
+index 8fea44f64..d986b8924 100644
+--- a/src/audio/bgm/conductor.ts
++++ b/src/audio/bgm/conductor.ts
+@@ -1,6 +1,6 @@
+ // BGM 再生の進行管理。再生トラックの選択・遷移タイミング制御、および先読み発音スケジューリングを行う。
+ // トラックごとの個別発音処理は TrackPlayback が担当する。
+-import { clamp } from '../../math/scalar';
++import { clamp, positiveModulo } from '../../math/scalar';
+ import { BGM_TRACKS } from './tracks/tracks';
+ import { createComposer } from './composer-factory';
+ import { TrackPlayback } from './track-playback';
+@@ -40,7 +40,7 @@ export class Conductor {
+     const duration = trackCycleDurationSec(BGM_TRACKS[this.trackIdx]!);
+     if (duration <= 0) return 0;
+     const elapsed = this.ctx.currentTime - this.trackStartTime;
+-    return ((elapsed % duration) + duration) % duration;
++    return positiveModulo(elapsed, duration);
+   }
+ 
+   // 曲を開いて刻み始める。trackIdx を省くと無作為に選ぶ。
+diff --git a/src/game/creative/duplicate-form.ts b/src/game/creative/duplicate-form.ts
+index d5efb2d58..fbbb30a99 100644
+--- a/src/game/creative/duplicate-form.ts
++++ b/src/game/creative/duplicate-form.ts
+@@ -8,11 +8,11 @@ import { frameOfCelestialBody, toFrameState } from '../../physics/frame';
+ import { type OrbitalElements, apsisAltitudes, trueAnomalyAt, orbitalElementsOf } from '../../physics/elements';
+ import { type Vec3, cross, dot, len, norm, v3 } from '../../math/vec3';
+ import { RAD_TO_DEG } from '../../math/angle';
++import { positiveModulo } from '../../math/scalar';
+ import type { CelestialBodies } from '../celestial/celestial-bodies';
+ import type { ElementsForm } from './object-placer-panel';
+ 
+ const Y_POLE: Vec3 = v3(0, 1, 0);
+-const wrap360 = (deg: number): number => ((deg % 360) + 360) % 360;
+ 
+ // 軌道面の法線・近点方向(hHat/pHat)から昇交点赤経Ω・近点引数ωを求める
+ // (elements.ts の orbitPlaneBasis の逆方向)。傾斜角が0または180°ちょうどの赤道面軌道は
+@@ -20,8 +20,8 @@ const wrap360 = (deg: number): number => ((deg % 360) + 360) % 360;
+ function raanArgpFromBasis(el: OrbitalElements): { raanDeg: number; argpDeg: number } {
+   const nodeRaw = cross(Y_POLE, el.hHat);
+   const node = len(nodeRaw) > 1e-8 ? norm(nodeRaw) : v3(1, 0, 0);
+-  const raanDeg = wrap360(Math.atan2(-node.z, node.x) * RAD_TO_DEG);
+-  const argpDeg = wrap360(Math.atan2(dot(el.pHat, cross(el.hHat, node)), dot(el.pHat, node)) * RAD_TO_DEG);
++  const raanDeg = positiveModulo(Math.atan2(-node.z, node.x) * RAD_TO_DEG, 360);
++  const argpDeg = positiveModulo(Math.atan2(dot(el.pHat, cross(el.hHat, node)), dot(el.pHat, node)) * RAD_TO_DEG, 360);
+   return { raanDeg, argpDeg };
+ }
+ 
+@@ -43,7 +43,7 @@ export function elementsFormFromState(
+   // trueAnomalyAt は中心天体相対の位置を要求する(elements.ts 参照) — 絶対 ECI のまま渡すと
+   // 中心が地球でない限り誤った真近点角になる。
+   const relative = toFrameState(frameOfCelestialBody(center, pivot), state);
+-  const nuDeg = wrap360(trueAnomalyAt(el, relative.r) * RAD_TO_DEG);
++  const nuDeg = positiveModulo(trueAnomalyAt(el, relative.r) * RAD_TO_DEG, 360);
+ 
+   return {
+     placementMode: 'elements',
+diff --git a/src/game/hud/panels/ship-construction-format.ts b/src/game/hud/panels/ship-construction-format.ts
+index 7267c2162..ede544394 100644
+--- a/src/game/hud/panels/ship-construction-format.ts
++++ b/src/game/hud/panels/ship-construction-format.ts
+@@ -1,4 +1,5 @@
+ // 建造部品と船体性能の数値表記を揃える。
++import { positiveModulo } from '../../../math/scalar';
+ export type ConstructionMetricUnit = '' | 'kg' | 'N' | 'W' | 'm²' | 'm/s' | 'm/s²';
+ 
+ // 建造数値に単位を添え、推力・電力は絶対値1000以上を kilo 表記にする。
+@@ -29,6 +30,6 @@ export function formatConstructionNumber(value: number): string {
+ 
+ // 向きを「回転角 · 取り付ける端」の1行で表す。
+ export function formatConstructionOrientation(orientation: { readonly roll: number; readonly face: 'front' | 'back' }): string {
+-  const degrees = ((orientation.roll % 4) + 4) % 4 * 90;
++  const degrees = positiveModulo(orientation.roll, 4) * 90;
+   return `${degrees}° · ${orientation.face === 'front' ? '前端' : '後端'}で取り付け`;
+ }
+diff --git a/src/game/nav-target-presenter.ts b/src/game/nav-target-presenter.ts
+index f9a7159f8..b6b7473aa 100644
+--- a/src/game/nav-target-presenter.ts
++++ b/src/game/nav-target-presenter.ts
+@@ -8,6 +8,7 @@ import { type FrameAnchorSource, frameOfCelestialBody, toFrameState, unbakeToDis
+ import { type LagrangeLabel, lagrangeStateOf, secondaryFrameOf } from '../physics/lagrange';
+ import { LOCAL_FORWARD, qRotate } from '../math/quat';
+ import { goldenSectionMin } from '../math/optimize';
++import { positiveModulo } from '../math/scalar';
+ import { aliveCombatTarget } from './dynamic/entity/combat-target';
+ import { RelativeNodeMarker } from './marker/node-marker';
+ import { lagrangePointOf } from './celestial/lagrange-id';
+@@ -259,7 +260,7 @@ export class NavTargetPresenter {
+       celestialBodies, slot.orbit.primaryId, slot.orbit.secondaryId, t,
+     );
+     if (member === null || frame === null || !(member.period > 0)) return null;
+-    const phase = (((slot.orbit.phase0 + t / member.period) % 1) + 1) % 1;
++    const phase = positiveModulo(slot.orbit.phase0 + t / member.period, 1);
+     const s = member.sample(phase);
+     // 回転座標の位置・速度を ECI 基底へ写し、その外積を面の法線とする。
+     const r = addScaled(addScaled(scale(frame.xHat, s[0]), frame.yHat, s[1]), frame.zHat, s[2]);
+diff --git a/src/game/navigation/orbit-slot-family.ts b/src/game/navigation/orbit-slot-family.ts
+index 0717f1bee..73e66a722 100644
+--- a/src/game/navigation/orbit-slot-family.ts
++++ b/src/game/navigation/orbit-slot-family.ts
+@@ -10,7 +10,7 @@ import type { OrbitingCelestialBody } from '../../physics/celestial-body';
+ import { collinearFrame, haloState, lissajousState } from '../../physics/halo';
+ import { rotatingFrame as guideRotatingFrame } from '../../physics/orbit-guide';
+ import { cross, dot, len, sub, type Vec3 } from '../../math/vec3';
+-import { clamp01, lerp } from '../../math/scalar';
++import { clamp01, lerp, positiveModulo } from '../../math/scalar';
+ import type { ReferenceOrbitFamily } from '../../physics/reference-orbit';
+ import type { CelestialBodies } from '../celestial/celestial-bodies';
+ import { catalogSystemScale } from '../celestial/orbit-guide/orbit-guide-catalog';
+@@ -113,7 +113,7 @@ function catalogMember(
+   return {
+     period: best.period * scaleTunit,
+     sample: (phase) => {
+-      const p = ((phase % 1) + 1) % 1;
++      const p = positiveModulo(phase, 1);
+       // tFrac は 0..1 単調。末尾は先頭へ回り込む。
+       let hi = 1;
+       while (hi < count && (pts[base + hi * CATALOG_STRIDE + 3] ?? 1) < p) hi++;
+diff --git a/src/game/ship/ship-construction.ts b/src/game/ship/ship-construction.ts
+index af49f5261..0dddcbe71 100644
+--- a/src/game/ship/ship-construction.ts
++++ b/src/game/ship/ship-construction.ts
+@@ -9,6 +9,7 @@ import {
+   constructionTargetGuide, type ConstructionTargetGuide,
+ } from './ship-construction-candidates';
+ import { errorMessageOr } from '../../math/error-message';
++import { positiveModulo } from '../../math/scalar';
+ import { shipConstructionPanelModel } from './ship-construction-panel-model';
+ import { constructionEstimate } from './ship-material-pricing';
+ import { ShipConstructionPointer } from './ship-construction-pointer';
+@@ -524,7 +525,7 @@ export class ShipConstruction implements OverlayHandle {
+   public rotateSteps(steps: number): void {
+     const session = this.current;
+     if (session === null) return;
+-    const step = ((Math.trunc(steps) % 4) + 4) % 4;
++    const step = positiveModulo(Math.trunc(steps), 4);
+     if (step === 0) return;
+     // 手持ちがあればその向きを回す。
+     if (this.heldValue !== null) {
+diff --git a/src/game/viewer/orbit-guide-settings.ts b/src/game/viewer/orbit-guide-settings.ts
+index 5f5912060..f49ce17ed 100644
+--- a/src/game/viewer/orbit-guide-settings.ts
++++ b/src/game/viewer/orbit-guide-settings.ts
+@@ -1,7 +1,7 @@
+ // 軌道ガイド(表示パネルの軌道ガイドタブ)の設定値。参照として描く軌道の種類ごとに、表示の
+ // 可否・本数・族の範囲・色・進行方向マーカー・安定度の見せ方と、直列化された形からの読み直しを持つ。
+ import type { CatalogSystemId } from '../../physics/orbit-catalog';
+-import { clampFinite } from '../../math/scalar';
++import { clampFinite, positiveModulo } from '../../math/scalar';
+ import type { DirectionMarkerMode } from '../../render/celestial/orbit-guide/direction-markers';
+ 
+ // 1種類あたりに描ける線の本数の上限。
+@@ -263,7 +263,7 @@ export function normalizeOrbitGuideSettings(settings: OrbitGuideSettings): Orbit
+   const clampCriticalInclination = (s: CriticalInclinationSettings): CriticalInclinationSettings => ({
+     ...s,
+     perigeeAltitude: Math.max(0, s.perigeeAltitude),
+-    raan: ((s.raan % 360) + 360) % 360,
++    raan: positiveModulo(s.raan, 360),
+     opacity: clampFinite(s.opacity, 0, 1),
+   });
+   return {
+diff --git a/src/math/scalar.ts b/src/math/scalar.ts
+index db7a0176b..b764f1583 100644
+--- a/src/math/scalar.ts
++++ b/src/math/scalar.ts
+@@ -1,4 +1,4 @@
+-// スカラー値の丸め込みと補間。
++// スカラー値の丸め込み・剰余と補間。
+ 
+ // value を [lo, hi] へ丸め込む。NaN はそのまま伝播する。
+ export function clamp(value: number, lo: number, hi: number): number {
+@@ -15,6 +15,11 @@ export function clamp01(value: number): number {
+   return Math.max(0, Math.min(1, value));
+ }
+ 
++// value を divisor で割った剰余を [0, divisor) へ畳む(divisor は正)。NaN はそのまま伝播する。
++export function positiveModulo(value: number, divisor: number): number {
++  return ((value % divisor) + divisor) % divisor;
++}
++
+ // a から b へ t の割合で線形補間する。t は丸め込まない(範囲外は外挿)。NaN はそのまま伝播する。
+ export function lerp(a: number, b: number, t: number): number {
+   return a + (b - a) * t;
+diff --git a/src/physics/elements.ts b/src/physics/elements.ts
+index 281f583cd..cff96878e 100644
+--- a/src/physics/elements.ts
++++ b/src/physics/elements.ts
+@@ -2,6 +2,7 @@
+ // 軌道要素は「どの天体を中心に取ったか」まで含めて初めて意味が定まるため、OrbitalElements 自身が
+ // 中心天体とその瞬間の状態を保持する。THREE/DOM 非依存の純粋関数群。
+ import { DEG_TO_RAD, acosClamped } from '../math/angle';
++import { positiveModulo } from '../math/scalar';
+ import { frameOfCelestialBody, toFrameState } from './frame';
+ import { type KinematicState, kinematicState } from './kinematic-state';
+ import { type Vec3, addScaled, cross, dot, len, norm, rotateAxis, scale, sub, v3 } from '../math/vec3';
+@@ -173,7 +174,7 @@ export function timeSincePeriapsis(el: OrbitalElements, nu: number): number {
+ export function tofBetween(el: OrbitalElements, nu0: number, nu1: number): number {
+   const t = timeSincePeriapsis(el, nu1) - timeSincePeriapsis(el, nu0);
+   if (el.e >= 1) return t;
+-  return ((t % el.period) + el.period) % el.period;
++  return positiveModulo(t, el.period);
+ }
+ 
+ // 軌道上の真近点角 nu における、中心天体を原点とした相対位置(ECI 座標系)。絶対 ECI 座標を得るには
+diff --git a/src/physics/reference-orbit.ts b/src/physics/reference-orbit.ts
+index c6e7c5f1c..b08731500 100644
+--- a/src/physics/reference-orbit.ts
++++ b/src/physics/reference-orbit.ts
+@@ -10,6 +10,7 @@ import { kinematicState, type KinematicState } from './kinematic-state';
+ import type { CelestialBody } from './celestial-body';
+ import type { CollinearPoint } from './lagrange';
+ import { addScaled, cross, scale, type Vec3 } from '../math/vec3';
++import { positiveModulo } from '../math/scalar';
+ 
+ // 族の1メンバーの指定。カタログの焼き込み族は族 id と族内位置 s∈[0,1]、
+ // Richardson 解析解で組む族はラグランジュ点と振幅 [m]。リサジューの psi は面外位相 [rad]。
+@@ -104,7 +105,7 @@ export function referenceOrbitStateAt(
+   const member = env.familyMemberAt(orbit, t);
+   const frame = env.rotatingFrameAt(orbit.primaryId, orbit.secondaryId, t);
+   if (!member || !frame || !(member.period > 0)) return null;
+-  const frac = (((orbit.phase0 + t / member.period) % 1) + 1) % 1;
++  const frac = positiveModulo(orbit.phase0 + t / member.period, 1);
+   const s = member.sample(frac);
+   const { origin, xHat, yHat, zHat, unit, omega } = frame;
+   // 回転座標の位置・速度を ECI へ。速度は基底の回転(ω×r)ぶんを加える。
+@@ -132,7 +133,7 @@ export function referenceOrbitStateAt(
+ export function referenceOrbitPointAt(
+   orbit: ReferenceOrbit, t: number, phase: number, env: ReferenceOrbitEnv,
+ ): Vec3 | null {
+-  const p = ((phase % 1) + 1) % 1;
++  const p = positiveModulo(phase, 1);
+   if (orbit.kind === 'elements') {
+     const body = env.bodyById(orbit.bodyId);
+     if (!body || !(orbit.a > 0) || !(orbit.e >= 0) || orbit.e >= 1) return null;
+diff --git a/src/render/celestial/ring.ts b/src/render/celestial/ring.ts
+index 0fa2070a7..091716daa 100644
+--- a/src/render/celestial/ring.ts
++++ b/src/render/celestial/ring.ts
+@@ -17,7 +17,7 @@ import {
+ } from 'three/tsl';
+ import type { RingArcDef, RingOpticsDef } from '../../physics/celestial-body-def';
+ import { viewRayAt } from '../pipeline/view-ray';
+-import { clamp, clamp01 } from '../../math/scalar';
++import { clamp, clamp01, positiveModulo } from '../../math/scalar';
+ import { DEG_TO_RAD } from '../../math/angle';
+ import type { SunLight } from '../pipeline/sun-light';
+ import type { BodyShadow } from '../pipeline/shadow/body-shadow';
+@@ -159,17 +159,12 @@ function bakeRingOptics(geometry: THREE.BufferGeometry, optics: RingOpticsDef):
+   geometry.setAttribute(RING_OPTICS_ATTRIBUTE, new THREE.BufferAttribute(values, 3));
+ }
+ 
+-// 角度 [deg] を 0 以上 360 未満へ折り返す。
+-function wrapDeg(deg: number): number {
+-  return ((deg % 360) + 360) % 360;
+-}
+-
+ // 帯を、アークの重なりが変わらない扇形へ切った並び。アークが無ければ全周 1 つ。
+ function sectorParts(arcs: readonly RingArcDef[] | null): readonly RingSector[] {
+   if (arcs === null || arcs.length === 0) return [{ start: 0, length: Math.PI * 2, scale: 1 }];
+   // 全アークの端点で全周を切る。
+   const bounds = [0, 360];
+-  for (const arc of arcs) bounds.push(wrapDeg(arc.fromDeg), wrapDeg(arc.toDeg));
++  for (const arc of arcs) bounds.push(positiveModulo(arc.fromDeg, 360), positiveModulo(arc.toDeg, 360));
+   const sorted = [...new Set(bounds)].sort((a, b) => a - b);
+   // 扇形ごとに、その中点を覆うアーク(0° を跨ぐものも含む)のスケールを掛け合わせる。
+   const parts: RingSector[] = [];
+@@ -179,8 +174,8 @@ function sectorParts(arcs: readonly RingArcDef[] | null): readonly RingSector[]
+     const mid = (from + to) * 0.5;
+     let scale = 1;
+     for (const arc of arcs) {
+-      const a = wrapDeg(arc.fromDeg);
+-      const b = wrapDeg(arc.toDeg);
++      const a = positiveModulo(arc.fromDeg, 360);
++      const b = positiveModulo(arc.toDeg, 360);
+       if (a <= b ? mid >= a && mid < b : mid >= a || mid < b) scale *= arc.opticalDepthScale;
+     }
+     parts.push({ start: from * DEG_TO_RAD, length: (to - from) * DEG_TO_RAD, scale });
+diff --git a/tests/math/scalar.test.ts b/tests/math/scalar.test.ts
+index f05197fa1..12eb11790 100644
+--- a/tests/math/scalar.test.ts
++++ b/tests/math/scalar.test.ts
+@@ -2,7 +2,7 @@
+ // という丸め込みの定義と、有限でない入力に対する各関数の契約で、コードの現状ではない。
+ import * as assert from 'node:assert/strict';
+ import { test } from '../harness';
+-import { clamp, clamp01, clampFinite, lerp, smoothstep } from '../../src/math/scalar';
++import { clamp, clamp01, clampFinite, lerp, positiveModulo, smoothstep } from '../../src/math/scalar';
+ 
+ export function register(): void {
+   test('scalar: clamp は区間内をそのまま、区間外を端点へ丸め込む', () => {
+@@ -31,6 +31,18 @@ export function register(): void {
+     assert.ok(Number.isNaN(clamp01(NaN)));
+   });
+ 
++  test('scalar: positiveModulo は剰余を [0, divisor) へ畳む', () => {
++    assert.equal(positiveModulo(370, 360), 10);
++    assert.equal(positiveModulo(-10, 360), 350);
++    assert.equal(positiveModulo(360, 360), 0);
++    assert.equal(positiveModulo(-360, 360), 0);
++    assert.equal(positiveModulo(-0.25, 1), 0.75);
++    assert.equal(positiveModulo(-1, 4), 3);
++    assert.ok(Number.isNaN(positiveModulo(NaN, 360)));
++    assert.ok(Number.isNaN(positiveModulo(Infinity, 360)));
++    assert.ok(Number.isNaN(positiveModulo(1, 0)));
++  });
++
+   test('scalar: lerp は両端と中点を返し、範囲外は外挿する', () => {
+     assert.equal(lerp(2, 6, 0), 2);
+     assert.equal(lerp(2, 6, 1), 6);
+-- 
+2.43.0
+

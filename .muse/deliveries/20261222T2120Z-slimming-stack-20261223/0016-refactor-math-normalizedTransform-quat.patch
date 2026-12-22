@@ -1,0 +1,94 @@
+From c8e1a491a9e8bff808db909cb2dfcb2030651502 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Thu, 17 Dec 2026 22:57:46 +0000
+Subject: [PATCH 16/82] =?UTF-8?q?refactor(math):=20normalizedTransform=20?=
+ =?UTF-8?q?=E3=81=AE=E3=82=BC=E3=83=AD=E5=9B=9E=E8=BB=A2=E5=88=A4=E5=AE=9A?=
+ =?UTF-8?q?=E3=82=92=20quat=20=E3=81=B8=E9=9B=86=E7=B4=84=E3=81=99?=
+ =?UTF-8?q?=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+ship-assembly-transform の normalizedTransform に展開されていた回転長の判定（Math.hypot > 1e-12）を、Quat の所有モジュール math/quat の finiteNonzeroQuat へ一本化する。有限性の検査は例外メッセージを分けるため残し、その通過後は finiteNonzeroQuat の否定が従来の判定と完全等価（境界 1e-12 ちょうど・-0 は落とし、成分が有限で長さが溢れる場合は通す）。
+
+compound-cylinder-contact の preparePose は閾値 1e-10 で長さの溢れも落とす契約が違うため寄せない。
+---
+ src/game/ship/ship-assembly-transform.ts |  5 ++---
+ tests/game/ship-assembly.test.ts         | 19 ++++++++++++++++++-
+ tests/math/quat.test.ts                  |  2 ++
+ 3 files changed, 22 insertions(+), 4 deletions(-)
+
+diff --git a/src/game/ship/ship-assembly-transform.ts b/src/game/ship/ship-assembly-transform.ts
+index 4f5833757..26779d109 100644
+--- a/src/game/ship/ship-assembly-transform.ts
++++ b/src/game/ship/ship-assembly-transform.ts
+@@ -1,5 +1,5 @@
+ import {
+-  finiteQuat, LOCAL_FORWARD, Q_IDENTITY, qFromAxisAngle, qInvert, qMul, qNormalize, qRotate,
++  finiteNonzeroQuat, finiteQuat, LOCAL_FORWARD, Q_IDENTITY, qFromAxisAngle, qInvert, qMul, qNormalize, qRotate,
+   type Quat,
+ } from '../../math/quat';
+ import { add, finiteVec, v3, type Vec3 } from '../../math/vec3';
+@@ -124,8 +124,7 @@ export function normalizedTransform(transform: ModuleTransform): ModuleTransform
+   if (!finiteVec(transform.position) || !finiteQuat(transform.rotation)) {
+     throw new Error('module transform must be finite');
+   }
+-  const length = Math.hypot(transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w);
+-  if (!(length > 1e-12)) throw new Error('module transform rotation must be nonzero');
++  if (!finiteNonzeroQuat(transform.rotation)) throw new Error('module transform rotation must be nonzero');
+   return {
+     position: v3(transform.position.x, transform.position.y, transform.position.z),
+     rotation: qNormalize(transform.rotation),
+diff --git a/tests/game/ship-assembly.test.ts b/tests/game/ship-assembly.test.ts
+index 351041fae..5ce291e6b 100644
+--- a/tests/game/ship-assembly.test.ts
++++ b/tests/game/ship-assembly.test.ts
+@@ -9,7 +9,8 @@ import { createBasePreset, createDefaultCombatPreset } from '../../src/game/ship
+ import { shipRenderAssembly } from '../../src/game/ship/ship-render-adapter';
+ import { deserializeShipAssembly, serializeShipAssembly } from '../../src/game/ship/ship-assembly-serialization';
+ import {
+-  axialMountTransform, inverseTransform, sameTransform, sideMountTransform, sideSlotRotation,
++  axialMountTransform, inverseTransform, normalizedTransform, sameTransform, sideMountTransform,
++  sideSlotRotation,
+ } from '../../src/game/ship/ship-assembly-transform';
+ import { test } from '../harness';
+ import { MAG_ROUNDS, START_SPARE_MAGS } from '../../src/game/player/ammo-spec';
+@@ -21,6 +22,22 @@ function module(definitionId: string, id: string, state = {}) {
+ 
+ // 組み立て木の追加・切断・移管・変換・検査の不変条件を確かめる。
+ export function register(): void {
++  test('ship assembly: normalizedTransform は有限性とゼロ回転で失敗を分け、境界と溢れを通す', () => {
++    const at = (rotation: { x: number; y: number; z: number; w: number }) =>
++      normalizedTransform({ position: v3(1, 2, 3), rotation });
++    assert.deepEqual(at({ x: 0, y: 0, z: 0, w: -2 }).rotation, { x: 0, y: 0, z: 0, w: -1 });
++    assert.deepEqual(at({ x: 0, y: 0, z: 0, w: 2e-12 }).rotation, { x: 0, y: 0, z: 0, w: 1 });
++    // 成分が有限なら長さが溢れても正規化できる。
++    assert.deepEqual(
++      at({ x: 1e308, y: 1e308, z: 1e308, w: 1e308 }).rotation,
++      { x: 0.5, y: 0.5, z: 0.5, w: 0.5 },
++    );
++    assert.throws(() => at({ x: 0, y: 0, z: 0, w: 1e-12 }), /rotation must be nonzero/);
++    assert.throws(() => at({ x: -0, y: -0, z: -0, w: -0 }), /rotation must be nonzero/);
++    assert.throws(() => at({ x: Number.NaN, y: 0, z: 0, w: 1 }), /must be finite/);
++    assert.throws(() => at({ x: 0, y: 0, z: 0, w: Number.POSITIVE_INFINITY }), /must be finite/);
++  });
++
+   test('ship assembly: 既定戦闘船は規定の HP と性能、質量を持つ', () => {
+     const assembly = createDefaultCombatPreset();
+     const totals = assembly.totals();
+diff --git a/tests/math/quat.test.ts b/tests/math/quat.test.ts
+index e78e1adc6..044397202 100644
+--- a/tests/math/quat.test.ts
++++ b/tests/math/quat.test.ts
+@@ -25,6 +25,8 @@ export function register(): void {
+     assert.equal(finiteNonzeroQuat({ x: -0, y: -0, z: -0, w: -0 }), false);
+     assert.equal(finiteNonzeroQuat({ x: Number.NaN, y: 0, z: 0, w: 1 }), false);
+     assert.equal(finiteNonzeroQuat({ x: 0, y: 0, z: 0, w: Number.POSITIVE_INFINITY }), false);
++    // 成分が有限なら、長さが溢れて Infinity になっても通す(qNormalize は最大成分で割る)。
++    assert.equal(finiteNonzeroQuat({ x: 1e308, y: 1e308, z: 1e308, w: 1e308 }), true);
+   });
+ 
+   test('quat: qFromBasis は fwd を +Z、up を +Y へ写す', () => {
+-- 
+2.43.0
+

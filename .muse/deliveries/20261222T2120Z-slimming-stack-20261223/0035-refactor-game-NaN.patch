@@ -1,0 +1,82 @@
+From 79687975659ef94beb7072a48b1f596d650365b4 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sat, 19 Dec 2026 12:56:44 +0000
+Subject: [PATCH 35/82] =?UTF-8?q?refactor(game):=20=E5=A4=AA=E9=99=BD?=
+ =?UTF-8?q?=E5=90=8C=E6=9C=9F=E5=82=BE=E6=96=9C=E8=A7=92=E3=81=AE=E8=A7=A3?=
+ =?UTF-8?q?=E3=81=AE=E5=AD=98=E5=9C=A8=E5=9F=9F=E3=81=A8=20NaN=20=E5=A5=91?=
+ =?UTF-8?q?=E7=B4=84=E3=82=92=E6=98=8E=E7=A4=BA=E3=81=97=E3=83=86=E3=82=B9?=
+ =?UTF-8?q?=E3=83=88=E3=81=A7=E5=9B=BA=E5=AE=9A=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+高度 5,973.7 km を超えると J2 歳差の上限が地球公転角速度に届かず太陽同期解は存在しない。acosClamped で 180° へ寄せると存在しない解を捏造するため、素の Math.acos のまま NaN を返す契約をコメントに明記し、700 km で約 98.2°・単調増加・上限近傍で 180° へ接近・上限超過と NaN 入力で NaN、をテストで固定した。挙動は不変。
+---
+ src/game/creative/orbit-form-fields.ts |  4 ++-
+ tests/game/orbit-form-fields.test.ts   | 38 ++++++++++++++++++++++++++
+ 2 files changed, 41 insertions(+), 1 deletion(-)
+ create mode 100644 tests/game/orbit-form-fields.test.ts
+
+diff --git a/src/game/creative/orbit-form-fields.ts b/src/game/creative/orbit-form-fields.ts
+index 895fdf189..def743d78 100644
+--- a/src/game/creative/orbit-form-fields.ts
++++ b/src/game/creative/orbit-form-fields.ts
+@@ -59,8 +59,10 @@ export function primaryDistanceKm(def: {
+ }
+ 
+ 
+-// 太陽同期軌道の傾斜角: その高度の円軌道が J2 摂動で受ける昇交点歳差が、地球の公転角速度
++// 太陽同期軌道の傾斜角 [deg]: その高度の円軌道が J2 摂動で受ける昇交点歳差が、地球の公転角速度
+ // (地球の公転要素そのもの)にちょうど一致する条件から逆算する。retrograde 解(i>90°)が太陽同期の側。
++// 解が存在するのは高度 5,973.7 km までで、それを超えると歳差の上限が公転角速度に届かず NaN を
++// 返す。acosClamped で 180° へ寄せると存在しない解を捏造するため、素の Math.acos を使う。
+ export function sunSyncInclinationDeg(altKm: number): number {
+   const a = R_EARTH + altKm * 1e3;
+   const n = Math.sqrt(MU_EARTH / (a * a * a));
+diff --git a/tests/game/orbit-form-fields.test.ts b/tests/game/orbit-form-fields.test.ts
+new file mode 100644
+index 000000000..03249cd6c
+--- /dev/null
++++ b/tests/game/orbit-form-fields.test.ts
+@@ -0,0 +1,38 @@
++// sunSyncInclinationDeg の契約テスト。期待値の正本は J2 昇交点歳差の理論で、
++// 高度 700 km の太陽同期傾斜角が約 98.2° であること、高度とともに単調に増えて
++// 解の存在上限(約 5,973.7 km)で 180° に近づくこと、上限を超えると解が無く
++// NaN になることを固定する。
++import * as assert from 'node:assert/strict';
++import { test } from '../harness';
++import { sunSyncInclinationDeg } from '../../src/game/creative/orbit-form-fields';
++
++export function register(): void {
++  test('orbit-form-fields: 高度 700 km の太陽同期傾斜角は約 98.2° の retrograde 解', () => {
++    const incDeg = sunSyncInclinationDeg(700);
++    assert.ok(Math.abs(incDeg - 98.2) < 0.05, `incDeg=${incDeg}`);
++  });
++
++  test('orbit-form-fields: 太陽同期傾斜角は高度とともに単調に増え、90° と 180° の間にある', () => {
++    let previous = 90;
++    for (const altKm of [0, 100, 400, 700, 1000, 2000, 4000, 5500]) {
++      const incDeg = sunSyncInclinationDeg(altKm);
++      assert.ok(incDeg > previous && incDeg < 180, `altKm=${altKm} → ${incDeg}`);
++      previous = incDeg;
++    }
++  });
++
++  test('orbit-form-fields: 解の存在上限近傍では傾斜角が 180° に近づく', () => {
++    const incDeg = sunSyncInclinationDeg(5973.7);
++    assert.ok(incDeg > 179 && incDeg < 180, `incDeg=${incDeg}`);
++  });
++
++  test('orbit-form-fields: 解の存在上限を超えた高度では NaN を返す', () => {
++    for (const altKm of [5974, 6000, 10000, Infinity]) {
++      assert.ok(Number.isNaN(sunSyncInclinationDeg(altKm)), `altKm=${altKm}`);
++    }
++  });
++
++  test('orbit-form-fields: NaN の高度では NaN を返す', () => {
++    assert.ok(Number.isNaN(sunSyncInclinationDeg(NaN)));
++  });
++}
+-- 
+2.43.0
+

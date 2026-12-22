@@ -1,0 +1,631 @@
+From 4acee15a68fefb63bbed84d0d748b6c8da54ee89 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Mon, 21 Dec 2026 19:03:09 +0000
+Subject: [PATCH 65/82] =?UTF-8?q?refactor(ship):=20ModularShip=20=E3=81=AE?=
+ =?UTF-8?q?=E6=A7=8B=E7=AF=89=E3=82=92=E8=A7=A3=E6=B1=BA=E6=B8=88=E3=81=BF?=
+ =?UTF-8?q?=E9=83=A8=E5=93=81=E3=81=AE=E5=8F=97=E3=81=91=E6=B8=A1=E3=81=97?=
+ =?UTF-8?q?=E3=81=B8=E4=BD=9C=E3=82=8A=E6=9B=BF=E3=81=88=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+コンストラクタが新規配置と直列化記録の union を受けて分岐していた
+(ARCHITECTURE R12)。既定値の補完と記録の解釈は create / deserialize が
+済ませ、コンストラクタは解決済みの部品一式(ModularShipParts)だけを受ける。
+
+- motion の補助系(belt・power・coolingDump)は解決済みの実体で渡し、
+  owner が要るラジエーターはパネルの状態だけを渡して本体は motion で組む
+  (RadiatorSystem.deserializePanels を切り出し)。
+- 接舷 identity と衝突猶予は解決済みの項目で接続操作のコンストラクタへ渡し、
+  構築後の流し込み deserializeConnectionState を除去する。
+- 自動操縦と射撃は艦自身を host として要るため、組む手続きで受ける
+  (基底へ渡す motion の工場と同じ形)。
+- 欠けた記録の既定値補完、計画ノード破棄の出来事、保存形式はそのまま。
+
+boundary-allowlist の ModularShip.constructor(init) を解消する(残り3件)。
+---
+ src/game/player/radiator.ts                   |  11 +-
+ .../modular-ship-connection-operations.ts     |  41 ++--
+ src/game/ship/modular-ship-motion.ts          |  37 ++-
+ src/game/ship/modular-ship.ts                 | 212 ++++++++++++------
+ tests/game/collision-grace-restore.test.ts    |  18 +-
+ tests/game/material-dock.test.ts              |  21 +-
+ tools/boundary-allowlist.json                 |   5 -
+ 7 files changed, 210 insertions(+), 135 deletions(-)
+
+diff --git a/src/game/player/radiator.ts b/src/game/player/radiator.ts
+index a67d75a22..ab1c19ca1 100644
+--- a/src/game/player/radiator.ts
++++ b/src/game/player/radiator.ts
+@@ -51,13 +51,22 @@ export class RadiatorSystem {
+     this.panels = new DeployablePanelSet('radiator', 0, up, down, assembly, restoredPanels);
+   }
+ 
++  // 記録からパネルの状態だけを復元する。owner が要る本体の構築は呼び手が後で行う。
++  public static deserializePanels(serialized: SerializedRadiatorSystem): {
++    up: DeployablePanelState;
++    down: DeployablePanelState;
++    restoredPanels: RestoredDeployablePanel[];
++  } {
++    return DeployablePanelSet.deserialize(serialized, 0);
++  }
++
+   public static deserialize(
+     serialized: SerializedRadiatorSystem,
+     owner: EntityContactParticipant,
+     onContact: RadiatorContactReaction,
+     assembly: ShipAssembly | null = null,
+   ): RadiatorSystem {
+-    const { up, down, restoredPanels } = DeployablePanelSet.deserialize(serialized, 0);
++    const { up, down, restoredPanels } = RadiatorSystem.deserializePanels(serialized);
+     return new RadiatorSystem(owner, onContact, up, down, assembly, restoredPanels);
+   }
+ 
+diff --git a/src/game/ship/modular-ship-connection-operations.ts b/src/game/ship/modular-ship-connection-operations.ts
+index 03ab96142..ad8257576 100644
+--- a/src/game/ship/modular-ship-connection-operations.ts
++++ b/src/game/ship/modular-ship-connection-operations.ts
+@@ -22,13 +22,11 @@ import { assertRepairableDock, planRepairStep, repairDockedAssembly, repairProgr
+ import type { RepairProgress } from './ship-repair';
+ import type { ShipCapabilities } from './ship-capabilities';
+ import { applyTransformToPoint } from './ship-assembly-transform';
+-import {
+-  deserializeDockedVessels,
+-  type SerializedCollisionGrace,
+-  type SerializedDockedVessel,
++import type {
++  SerializedCollisionGrace, SerializedDockedVessel,
+ } from './ship-assembly-serialization';
+ 
+-interface DockedVesselRecord {
++export interface DockedVesselRecord {
+   readonly id: string;
+   readonly name: string;
+   // この接舷で生き残る船の id の下へ寄せた備蓄の持ち主の id。寄せた備蓄が
+@@ -51,12 +49,20 @@ interface ModularShipConnectionHost {
+ }
+ 
+ export class ModularShipConnectionOperations {
+-  private readonly dockedVessels = new Map<string, DockedVesselRecord>();
+-  private readonly collisionGrace = new Map<string, number>();
++  private readonly dockedVessels: Map<string, DockedVesselRecord>;
++  private readonly collisionGrace: Map<string, number>;
+   // 進行中のドック修理。dockId が修理に使う接舷部。1 船 1 ジョブで、別ドックでの開始は切り替える。
+   private repairJob: { readonly dockId: string } | null = null;
+ 
+-  public constructor(private readonly host: ModularShipConnectionHost) {}
++  // 接舷 identity と衝突猶予は解決済みの項目で受ける(新規の艦では空)。
++  public constructor(
++    private readonly host: ModularShipConnectionHost,
++    dockedVessels: readonly (readonly [string, DockedVesselRecord])[] = [],
++    collisionGrace: readonly (readonly [string, number])[] = [],
++  ) {
++    this.dockedVessels = new Map(dockedVessels);
++    this.collisionGrace = new Map(collisionGrace);
++  }
+ 
+   // 両船を接舷して一体化し、統合を受けた側(質量の大きい方)の船を返す。接舷できなければ失敗にする。
+   public dock(
+@@ -503,25 +509,6 @@ export class ModularShipConnectionOperations {
+     this.host.syncAssemblyDerivedState();
+   }
+ 
+-  // 直列化された接舷記録と衝突猶予を復元する。simTime までに切れる猶予は捨てる。
+-  public deserializeConnectionState(
+-    dockedVessels: readonly SerializedDockedVessel[],
+-    collisionGrace: readonly SerializedCollisionGrace[],
+-    simTime: number,
+-  ): void {
+-    for (const record of deserializeDockedVessels(dockedVessels, this.host.assembly)) {
+-      this.dockedVessels.set(record.connectionId, {
+-        id: record.id, name: record.name,
+-        ...(record.stockpileOwnerId === undefined ? {} : { stockpileOwnerId: record.stockpileOwnerId }),
+-      });
+-    }
+-    for (const grace of collisionGrace) {
+-      if (typeof grace.otherId === 'string' && Number.isFinite(grace.until) && grace.until > simTime) {
+-        this.collisionGrace.set(grace.otherId, grace.until);
+-      }
+-    }
+-  }
+-
+   // 接舷中の船の記録を直列化した形で返す。
+   public serializeDockedVessels(): readonly SerializedDockedVessel[] {
+     return [...this.dockedVessels].map(([connectionId, vessel]) => ({ connectionId, ...vessel }));
+diff --git a/src/game/ship/modular-ship-motion.ts b/src/game/ship/modular-ship-motion.ts
+index 975fb2a79..fa9814441 100644
+--- a/src/game/ship/modular-ship-motion.ts
++++ b/src/game/ship/modular-ship-motion.ts
+@@ -16,10 +16,8 @@ import {
+   SHIP_SRP_COEFF,
+   shipMotionProperties,
+ } from '../dynamic/entity/combat-ship-entity';
+-import type { SerializedPowerSystem } from '../player/power';
+-import type { SerializedRadiatorSystem } from '../player/radiator';
+ import { AeroLoad } from '../player/aero-load';
+-import { BeltController, type SerializedBeltController } from '../player/belt-controller';
++import { BeltController } from '../player/belt-controller';
+ import { CoolingDump } from '../player/cooling-dump';
+ import { PowerSystem } from '../player/power';
+ import { RadiatorSystem } from '../player/radiator';
+@@ -64,15 +62,16 @@ export interface ModularShipMotionReactions {
+   autopilotMaxStep?(self: DynamicMotion): number;
+ }
+ 
+-interface ModularShipMotionSystems {
++// motion が所有する補助系。復元は呼び手が済ませ、ここへは解決済みの部品だけが来る。
++// ラジエーターは owner(motion 自身)が要るので、パネルの状態だけを受けて本体はここで組む。
++export interface ModularShipMotionSystems {
+   readonly temperature?: number;
+-  readonly beltLinkCount?: number;
+-  readonly serializedBelt?: SerializedBeltController;
+-  readonly serializedRadiator?: SerializedRadiatorSystem;
+-  readonly serializedPower?: SerializedPowerSystem;
++  readonly belt?: BeltController;
++  readonly radiatorPanels?: ReturnType<typeof RadiatorSystem.deserializePanels>;
++  readonly power?: PowerSystem;
+   // 積載中の素材量 [kg]。欠けた記録は 0 で読む。
+   readonly carriedMaterialKg?: number;
+-  readonly serializedCoolingDump?: boolean;
++  readonly coolingDump?: CoolingDump;
+ }
+ 
+ class ModularShipBehavior implements DynamicMotionBehavior {
+@@ -279,7 +278,7 @@ export class ModularShipMotion extends DynamicMotion {
+     return frame === null ? att : { ...att, w: relativeSpin(att, frame) };
+   }
+ 
+-  // assembly から剛体と補助系を構築し、systems の記録があれば復元する。
++  // assembly から剛体と補助系を構築する。systems 省略時は補助系を既定値から組む。
+   public constructor(
+     public readonly assembly: ShipAssembly,
+     state: KinematicState,
+@@ -311,25 +310,21 @@ export class ModularShipMotion extends DynamicMotion {
+       compoundShape: shape.shape,
+       surfaceShape: shape.surfaceShape,
+     });
+-    // 補助系の記録を復元するか、既定値から組み立てる。
+-    this.belt = systems.serializedBelt
+-      ? BeltController.deserialize(systems.serializedBelt)
+-      : BeltController.create(systems.beltLinkCount ?? 18);
++    this.belt = systems.belt ?? BeltController.create(18);
+     this.synchronizeBeltMount(shape);
+     // ラジエーター接触を船体側の反応口へ渡す。
+     const onRadiatorContact = (moduleId: string, other: EntityContactParticipant, contact: Contact,
+       services: DynamicReactionServices): void => {
+       reactions.receiveRadiatorContact?.(moduleId, other, contact, services);
+     };
+-    this.radiator = systems.serializedRadiator === undefined
+-      ? new RadiatorSystem(this, onRadiatorContact, undefined, undefined, assembly)
+-      : RadiatorSystem.deserialize(systems.serializedRadiator, this, onRadiatorContact, assembly);
+-    this.power = systems.serializedPower
+-      ? PowerSystem.deserialize(systems.serializedPower, assembly)
+-      : new PowerSystem(undefined, undefined, undefined, assembly);
++    const panels = systems.radiatorPanels;
++    this.radiator = new RadiatorSystem(
++      this, onRadiatorContact, panels?.up, panels?.down, assembly, panels?.restoredPanels,
++    );
++    this.power = systems.power ?? new PowerSystem(undefined, undefined, undefined, assembly);
+     this.radiator.syncAssembly(assembly);
+     this.power.syncAssembly(assembly);
+-    this.coolingDump = CoolingDump.deserialize(systems.serializedCoolingDump ?? false);
++    this.coolingDump = systems.coolingDump ?? new CoolingDump();
+   }
+ 
+   // 主燃料を units だけ消費し、実際に消費した量を返す。流した推進剤が外殻の熱を
+diff --git a/src/game/ship/modular-ship.ts b/src/game/ship/modular-ship.ts
+index b52733226..9ffbcb447 100644
+--- a/src/game/ship/modular-ship.ts
++++ b/src/game/ship/modular-ship.ts
+@@ -12,6 +12,10 @@ import type { DynamicEntity, SerializedDynamicEntityFields } from '../dynamic/en
+ import type { EntityRegistry } from '../dynamic/entity-registry';
+ import { generateRandomName } from '../random-name';
+ import { Throttle, type SerializedThrottle } from '../player/throttle';
++import { BeltController } from '../player/belt-controller';
++import { CoolingDump } from '../player/cooling-dump';
++import { PowerSystem } from '../player/power';
++import { RadiatorSystem } from '../player/radiator';
+ import { FireControl, type SerializedFireControl } from '../player/fire-control';
+ import type { AmmoLoad, AmmoTotals } from '../player/gun-magazine';
+ import { AltitudeAlarm, type SerializedAltitudeAlarm } from '../player/altitude-alarm';
+@@ -30,7 +34,9 @@ import { ShipAutopilot, type SerializedShipAutopilot } from './ship-autopilot';
+ import type { GroupedMarkerItem } from '../marker/grouped-markers';
+ import type { Controllable } from '../dynamic/entity/controllable';
+ import type { PilotCommand, PilotControls } from '../dynamic/entity/pilot-controls';
+-import { ModularShipMotion, type ModularShipMotionReactions } from './modular-ship-motion';
++import {
++  ModularShipMotion, type ModularShipMotionReactions, type ModularShipMotionSystems,
++} from './modular-ship-motion';
+ import { modularShipMarkerItem } from './modular-ship-markers';
+ import { ModularShipBoosters } from './modular-ship-boosters';
+ import { modularShipRenderSource } from './modular-ship-render-source';
+@@ -45,10 +51,12 @@ import { ShipCapabilities } from './ship-capabilities';
+ import { shipPhysicsShape } from './ship-physics-shape';
+ import type { ControlSelection } from '../control-selection';
+ import {
+-  deserializeShipAssembly, serializeShipAssembly,
++  deserializeDockedVessels, deserializeShipAssembly, serializeShipAssembly,
+   type SerializedCollisionGrace, type SerializedDockedVessel, type SerializedShipAssembly,
+ } from './ship-assembly-serialization';
+-import { ModularShipConnectionOperations } from './modular-ship-connection-operations';
++import {
++  ModularShipConnectionOperations, type DockedVesselRecord,
++} from './modular-ship-connection-operations';
+ import type { RepairProgress } from './ship-repair';
+ import type { CelestialBodies } from '../celestial/celestial-bodies';
+ import type { StageOutcome } from '../stages/stage-outcome';
+@@ -95,6 +103,28 @@ export interface SerializedModularShip extends SerializedDynamicEntityFields {
+   readonly carriedMaterialKg?: number;
+ }
+ 
++// コンストラクタが受ける解決済みの部品一式。新規配置の既定値補完も記録の解釈も
++// create / deserialize が済ませ、コンストラクタは新規か復元かで分岐しない。
++interface ModularShipParts {
++  readonly name: string;
++  readonly id: string;
++  readonly assembly: ShipAssembly;
++  readonly state: KinematicState;
++  readonly att: Attitude;
++  readonly operatingCockpitId: string | null;
++  readonly motionSystems: ModularShipMotionSystems;
++  readonly throttle: Throttle;
++  readonly plan: Plan;
++  readonly planExecution: PlanExecutionMode;
++  readonly fineAttitude: boolean;
++  readonly altitudeAlarm: AltitudeAlarm;
++  readonly dockedVessels: readonly (readonly [string, DockedVesselRecord])[];
++  readonly collisionGrace: readonly (readonly [string, number])[];
++  // 自動操縦と射撃は艦自身を host として要るので、部品そのものではなく組む手続きで受ける。
++  makeAutopilot(host: ModularShip): ShipAutopilot;
++  makeFire(host: ModularShip): FireControl;
++}
++
+ // モジュール船の操縦・射撃・ブースター・接触帰結・保存を合成する entity。
+ export class ModularShip extends CombatShipEntity implements Controllable {
+   public static readonly kind = 'ship';
+@@ -177,43 +207,117 @@ export class ModularShip extends CombatShipEntity implements Controllable {
+   public get weaponDamage(): number { return this.capabilities.weaponDamage; }
+   public get averageMuzzleVelocity(): number { return this.capabilities.averageMuzzleVelocity; }
+ 
+-  // placement に新しいモジュール船を置く。
++  // placement に新しいモジュール船を置く。省略された項目は既定値で補ってから組む。
+   public static create(
+     placement: ModularShipInit, registry: EntityRegistry, scene: THREE.Scene,
+   ): ModularShip {
+-    return new ModularShip(registry, scene, { placement });
++    const assembly = placement.assembly ?? createDefaultCombatPreset();
++    const physics = shipPhysicsShape(assembly);
++    if (physics === null) throw new Error('default modular ship preset is empty');
++    const name = placement.name ?? generateRandomName('player');
++    const state = placement.state ?? kinematicState<'eci'>(0, v3(1, 0, 0), v3(0, 1, 0));
++    const ship = new ModularShip(registry, scene, {
++      name,
++      id: registry.idAllocators.entity.next(placement.id ?? name),
++      assembly,
++      state,
++      att: placement.att === undefined
++        ? ModularShip.progradeAttitude(state, physics.mass.inertia)
++        : { ...placement.att, inertia: physics.mass.inertia },
++      operatingCockpitId: placement.operatingCockpitId ?? null,
++      motionSystems: {
++        temperature: HULL_START_TEMP,
++        belt: BeltController.create(BELT_MAX_VISIBLE),
++        power: new PowerSystem(undefined, undefined, undefined, assembly),
++        coolingDump: new CoolingDump(),
++      },
++      throttle: new Throttle(),
++      plan: Plan.create(),
++      planExecution: 'instant',
++      fineAttitude: false,
++      altitudeAlarm: new AltitudeAlarm(registry.events),
++      dockedVessels: [],
++      collisionGrace: [],
++      makeAutopilot: host => new ShipAutopilot(host),
++      makeFire: host => FireControl.create(host, registry, scene),
++    });
++    // 配置で積載を指定された艦は、各砲へその積載を積む。
++    if (placement.ammo !== undefined) ship.fire.loadAll(placement.ammo);
++    return ship;
+   }
+ 
+-  // 直列化したモジュール船を復元する。
++  // 直列化したモジュール船を復元する。記録の解釈はここで済ませ、欠けた項目は
++  // 新規配置と同じ既定値で補う。
+   public static deserialize(
+     serialized: SerializedModularShip, registry: EntityRegistry, scene: THREE.Scene,
+   ): ModularShip {
+-    return new ModularShip(registry, scene, { serialized });
++    const assembly = deserializeShipAssembly(serialized.assembly);
++    const physics = shipPhysicsShape(assembly);
++    if (physics === null) throw new Error('default modular ship preset is empty');
++    const name = serialized.name || serialized.id;
++    const state = deserializeKinematicState(serialized);
++    const ship = new ModularShip(registry, scene, {
++      name,
++      id: registry.idAllocators.entity.next(serialized.id ?? name),
++      assembly,
++      state,
++      att: deserializeAttitude(serialized, physics.mass.inertia),
++      operatingCockpitId: serialized.operatingCockpitId ?? null,
++      motionSystems: {
++        temperature: serialized.thermal.temperature ?? HULL_START_TEMP,
++        belt: serialized.belt
++          ? BeltController.deserialize(serialized.belt)
++          : BeltController.create(BELT_MAX_VISIBLE),
++        radiatorPanels: serialized.radiator === undefined
++          ? undefined
++          : RadiatorSystem.deserializePanels(serialized.radiator),
++        power: serialized.power
++          ? PowerSystem.deserialize(serialized.power, assembly)
++          : new PowerSystem(undefined, undefined, undefined, assembly),
++        carriedMaterialKg: serialized.carriedMaterialKg,
++        coolingDump: CoolingDump.deserialize(serialized.coolingDump ?? false),
++      },
++      throttle: serialized.throttle ? Throttle.deserialize(serialized.throttle) : new Throttle(),
++      plan: serialized.plan ? Plan.deserialize(serialized.plan) : Plan.create(),
++      planExecution: serialized.planExecution ?? 'instant',
++      fineAttitude: serialized.fineAttitude ?? false,
++      altitudeAlarm: serialized.altitudeAlarm
++        ? AltitudeAlarm.deserialize(serialized.altitudeAlarm, registry.events)
++        : new AltitudeAlarm(registry.events),
++      dockedVessels: deserializeDockedVessels(serialized.dockedVessels, assembly).map(record => [
++        record.connectionId,
++        {
++          id: record.id, name: record.name,
++          ...(record.stockpileOwnerId === undefined
++            ? {} : { stockpileOwnerId: record.stockpileOwnerId }),
++        },
++      ] as const),
++      // 復元時刻までに切れる衝突猶予は捨てる。
++      collisionGrace: serialized.collisionGrace
++        .filter(grace => typeof grace.otherId === 'string'
++          && Number.isFinite(grace.until) && grace.until > state.t)
++        .map(grace => [grace.otherId, grace.until] as const),
++      makeAutopilot: host => (serialized.autopilot
++        ? ShipAutopilot.deserialize(serialized.autopilot, host)
++        : new ShipAutopilot(host)),
++      makeFire: host => (serialized.fire
++        ? FireControl.deserialize(serialized.fire, host, registry, scene)
++        : FireControl.create(host, registry, scene)),
++    });
++    if (serialized.plan) {
++      const dropped = Plan.droppedNodeCount(serialized.plan);
++      if (dropped > 0) registry.events.record({ kind: 'planNodesDropped', ship: ship.name, count: dropped });
++    }
++    return ship;
+   }
+ 
+-  // placement なら新規配置、serialized なら直列化された記録からの復元として組む。
++  // 解決済みの部品一式から艦を組む。
+   private constructor(
+     registry: EntityRegistry,
+     scene: THREE.Scene,
+-    init: { readonly placement: ModularShipInit } | { readonly serialized: SerializedModularShip },
++    parts: ModularShipParts,
+   ) {
+-    // 記録と配置どちらの入力かで、assembly・名前・運動状態・姿勢を解決する。
+-    const serialized = 'serialized' in init ? init.serialized : undefined;
+-    const placement = 'placement' in init ? init.placement : undefined;
+-    const assembly = serialized ? deserializeShipAssembly(serialized.assembly) : (placement?.assembly ?? createDefaultCombatPreset());
+-    const physics = shipPhysicsShape(assembly);
+-    if (physics === null) throw new Error('default modular ship preset is empty');
+-    const name = serialized ? (serialized.name || serialized.id) : (placement?.name ?? generateRandomName('player'));
+-    const state = serialized
+-      ? deserializeKinematicState(serialized)
+-      : (placement?.state ?? kinematicState<'eci'>(0, v3(1, 0, 0), v3(0, 1, 0)));
+-    const id = registry.idAllocators.entity.next(serialized?.id ?? placement?.id ?? name);
+-    const att: Attitude = serialized
+-      ? deserializeAttitude(serialized, physics.mass.inertia)
+-      : (placement?.att === undefined
+-        ? ModularShip.progradeAttitude(state, physics.mass.inertia)
+-        : { ...placement.att, inertia: physics.mass.inertia });
+-
++    const { assembly, state } = parts;
+     // 接触帰結は motion が持つ反応契約経由で届くが、reactions 本体は motion より後に組めるので、
+     // 呼ばれた時点で解決する遅延参照にする。
+     let reactionHandler: ModularShipReactions | null = null;
+@@ -247,36 +351,26 @@ export class ModularShip extends CombatShipEntity implements Controllable {
+     });
+     // entity の基底へ、assembly を物理形状として運ぶ motion と表示資源を渡す。
+     super(
+-      name,
++      parts.name,
+       assembly.maxHp,
+       owner => new ModularShipMotion(
+         assembly,
+         state,
+-        att,
++        parts.att,
+         reactions(owner as ModularShip),
+-        {
+-          temperature: serialized?.thermal.temperature ?? HULL_START_TEMP,
+-          beltLinkCount: BELT_MAX_VISIBLE,
+-          serializedBelt: serialized?.belt,
+-          serializedRadiator: serialized?.radiator,
+-          serializedPower: serialized?.power,
+-          carriedMaterialKg: serialized?.carriedMaterialKg,
+-          serializedCoolingDump: serialized?.coolingDump,
+-        },
++        parts.motionSystems,
+       ),
+-      new ModularShipDynamicView(scene, id, BELT_MAX_VISIBLE),
+-      id,
++      new ModularShipDynamicView(scene, parts.id, BELT_MAX_VISIBLE),
++      parts.id,
+     );
+     // assembly と、その周りに組む能力・接触帰結・接続系の協力者。
+     this.assembly = assembly;
+-    this.capabilities = new ShipCapabilities(
+-      assembly, serialized?.operatingCockpitId ?? placement?.operatingCockpitId ?? null,
+-    );
++    this.capabilities = new ShipCapabilities(assembly, parts.operatingCockpitId);
+     this._mapKind = assembly.role === 'base' ? 'base' : 'player';
+     this._showsEquatorNodesAlways = assembly.role === 'base';
+     this.setHealth(assembly.totalHp, assembly.maxHp);
+     this.registry = registry;
+-    this.throttle = serialized?.throttle ? Throttle.deserialize(serialized.throttle) : new Throttle();
++    this.throttle = parts.throttle;
+     this.effects = new PlayerEffects(registry);
+     this.reactions = new ModularShipReactions({
+       motion: this.motion,
+@@ -300,30 +394,14 @@ export class ModularShip extends CombatShipEntity implements Controllable {
+       createShip: (next, nextRegistry) => ModularShip.create(next, nextRegistry, scene),
+       clearTransientCommands: () => this.clearTransientCommands(),
+       syncAssemblyDerivedState: () => this.syncAssemblyIntegrity(),
+-    });
+-    // 計画・操縦・射撃系の部品と、記録があれば接舷 identity の復元。
+-    this.plan = serialized?.plan ? Plan.deserialize(serialized.plan) : Plan.create();
+-    this._planExecution = serialized?.planExecution ?? 'instant';
+-    this.autopilot = serialized?.autopilot
+-      ? ShipAutopilot.deserialize(serialized.autopilot, this)
+-      : new ShipAutopilot(this);
+-    this._fineAttitude = serialized?.fineAttitude ?? false;
+-    if (serialized) {
+-      this.connections.deserializeConnectionState(serialized.dockedVessels, serialized.collisionGrace, state.t);
+-    }
+-    this.fire = serialized?.fire
+-      ? FireControl.deserialize(serialized.fire, this, registry, scene)
+-      : FireControl.create(this, registry, scene);
+-    // 配置で積載を指定された艦は、各砲へその積載を積む。
+-    const ammo = placement?.ammo;
+-    if (ammo !== undefined) this.fire.loadAll(ammo);
+-    this.altitudeAlarm = serialized?.altitudeAlarm
+-      ? AltitudeAlarm.deserialize(serialized.altitudeAlarm, registry.events)
+-      : new AltitudeAlarm(registry.events);
+-    if (serialized?.plan) {
+-      const dropped = Plan.droppedNodeCount(serialized.plan);
+-      if (dropped > 0) registry.events.record({ kind: 'planNodesDropped', ship: this.name, count: dropped });
+-    }
++    }, parts.dockedVessels, parts.collisionGrace);
++    // 計画・操縦・射撃系の部品。
++    this.plan = parts.plan;
++    this._planExecution = parts.planExecution;
++    this.autopilot = parts.makeAutopilot(this);
++    this._fineAttitude = parts.fineAttitude;
++    this.fire = parts.makeFire(this);
++    this.altitudeAlarm = parts.altitudeAlarm;
+   }
+ 
+   // state の速度方向を機首、位置方向を上として姿勢を組む。
+diff --git a/tests/game/collision-grace-restore.test.ts b/tests/game/collision-grace-restore.test.ts
+index 6886bec6b..f1f9a973d 100644
+--- a/tests/game/collision-grace-restore.test.ts
++++ b/tests/game/collision-grace-restore.test.ts
+@@ -16,7 +16,10 @@ import { EntityIdAllocators } from '../../src/game/dynamic/entity/entity-id';
+ import type { EntityRegistry } from '../../src/game/dynamic/entity-registry';
+ 
+ // 運動・組立・能力は実物で、船体としての顔だけを代役で組んだ船。接続操作の持ち主として渡す。
+-function makeShip(id: string, simTime: number): ModularShip {
++function makeShip(
++  id: string, simTime: number,
++  collisionGrace: readonly (readonly [string, number])[] = [],
++): ModularShip {
+   const assembly = createDefaultCombatPreset();
+   const state = kinematicState<'eci'>(simTime, v3(1, 0, 0), v3(0, 1, 0));
+   const motion = new ModularShipMotion(assembly, state, { q: Q_IDENTITY, w: v3(), inertia: v3(1, 1, 1) });
+@@ -39,7 +42,7 @@ function makeShip(id: string, simTime: number): ModularShip {
+     clearTransientCommands: (): void => {},
+     syncAssemblyDerivedState: (): void => {},
+   };
+-  const connections = new ModularShipConnectionOperations(host);
++  const connections = new ModularShipConnectionOperations(host, [], collisionGrace);
+   const ship = { id, name: id, assembly, motion, connections } as unknown as ModularShip;
+   host.ship = ship;
+   return ship;
+@@ -58,10 +61,8 @@ export function register(): void {
+     const graceB = savedB.connections.serializeCollisionGrace(simTime);
+ 
+     // 復元側: 記録だけでは運動側に効かず、全船が揃ってから再適用すると効く。
+-    const shipA = makeShip('entity-1', simTime);
+-    const shipB = makeShip('entity-2', simTime);
+-    shipA.connections.deserializeConnectionState([], graceA, simTime);
+-    shipB.connections.deserializeConnectionState([], graceB, simTime);
++    const shipA = makeShip('entity-1', simTime, graceA.map(g => [g.otherId, g.until] as const));
++    const shipB = makeShip('entity-2', simTime, graceB.map(g => [g.otherId, g.until] as const));
+     assert.equal(shipA.motion.contactsAllowedWith(shipB.motion, simTime), true);
+     for (const ship of [shipA, shipB]) ship.connections.applyCollisionGrace([shipA, shipB]);
+     assert.equal(shipA.motion.contactsAllowedWith(shipB.motion, simTime), false);
+@@ -72,10 +73,7 @@ export function register(): void {
+ 
+   test('collision-grace: 相手のいない猶予記録は再適用で捨てられる', () => {
+     const simTime = 100;
+-    const ship = makeShip('entity-1', simTime);
+-    ship.connections.deserializeConnectionState(
+-      [], [{ otherId: 'entity-9', until: simTime + 30 }], simTime,
+-    );
++    const ship = makeShip('entity-1', simTime, [['entity-9', simTime + 30]]);
+     ship.connections.applyCollisionGrace([ship]);
+     assert.deepEqual(ship.connections.serializeCollisionGrace(simTime), []);
+   });
+diff --git a/tests/game/material-dock.test.ts b/tests/game/material-dock.test.ts
+index ebc445c2e..88189ddbe 100644
+--- a/tests/game/material-dock.test.ts
++++ b/tests/game/material-dock.test.ts
+@@ -11,7 +11,10 @@ import type { Attitude } from '../../src/physics/attitude';
+ import type { ModularShip, ModularShipInit } from '../../src/game/ship/modular-ship';
+ import { ModularShipMotion } from '../../src/game/ship/modular-ship-motion';
+ import { ShipCapabilities } from '../../src/game/ship/ship-capabilities';
+-import { ModularShipConnectionOperations } from '../../src/game/ship/modular-ship-connection-operations';
++import {
++  ModularShipConnectionOperations, type DockedVesselRecord,
++} from '../../src/game/ship/modular-ship-connection-operations';
++import { deserializeDockedVessels } from '../../src/game/ship/ship-assembly-serialization';
+ import type { ShipAssembly } from '../../src/game/ship/ship-assembly';
+ import { createBasePreset, createDefaultCombatPreset } from '../../src/game/ship/ship-presets';
+ import { dockingEligibility } from '../../src/game/ship/ship-connection-rules';
+@@ -42,7 +45,10 @@ class TestRegistry implements EntityRegistry {
+ }
+ 
+ // 運動・組立・能力は実物で、船体としての顔だけを代役で組んだ船。接続操作の持ち主として渡す。
+-function makeShip(init: ModularShipInit, registry: EntityRegistry, scene: THREE.Scene): ModularShip {
++function makeShip(
++  init: ModularShipInit, registry: EntityRegistry, scene: THREE.Scene,
++  dockedVessels: readonly (readonly [string, DockedVesselRecord])[] = [],
++): ModularShip {
+   const assembly = init.assembly ?? createDefaultCombatPreset();
+   const state = init.state ?? kinematicState<'eci'>(0, v3(1, 0, 0), v3(0, 1, 0));
+   const att = init.att ?? { q: Q_IDENTITY, w: v3(), inertia: v3(1, 1, 1) };
+@@ -66,7 +72,7 @@ function makeShip(init: ModularShipInit, registry: EntityRegistry, scene: THREE.
+     clearTransientCommands: (): void => {},
+     syncAssemblyDerivedState: (): void => {},
+   };
+-  const connections = new ModularShipConnectionOperations(host);
++  const connections = new ModularShipConnectionOperations(host, dockedVessels);
+   const ship = {
+     id,
+     name,
+@@ -421,8 +427,15 @@ export function register(): void {
+     const restored = makeShip(
+       { name: '復元船', state: shipState, att: attitude(), assembly: merged.assembly },
+       registry, scene,
++      deserializeDockedVessels(serialized, merged.assembly).map(record => [
++        record.connectionId,
++        {
++          id: record.id, name: record.name,
++          ...(record.stockpileOwnerId === undefined
++            ? {} : { stockpileOwnerId: record.stockpileOwnerId }),
++        },
++      ] as const),
+     );
+-    restored.connections.deserializeConnectionState(serialized, [], 0);
+     assert.deepEqual(restored.connections.parkedStockpileOwnerIds(), [base.id]);
+   });
+ 
+diff --git a/tools/boundary-allowlist.json b/tools/boundary-allowlist.json
+index 331d3a4b0..8db44574a 100644
+--- a/tools/boundary-allowlist.json
++++ b/tools/boundary-allowlist.json
+@@ -5,10 +5,5 @@
+       "WeaponInstance.mags",
+       "WeaponInstance.rounds"
+     ]
+-  },
+-  "直列化された形をコンストラクタで受ける禁止": {
+-    "src/game/ship/modular-ship.ts": [
+-      "ModularShip.constructor(init)"
+-    ]
+   }
+ }
+-- 
+2.43.0
+

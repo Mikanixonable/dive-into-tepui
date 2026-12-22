@@ -1,0 +1,156 @@
+From 23945141eaefd7fadbbf84d3f07b90e0a4284924 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Sat, 19 Dec 2026 04:56:29 +0000
+Subject: [PATCH 31/82] =?UTF-8?q?refactor(math):=20clamp=20=E4=B8=AD?=
+ =?UTF-8?q?=E9=96=93=E5=A4=89=E6=95=B0=E7=B5=8C=E7=94=B1=E3=81=AE=20Math.a?=
+ =?UTF-8?q?cos=20=E3=82=92=20acosClamped=20=E3=81=B8=E5=AF=84=E3=81=9B?=
+ =?UTF-8?q?=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+plan-node-execution・ship-autopilot・ship-connection-rules・compound-cylinder-contact（2箇所）・point-celestial-view で、clamp(x, -1, 1) の中間変数が Math.acos へしか渡っていなかった箇所を acosClamped(x) へ寄せ、中間変数を除去した。acosClamped は定義上 Math.acos(clamp(x, -1, 1)) そのものなので、NaN・±Infinity・-0 を含め全入力で等価（境界値と乱数 200017 件で Object.is 一致を実測）。ship-connection-rules のフォールバック -1 も acosClamped(-1) = Math.acos(-1) で等価。
+---
+ src/game/plan/plan-node-execution.ts                | 5 ++---
+ src/game/ship/ship-autopilot.ts                     | 5 ++---
+ src/game/ship/ship-connection-rules.ts              | 5 ++---
+ src/physics/compound-cylinder-contact.ts            | 9 ++++-----
+ src/render/celestial/entity/point-celestial-view.ts | 6 +++---
+ 5 files changed, 13 insertions(+), 17 deletions(-)
+
+diff --git a/src/game/plan/plan-node-execution.ts b/src/game/plan/plan-node-execution.ts
+index a35ad77a4..7b4178710 100644
+--- a/src/game/plan/plan-node-execution.ts
++++ b/src/game/plan/plan-node-execution.ts
+@@ -1,5 +1,5 @@
+ // 直近ノードの実行の規則: 実行時刻を過ぎたノードの消化と、接近・達成の記録。
+-import { clamp } from '../../math/scalar';
++import { acosClamped } from '../../math/angle';
+ import {
+   deserializeKinematicState, sameKinematicState, serializeKinematicState,
+   type KinematicState, type SerializedKinematicState,
+@@ -114,10 +114,9 @@ export function expiredNavigationCommandArrival(
+ // 2 軌道の近さ判定(長半径・離心率・軌道面)
+ function orbitalElementsClose(a: OrbitalElements, b: OrbitalElements): boolean {
+   if (!isFinite(a.a) || !isFinite(b.a) || a.a <= 0 || b.a <= 0) return false;
+-  const planeCos = clamp(dot(a.hHat, b.hHat), -1, 1);
+   return (
+     Math.abs(a.a - b.a) / b.a < NODE_TOL_SMA &&
+     Math.abs(a.e - b.e) < NODE_TOL_ECC &&
+-    (Math.acos(planeCos) * 180) / Math.PI < NODE_TOL_PLANE_DEG
++    (acosClamped(dot(a.hHat, b.hHat)) * 180) / Math.PI < NODE_TOL_PLANE_DEG
+   );
+ }
+diff --git a/src/game/ship/ship-autopilot.ts b/src/game/ship/ship-autopilot.ts
+index 41e0debfa..b3de2ac86 100644
+--- a/src/game/ship/ship-autopilot.ts
++++ b/src/game/ship/ship-autopilot.ts
+@@ -2,7 +2,7 @@
+ // ノード1つを「ノード時刻をほぼ中心とする燃焼」へ変換し、燃焼時間はロケット方程式から、
+ // 推力方向は残りの必要速度変化(必要速度誘導)から随時求める。燃焼の開始・終了は時刻指定の
+ // 出来事として刻みを区切り、燃焼中は時間加速倍率によらない細かさで進める。
+-import { clamp } from '../../math/scalar';
++import { acosClamped } from '../../math/angle';
+ import { attitudeAlignTorque, type Attitude } from '../../physics/attitude';
+ import type { CelestialBody } from '../../physics/celestial-body';
+ import type { CelestialBodies } from '../celestial/celestial-bodies';
+@@ -108,8 +108,7 @@ function noseDirection(att: Attitude): Vec3 {
+ // 機首 forward と燃焼方向 desired の角度誤差 [rad]。
+ function aimError(att: Attitude, desired: Vec3): number {
+   const nose = noseDirection(att);
+-  const cos = clamp(dot(nose, desired) / (len(nose) * len(desired)), -1, 1);
+-  return Math.acos(cos);
++  return acosClamped(dot(nose, desired) / (len(nose) * len(desired)));
+ }
+ 
+ export class ShipAutopilot {
+diff --git a/src/game/ship/ship-connection-rules.ts b/src/game/ship/ship-connection-rules.ts
+index caf69a903..9701c86d5 100644
+--- a/src/game/ship/ship-connection-rules.ts
++++ b/src/game/ship/ship-connection-rules.ts
+@@ -1,7 +1,7 @@
+ // 接舷・分離の可否判定と、その物理量の純粋な規則。
+ // 命令の適用は modular-ship-connection-operations が担う。
+ import { LOCAL_FORWARD, qMul, qRotate, type Quat } from '../../math/quat';
+-import { clamp } from '../../math/scalar';
++import { acosClamped } from '../../math/angle';
+ import { add, addScaled, dot, len, norm, scale, sub, type Vec3 } from '../../math/vec3';
+ import { pointVelocityAt } from '../../physics/attitude';
+ import type { ModularShip } from './modular-ship';
+@@ -66,8 +66,7 @@ export function dockingEligibility(
+   if (first.capabilities.modules('cockpit', true).length === 0
+     && second.capabilities.modules('cockpit', true).length === 0) reasons.push('健全なコックピットがありません');
+   const distance = firstPose && secondPose ? len(sub(firstPose.point, secondPose.point)) : Infinity;
+-  const facing = firstPose && secondPose ? clamp(-dot(firstPose.axis, secondPose.axis), -1, 1) : -1;
+-  const angle = Math.acos(facing);
++  const angle = acosClamped(firstPose && secondPose ? -dot(firstPose.axis, secondPose.axis) : -1);
+   const relativeSpeed = firstPose && secondPose ? len(sub(firstPose.velocity, secondPose.velocity)) : Infinity;
+   if (distance > DOCKING_MAX_DISTANCE) reasons.push('接舷部までの距離が遠すぎます');
+   if (angle > DOCKING_MAX_ANGLE) reasons.push('接舷部の向きが合っていません');
+diff --git a/src/physics/compound-cylinder-contact.ts b/src/physics/compound-cylinder-contact.ts
+index 03cfb74eb..dccf9f71e 100644
+--- a/src/physics/compound-cylinder-contact.ts
++++ b/src/physics/compound-cylinder-contact.ts
+@@ -6,7 +6,8 @@ import {
+ } from './capped-cylinder-contact';
+ import { add, addScaled, dot, finiteVec, frozenVec, len, lenSq, sub, v3, type Vec3 } from '../math/vec3';
+ import { finiteQuat, qDot, qNormalize, qRotate, qSlerp, type Quat } from '../math/quat';
+-import { clamp, clamp01, lerp } from '../math/scalar';
++import { acosClamped } from '../math/angle';
++import { clamp01, lerp } from '../math/scalar';
+ 
+ export interface CompoundCylinderPrimitive extends CappedCylinder {
+   readonly moduleId: string;
+@@ -239,10 +240,9 @@ function motionMetrics(start: RigidPose, end: RigidPose, shape: CompoundCylinder
+   const b = preparePose(end);
+   const shapeData = shapeMetrics(shape);
+   if (a === null || b === null || shapeData === null) return null;
+-  const cosine = clamp(Math.abs(qDot(a.rotation, b.rotation)), -1, 1);
+   return {
+     distance: len(sub(b.position, a.position)),
+-    angle: 2 * Math.acos(cosine),
++    angle: 2 * acosClamped(Math.abs(qDot(a.rotation, b.rotation))),
+     bound: shapeData.bound,
+     minFeature: shapeData.minFeature,
+   };
+@@ -254,10 +254,9 @@ function primitiveMotionMetrics(
+   const a = preparePose(start);
+   const b = preparePose(end);
+   if (a === null || b === null) return null;
+-  const cosine = clamp(Math.abs(qDot(a.rotation, b.rotation)), -1, 1);
+   return {
+     distance: len(sub(b.position, a.position)),
+-    angle: 2 * Math.acos(cosine),
++    angle: 2 * acosClamped(Math.abs(qDot(a.rotation, b.rotation))),
+     bound: len(primitive.center) + Math.hypot(primitive.halfLength, primitive.radius),
+     minFeature: Math.min(primitive.halfLength, primitive.radius),
+   };
+diff --git a/src/render/celestial/entity/point-celestial-view.ts b/src/render/celestial/entity/point-celestial-view.ts
+index 81afe6353..2091a20f8 100644
+--- a/src/render/celestial/entity/point-celestial-view.ts
++++ b/src/render/celestial/entity/point-celestial-view.ts
+@@ -1,7 +1,7 @@
+ // 遠くでは輝点として見える惑星の見た目。見かけ直径が閾値未満なら実体を隠し、天球殻上の
+ // 輝点スプライトへ切り替える。積雲の殻・オーロラ・同期軌道リングも持てる。
+ import * as THREE from 'three/webgpu';
+-import { clamp } from '../../../math/scalar';
++import { acosClamped } from '../../../math/angle';
+ import type { WebGPURenderer } from 'three/webgpu';
+ import { lambertSphereIrradiance } from '../../../physics/lambert-sphere';
+ import { CELESTIAL_SHELL_RADIUS, POINT_IMAGE_SIZE } from '../starfield';
+@@ -223,10 +223,10 @@ export class PointCelestialView extends SphereCelestialView {
+     // 位相角は天体から見た恒星方向と観測者方向(-p̂)の成す角。描画座標は ECI の平行移動なので、
+     // ECI の sunDir と描画座標の p̂ の向きを混ぜてよい。
+     tmpToObserver.copy(p).negate().normalize();
+-    const cosPhase = clamp(sunDir.x * tmpToObserver.x + sunDir.y * tmpToObserver.y + sunDir.z * tmpToObserver.z, -1, 1);
+     const irradiance = lambertSphereIrradiance(
+       this.surface.photometry?.bondAlbedo ?? rec709Luminance(DEFAULT_ALBEDO),
+-      sunIrradianceAt(star, pos, displayTime), radius, observerDistance, Math.acos(cosPhase),
++      sunIrradianceAt(star, pos, displayTime), radius, observerDistance,
++      acosClamped(sunDir.x * tmpToObserver.x + sunDir.y * tmpToObserver.y + sunDir.z * tmpToObserver.z),
+     );
+     this.billboard.sync(
+       tmpPos.copy(p).setLength(CELESTIAL_SHELL_RADIUS), POINT_IMAGE_SIZE,
+-- 
+2.43.0
+

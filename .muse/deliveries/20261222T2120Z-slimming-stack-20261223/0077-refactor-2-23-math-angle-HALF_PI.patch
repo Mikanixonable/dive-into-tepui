@@ -1,0 +1,497 @@
+From 8d04aad30d8847a1e3d628784179ffe3619caef2 Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Tue, 22 Dec 2026 10:56:07 +0000
+Subject: [PATCH 77/82] =?UTF-8?q?refactor:=20=E3=82=A4=E3=83=B3=E3=83=A9?=
+ =?UTF-8?q?=E3=82=A4=E3=83=B3=E3=81=AE=CF=80/2=2023=E7=AE=87=E6=89=80?=
+ =?UTF-8?q?=E3=82=92=20math/angle=20=E3=81=AE=20HALF=5FPI=20=E3=81=B8?=
+ =?UTF-8?q?=E9=9B=86=E7=B4=84=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Math.PI / 2 形（単体・-Math.PI / 2・括弧付き・roll * Math.PI / 2 の結合形・float(Math.PI / 2)）を所有者定数 HALF_PI へ置換する。slice-sectors のローカル HALF_PI は畳んだ。ROTATION_STEP_RAD・STOW_HALF_FOLD・PRIME_MERIDIAN_PHI・RING_TILT・POLAR_PITCH_LIMIT は意味のある名前として残し、定義だけ HALF_PI 経由にした。雲系（earth-weather 配下）と tests は対象外。
+
+2での除算は2の冪なので丸めと可換であり、結合順序が変わる形でも結果はビット一致する（x * Math.PI / 2 と x * HALF_PI 等4形を、指数域を広く取った乱数200万点で走査し不一致0件、roll の -1000..1000 全域でも不一致0件を実測）。挙動・保存形式は不変。
+---
+ src/game/ship/ship-assembly-transform.ts            | 3 ++-
+ src/game/ship/ship-construction-rotation.ts         | 4 ++--
+ src/game/stages/enemy-generator.ts                  | 4 ++--
+ src/game/viewer/camera-selection.ts                 | 4 ++--
+ src/math/angle.ts                                   | 3 +++
+ src/math/polar-euler.ts                             | 4 ++--
+ src/physics/ecliptic.ts                             | 4 ++--
+ src/physics/halo.ts                                 | 3 ++-
+ src/physics/kepler-orbit.ts                         | 4 ++--
+ src/physics/ship-panel-layout.ts                    | 5 +++--
+ src/render/assembly/assembly-geometry.ts            | 3 ++-
+ src/render/celestial/aurora-field.ts                | 4 ++--
+ src/render/celestial/celestial-surface.ts           | 3 ++-
+ src/render/celestial/ring.ts                        | 4 ++--
+ src/render/dynamic/entity/bullet-view.ts            | 3 ++-
+ src/render/dynamic/player/belt-hardware-view.ts     | 5 +++--
+ src/render/dynamic/player/plume-volume.ts           | 4 ++--
+ src/render/dynamic/ship/rotation-ring-view.ts       | 6 +++---
+ src/render/pipeline/lighting/planet-light-source.ts | 3 ++-
+ src/render/pipeline/screen-space/slice-sectors.ts   | 3 +--
+ src/render/pipeline/sky-irradiance-tables.ts        | 4 ++--
+ 21 files changed, 45 insertions(+), 35 deletions(-)
+
+diff --git a/src/game/ship/ship-assembly-transform.ts b/src/game/ship/ship-assembly-transform.ts
+index 69592c1d5..6a4abc1d1 100644
+--- a/src/game/ship/ship-assembly-transform.ts
++++ b/src/game/ship/ship-assembly-transform.ts
+@@ -2,6 +2,7 @@ import {
+   finiteNonzeroQuat, finiteQuat, LOCAL_FORWARD, Q_IDENTITY, qDot, qFromAxisAngle, qInvert, qMul,
+   qNormalize, qRotate, type Quat,
+ } from '../../math/quat';
++import { HALF_PI } from '../../math/angle';
+ import { add, finiteVec, v3, type Vec3 } from '../../math/vec3';
+ import type { ShipModuleDefinition } from './ship-module-definition';
+ import type { ModuleTransform, SideSlot } from './ship-assembly-types';
+@@ -29,7 +30,7 @@ const Y_FLIP: Quat = { x: 0, y: 1, z: 0, w: 0 };
+ 
+ // Z 軸まわり roll·90° の回転。
+ function rollRotation(roll: ModuleRoll): Quat {
+-  return roll === 0 ? Q_IDENTITY : qFromAxisAngle(LOCAL_FORWARD, roll * Math.PI / 2);
++  return roll === 0 ? Q_IDENTITY : qFromAxisAngle(LOCAL_FORWARD, roll * HALF_PI);
+ }
+ 
+ // 軸方向の取り付け変換。子は親の parentFace 側へ、自身の orientation.face の端を向けて付く。
+diff --git a/src/game/ship/ship-construction-rotation.ts b/src/game/ship/ship-construction-rotation.ts
+index 0aed5d8ce..88329d319 100644
+--- a/src/game/ship/ship-construction-rotation.ts
++++ b/src/game/ship/ship-construction-rotation.ts
+@@ -1,7 +1,7 @@
+ // 選択中モジュールの回転リングの幾何。接続軸まわりの円の中心・軸・面内基底を ECI で求め、
+ // 視線との交点の角度・ドラッグ角の 90° 単位への丸めを純関数で答える。
+ // 表示の導出(リングの描画宣言)とポインタの解釈(掴み・角度追従)が同じ面を読む。
+-import { wrapAnglePi } from '../../math/angle';
++import { HALF_PI, wrapAnglePi } from '../../math/angle';
+ import { LOCAL_FORWARD, qFromBasis, qRotate, type Quat } from '../../math/quat';
+ import type { Ray } from '../../math/ray';
+ import { addScaled, cross, dot, len, norm, scale, sub, v3, type Vec3 } from '../../math/vec3';
+@@ -51,7 +51,7 @@ interface RotationRingShip {
+ const RING_RADIUS_MARGIN_M = 0.6;
+ 
+ // 回転の 1 段 [rad]。
+-const ROTATION_STEP_RAD = Math.PI / 2;
++const ROTATION_STEP_RAD = HALF_PI;
+ 
+ const WORLD_UP = v3(0, 1, 0);
+ const WORLD_RIGHT = v3(1, 0, 0);
+diff --git a/src/game/stages/enemy-generator.ts b/src/game/stages/enemy-generator.ts
+index 2d43fdd85..5a74efd32 100644
+--- a/src/game/stages/enemy-generator.ts
++++ b/src/game/stages/enemy-generator.ts
+@@ -2,7 +2,7 @@
+ // **軌道は、置く位置で最も強く引く天体を中心とする二体の幾何で置く、ゲームバランスのための簡易な置き方。**
+ // 高度はその天体の表面半径の球面から測る(扁平な天体の基準楕円体とのずれ — 地球の極で 21km — は
+ // 出現高度の余裕に埋もれる)。
+-import { DEG_TO_RAD } from '../../math/angle';
++import { DEG_TO_RAD, HALF_PI } from '../../math/angle';
+ import { randInt } from '../../math/random';
+ import { addPrimaryRelative, kinematicState, type KinematicState } from '../../physics/kinematic-state';
+ import { strongestAttractor } from '../../physics/attractor';
+@@ -106,7 +106,7 @@ export function generateMolniyaEnemy(
+   const rp = center.def.radius + 1200e3;
+   const ra = center.def.radius + 39400e3;
+   const { a, e } = semiMajorEccentricityFromApsides(rp, ra);
+-  const orbit = stateFromOrbitalElements(referenceState.t, a, e, 63.4 * DEG_TO_RAD, raan, -Math.PI / 2, nu, center.def.mu);
++  const orbit = stateFromOrbitalElements(referenceState.t, a, e, 63.4 * DEG_TO_RAD, raan, -HALF_PI, nu, center.def.mu);
+   const rel = kinematicState<'primaryRel'>(referenceState.t, orbit.r, orbit.v);
+   return generateDriftingEnemy(name, addPrimaryRelative(center.stateAt(referenceState.t), rel), accent, orbitLineColor, scene, idAllocators);
+ }
+diff --git a/src/game/viewer/camera-selection.ts b/src/game/viewer/camera-selection.ts
+index 2eaae62f8..e506d1cb9 100644
+--- a/src/game/viewer/camera-selection.ts
++++ b/src/game/viewer/camera-selection.ts
+@@ -1,5 +1,5 @@
+ // 戦闘・マップの2台のカメラ視点を所有し、進行に合わせる規則と直列化をまとめる。
+-import { DEG_TO_RAD } from '../../math/angle';
++import { DEG_TO_RAD, HALF_PI } from '../../math/angle';
+ import { frameRoleAnchorId } from '../../physics/frame';
+ import {
+   type CameraFrameSample,
+@@ -44,7 +44,7 @@ function combatCameraConfig(): FocusCameraConfig {
+     view: 'combat',
+     focusLossPolicy: 'hold',
+     initial: {
+-      angles: { yaw: -Math.PI / 2, pitch: 0.3 - 10 * DEG_TO_RAD, roll: 0 },
++      angles: { yaw: -HALF_PI, pitch: 0.3 - 10 * DEG_TO_RAD, roll: 0 },
+       dist: COMBAT_CAMERA_INIT_DIST,
+       fovDeg: COMBAT_CAMERA_FOV,
+       focus: { kind: 'object', id: frameRoleAnchorId('controlled') },
+diff --git a/src/math/angle.ts b/src/math/angle.ts
+index e113ce77e..26787f0b1 100644
+--- a/src/math/angle.ts
++++ b/src/math/angle.ts
+@@ -10,6 +10,9 @@ export const RAD_TO_DEG = 180 / Math.PI;
+ // 1周の角度 [rad]。
+ export const TWO_PI = 2 * Math.PI;
+ 
++// 直角 [rad]。
++export const HALF_PI = Math.PI / 2;
++
+ // 黄金角 [rad]。標本を円盤へ均等に散らすときの回転刻み。
+ export const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+ 
+diff --git a/src/math/polar-euler.ts b/src/math/polar-euler.ts
+index 3a7eddf0f..517cee6cb 100644
+--- a/src/math/polar-euler.ts
++++ b/src/math/polar-euler.ts
+@@ -2,7 +2,7 @@
+ // (自転軸・軌道面法線・黄道面法線など)は呼び出し側が決めるので、この分解の意味は
+ // 「その軸を天頂としたときに、どちらをどれだけ向いているか」になる。
+ // yaw/pitch が決めるのは LOCAL_FORWARD の向き、roll がその軸まわりの傾き。
+-import { asinClamped } from './angle';
++import { HALF_PI, asinClamped } from './angle';
+ import { clamp } from './scalar';
+ import { type Vec3, addScaled, cross, dot, lenSq, norm, projectOntoPlane, scale, v3 } from './vec3';
+ import {
+@@ -10,7 +10,7 @@ import {
+ } from './quat';
+ 
+ // 真上・真下では方位が定まらないので、仰角をここまでに抑える。
+-export const POLAR_PITCH_LIMIT = Math.PI / 2 - 1e-3;
++export const POLAR_PITCH_LIMIT = HALF_PI - 1e-3;
+ 
+ export interface PolarEuler {
+   yaw: number;
+diff --git a/src/physics/ecliptic.ts b/src/physics/ecliptic.ts
+index a624d8f4e..8140e3e33 100644
+--- a/src/physics/ecliptic.ts
++++ b/src/physics/ecliptic.ts
+@@ -3,7 +3,7 @@
+ // (自転軸・J2 対称軸・大気の共回転・天球グリッドが揃って前提とする基準)を動かす設計判断が
+ // 別途必要なため、この近似の範囲外として扱う。
+ import { type Quat, qFromAxisAngle } from '../math/quat';
+-import { DEG_TO_RAD } from '../math/angle';
++import { DEG_TO_RAD, HALF_PI } from '../math/angle';
+ import { type Vec3, v3 } from '../math/vec3';
+ 
+ export const ECLIPTIC_OBLIQUITY_RAD = 23.439291 * DEG_TO_RAD;
+@@ -46,7 +46,7 @@ export const ECL_POLE_ECI = eclToEci(0, 0, 1); // 黄道北極を ECI で表し
+ // (kepler-orbit.ts の keplerOrbitRotation が組む q)を表すのに使う。
+ // eclToEci と同一の回転をクォータニオンで表したもの。春分点(X)まわりに黄道傾斜角 − 90° 回すと
+ // 黄道基底が ECI 基底へ重なる。
+-export const Q_ECL_TO_ECI: Quat = qFromAxisAngle(ECL_VERNAL, ECLIPTIC_OBLIQUITY_RAD - Math.PI / 2);
++export const Q_ECL_TO_ECI: Quat = qFromAxisAngle(ECL_VERNAL, ECLIPTIC_OBLIQUITY_RAD - HALF_PI);
+ 
+ // Y 上向きの黄道基底(x=春分点, y=黄道北極, z=…)→ ECI。stateFromOrbitalElements は Y=極 の基底を
+ // 前提にしているため、黄道基準の軌道要素(kepler-orbit.ts の keplerOrbitState)から
+diff --git a/src/physics/halo.ts b/src/physics/halo.ts
+index 312de436c..1318a7aeb 100644
+--- a/src/physics/halo.ts
++++ b/src/physics/halo.ts
+@@ -13,6 +13,7 @@
+ // 状態を実際にゲーム内で積分すると軌道はドリフトする。
+ import { type CollinearPoint, type SecondaryFrame, lagrangePointsOf } from './lagrange';
+ import { type KinematicState, kinematicState } from './kinematic-state';
++import { HALF_PI } from '../math/angle';
+ import { type Vec3, add, cross, len, scale, sub } from '../math/vec3';
+ 
+ // 共線ラグランジュ点まわりの回転局所基底と、その点の無次元パラメータ。
+@@ -296,7 +297,7 @@ export function haloState(system: SecondaryFrame, params: HaloParams): Kinematic
+   // 面外位相を π/2 ずらして面内の x と直交させ、閉じた三次元ループにする。
+   return centerManifoldState(
+     system.secondaryState.t, frame, ax, params.az,
+-    params.phase ?? 0, (params.phase ?? 0) + Math.PI / 2, frame.lambda,
++    params.phase ?? 0, (params.phase ?? 0) + HALF_PI, frame.lambda,
+   );
+ }
+ 
+diff --git a/src/physics/kepler-orbit.ts b/src/physics/kepler-orbit.ts
+index 4e58ff50e..82a586641 100644
+--- a/src/physics/kepler-orbit.ts
++++ b/src/physics/kepler-orbit.ts
+@@ -5,7 +5,7 @@
+ // 使うと公転が歳差ぶんだけ遅速し、長期積分で位置が大きくずれる。
+ // 傾斜・昇交点・近点はすべて basisToEci が指す基準面(黄道面、あるいは親惑星の赤道面)の上で測る。
+ // 位置・速度も軌道法線も回転基準系も、この1つの回転だけを経由して ECI へ出る。
+-import { DEG_TO_RAD, wrapAngle } from '../math/angle';
++import { DEG_TO_RAD, HALF_PI, wrapAngle } from '../math/angle';
+ import { AU } from './astronomical-unit';
+ import { type Quat, qFromAxisAngle, qMul, qRotate } from '../math/quat';
+ import { Q_ECL_TO_ECI } from './ecliptic';
+@@ -22,7 +22,7 @@ const BASIS_POLE: Vec3 = v3(0, 0, 1);
+ 
+ // Z 上向きの基準面基底 → Y 上向きの基底。positionFromOrbitalElements は Y=極 を前提とするので、
+ // 基準面座標の要素からこの回転を挟んで基準面基底へ戻す。
+-const Q_ZUP_TO_YUP: Quat = qFromAxisAngle(BASIS_ORIGIN, Math.PI / 2);
++const Q_ZUP_TO_YUP: Quat = qFromAxisAngle(BASIS_ORIGIN, HALF_PI);
+ 
+ // 既定の基準面 = 黄道面。惑星と月の要素はこの面の上で与えられる。
+ export const ECLIPTIC_BASIS: Quat = Q_ECL_TO_ECI;
+diff --git a/src/physics/ship-panel-layout.ts b/src/physics/ship-panel-layout.ts
+index 8b07a63c1..701848c54 100644
+--- a/src/physics/ship-panel-layout.ts
++++ b/src/physics/ship-panel-layout.ts
+@@ -16,6 +16,7 @@ import {
+ } from './player-shape';
+ import { qFromAxisAngle, qMul, qRotate, type Quat } from '../math/quat';
+ import { add, v3, type Vec3 } from '../math/vec3';
++import { HALF_PI } from '../math/angle';
+ import { clamp01, lerp } from '../math/scalar';
+ 
+ export type DeployablePanelKind = 'solar_panel' | 'radiator';
+@@ -40,10 +41,10 @@ interface ChainShape {
+   readonly halfFold: (deployed: number) => number; // 展開度 0..1 に対する ψ [rad]
+ }
+ 
+-const STOW_HALF_FOLD = Math.PI / 2;
++const STOW_HALF_FOLD = HALF_PI;
+ const IDENTITY_ROLL: Quat = { x: 0, y: 0, z: 0, w: 1 };
+ // ラジエーターの面法線 +X を取付面の +Y へ合わせる。
+-const RADIATOR_PANEL_ROLL = qFromAxisAngle(v3(0, 0, 1), Math.PI / 2);
++const RADIATOR_PANEL_ROLL = qFromAxisAngle(v3(0, 0, 1), HALF_PI);
+ 
+ const CHAINS: Readonly<Record<DeployablePanelKind, ChainShape>> = {
+   solar_panel: {
+diff --git a/src/render/assembly/assembly-geometry.ts b/src/render/assembly/assembly-geometry.ts
+index 0242c9adf..688add0fa 100644
+--- a/src/render/assembly/assembly-geometry.ts
++++ b/src/render/assembly/assembly-geometry.ts
+@@ -2,6 +2,7 @@
+ // 開いた端は半球キャップで丸める。部品1個につき1つの BufferGeometry を返す。
+ import * as THREE from 'three/webgpu';
+ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
++import { HALF_PI } from '../../math/angle';
+ import type { AssemblyPartDef } from '../../physics/assembly-shape';
+ 
+ // 管の周方向の分割数。端の半球キャップも同じ数で組み、継ぎ目の頂点を一致させる。
+@@ -48,7 +49,7 @@ function capGeometry(
+ 
+   // 端リングの各頂点の法線(中心からの単位方向)へ、axis 側へ仰角 e を付けた半球の頂点を張る。
+   for (let k = 0; k <= CAP_ROWS; k += 1) {
+-    const elevation = (k / CAP_ROWS) * (Math.PI / 2);
++    const elevation = (k / CAP_ROWS) * HALF_PI;
+     const across = Math.cos(elevation);
+     const along = Math.sin(elevation);
+     for (let j = 0; j <= RADIAL_SEGMENTS; j += 1) {
+diff --git a/src/render/celestial/aurora-field.ts b/src/render/celestial/aurora-field.ts
+index f46dd47bf..cb5c4a942 100644
+--- a/src/render/celestial/aurora-field.ts
++++ b/src/render/celestial/aurora-field.ts
+@@ -1,5 +1,5 @@
+ // 決定論的なオーロラ場モデル。地磁気座標系と発光計算を担当し、描画バッファは Aurora クラスが持つ。
+-import { DEG_TO_RAD, RAD_TO_DEG, TWO_PI, asinClamped, wrapAngle } from '../../math/angle';
++import { DEG_TO_RAD, HALF_PI, RAD_TO_DEG, TWO_PI, asinClamped, wrapAngle } from '../../math/angle';
+ import { dot, v3, type Vec3 } from '../../math/vec3';
+ import { clamp01 } from '../../math/scalar';
+ 
+@@ -84,7 +84,7 @@ export class AuroraField {
+     const poleLongitude = (magneticPoleLongitudeDeg + (sign < 0 ? 180 : 0)) * DEG_TO_RAD;
+     return {
+       pole: sphericalVector(poleLatitude, poleLongitude),
+-      north: sphericalVector(Math.PI / 2 - poleLatitude, poleLongitude + Math.PI),
++      north: sphericalVector(HALF_PI - poleLatitude, poleLongitude + Math.PI),
+       east: v3(-Math.sin(poleLongitude), 0, Math.cos(poleLongitude)),
+     };
+   }
+diff --git a/src/render/celestial/celestial-surface.ts b/src/render/celestial/celestial-surface.ts
+index 7d8d273e3..4fcd3b6f7 100644
+--- a/src/render/celestial/celestial-surface.ts
++++ b/src/render/celestial/celestial-surface.ts
+@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
+ import {
+   normalize, normalView, positionLocal, select, texture as textureNode, transformNormalToView, uv,
+ } from 'three/tsl';
++import { HALF_PI } from '../../math/angle';
+ import { DeferredTexture, type TextureResolution, type TextureUrlSource } from '../deferred-texture';
+ import { markLitOpaque } from '../pipeline/lit-layer';
+ import { markMotionHistoryKey } from '../pipeline/motion-history';
+@@ -20,7 +21,7 @@ import type { RenderStyle } from '../render-style';
+ 
+ // 球の開始方位 [rad]。正距円筒図法のテクスチャは経度 0 を u=0.5 へ置くので、その経線が
+ // モデルの本初子午線(+Z)へ来る向きから分割を始める。
+-const PRIME_MERIDIAN_PHI = -Math.PI / 2;
++const PRIME_MERIDIAN_PHI = -HALF_PI;
+ 
+ // 分割段ごとの単位球ジオメトリを、その段を使う全天体で共有する。
+ const sharedLodGeometries = new Map<SphereLodLevel, THREE.BufferGeometry>();
+diff --git a/src/render/celestial/ring.ts b/src/render/celestial/ring.ts
+index e3b16327d..f9ee394cf 100644
+--- a/src/render/celestial/ring.ts
++++ b/src/render/celestial/ring.ts
+@@ -18,7 +18,7 @@ import {
+ import type { RingArcDef, RingOpticsDef } from '../../physics/celestial-body-def';
+ import { viewRayAt } from '../pipeline/view-ray';
+ import { clamp, clamp01, positiveModulo } from '../../math/scalar';
+-import { DEG_TO_RAD, TWO_PI } from '../../math/angle';
++import { DEG_TO_RAD, HALF_PI, TWO_PI } from '../../math/angle';
+ import type { SunLight } from '../pipeline/sun-light';
+ import type { BodyShadow } from '../pipeline/shadow/body-shadow';
+ import type { FloatNode, Vec3Node } from '../tsl-types';
+@@ -27,7 +27,7 @@ import type { FloatNode, Vec3Node } from '../tsl-types';
+ const RING_COLOR: readonly [number, number, number] = [0.72, 0.68, 0.58];
+ 
+ // 環の見た目は XY 平面で組み、この回転で環面(モデル座標の XZ 平面)へ寝かせる。
+-export const RING_TILT = -Math.PI / 2;
++export const RING_TILT = -HALF_PI;
+ const FOUR_PI = 4 * Math.PI;
+ // |N·V| の下限。環面を真横から見たときに光学的厚みが発散しないよう抑える。
+ const MU_MIN = 0.015;
+diff --git a/src/render/dynamic/entity/bullet-view.ts b/src/render/dynamic/entity/bullet-view.ts
+index 47c651719..d99dee433 100644
+--- a/src/render/dynamic/entity/bullet-view.ts
++++ b/src/render/dynamic/entity/bullet-view.ts
+@@ -6,6 +6,7 @@ import { DynamicView, type DynamicRenderSource, type DynamicViewFrame } from '..
+ import bulletData from '../../../assets/models/bullet.json';
+ import plasmaData from '../../../assets/models/plasma.json';
+ import type { InstancedPoolSet } from '../instanced-pools';
++import { HALF_PI } from '../../../math/angle';
+ import type { KinematicState } from '../../../physics/kinematic-state';
+ 
+ const ENEMY_PLASMA_COLOR = '#ff3333'; // 蛍光色の赤
+@@ -26,7 +27,7 @@ function bulletBodyResources(): { geometry: THREE.BufferGeometry; material: THRE
+ function bulletHaloResources(): { geometry: THREE.BufferGeometry; material: THREE.Material } {
+   if (bulletHalo === null) {
+     const geometry = new THREE.CylinderGeometry(0.5, 0.5, 7, 8);
+-    geometry.rotateX(Math.PI / 2); // 進行方向(Z軸)に合わせる
++    geometry.rotateX(HALF_PI); // 進行方向(Z軸)に合わせる
+     const material = new THREE.MeshBasicMaterial({
+       // 加算合成なので、明るさは色に載せ、不透明度は 1 のままにする。
+       color: new THREE.Color(0xffc86e).multiplyScalar(0.35),
+diff --git a/src/render/dynamic/player/belt-hardware-view.ts b/src/render/dynamic/player/belt-hardware-view.ts
+index 8b950128c..bf9c3e413 100644
+--- a/src/render/dynamic/player/belt-hardware-view.ts
++++ b/src/render/dynamic/player/belt-hardware-view.ts
+@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
+ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+ import { prepareStaticModel } from '../../static-model';
+ import { markSharedResources } from '../model-template';
++import { HALF_PI } from '../../../math/angle';
+ import { MAG_PLANAR_SCALE } from '../../../physics/player-shape';
+ import type { BeltNodes } from './belt-view';
+ 
+@@ -128,11 +129,11 @@ function swivelJoint(): THREE.Group {
+     group.add(ridge);
+   }
+   const pitchRod = new THREE.Mesh(PITCH_ROD_GEOMETRY, PIN_MATERIAL);
+-  pitchRod.rotation.x = Math.PI / 2;
++  pitchRod.rotation.x = HALF_PI;
+   pitchRod.position.set(-0.30, 0.36, 1.275);
+   group.add(pitchRod);
+   const pitchHead = new THREE.Mesh(PIN_HEAD_GEOMETRY, COLLAR_MATERIAL);
+-  pitchHead.rotation.x = Math.PI / 2;
++  pitchHead.rotation.x = HALF_PI;
+   pitchHead.position.set(-0.30, 0.36, 1.50);
+   group.add(pitchHead);
+   const gimbal = new THREE.Mesh(GIMBAL_BLOCK_GEOMETRY, RIDGE_MATERIAL);
+diff --git a/src/render/dynamic/player/plume-volume.ts b/src/render/dynamic/player/plume-volume.ts
+index 20c84a2ce..a4488fe0f 100644
+--- a/src/render/dynamic/player/plume-volume.ts
++++ b/src/render/dynamic/player/plume-volume.ts
+@@ -6,7 +6,7 @@ import {
+   Fn, If, PI, cameraProjectionMatrixInverse, cameraWorldMatrix, dot, exp, float, max, min,
+   mix, normalize, pow, select, sqrt, uniform, vec3, vec4,
+ } from 'three/tsl';
+-import { TWO_PI } from '../../../math/angle';
++import { HALF_PI, TWO_PI } from '../../../math/angle';
+ import { mulberry32 } from '../../../math/random';
+ import { lerp } from '../../../math/scalar';
+ import { viewRayAt } from '../../pipeline/view-ray';
+@@ -61,7 +61,7 @@ let sharedBounds: THREE.CylinderGeometry | null = null;
+ function boundsGeometry(): THREE.CylinderGeometry {
+   if (sharedBounds === null) {
+     sharedBounds = new THREE.CylinderGeometry(1, 1, 1, 24, 1, false);
+-    sharedBounds.rotateX(Math.PI / 2);
++    sharedBounds.rotateX(HALF_PI);
+     sharedBounds.translate(0, 0, 0.5);
+   }
+   return sharedBounds;
+diff --git a/src/render/dynamic/ship/rotation-ring-view.ts b/src/render/dynamic/ship/rotation-ring-view.ts
+index 4c8d62c7a..e3546a011 100644
+--- a/src/render/dynamic/ship/rotation-ring-view.ts
++++ b/src/render/dynamic/ship/rotation-ring-view.ts
+@@ -2,7 +2,7 @@
+ // ドラッグ中は回した角度の弧と、離したときに適用される 90° 単位の位置を示す。
+ // 船体に隠れても消えないよう深度判定をしない。
+ import * as THREE from 'three/webgpu';
+-import { TWO_PI } from '../../../math/angle';
++import { HALF_PI, TWO_PI } from '../../../math/angle';
+ import { qNormalize, type Quat } from '../../../math/quat';
+ import type { Vec3 } from '../../../math/vec3';
+ import { markOverlay } from '../../pipeline/lit-layer';
+@@ -140,13 +140,13 @@ export class RotationRingView {
+     const count = Math.min(MAX_STEP_TICKS, Math.abs(drag.appliedSteps));
+     const direction = Math.sign(drag.appliedSteps) || 1;
+     for (let index = 0; index < count; index++) {
+-      const angle = drag.startAngle + direction * (index + 1) * (Math.PI / 2);
++      const angle = drag.startAngle + direction * (index + 1) * HALF_PI;
+       ticks.setXYZ(index * 2, Math.cos(angle) * STEP_TICK_INNER, Math.sin(angle) * STEP_TICK_INNER, 0);
+       ticks.setXYZ(index * 2 + 1, Math.cos(angle) * STEP_TICK_OUTER, Math.sin(angle) * STEP_TICK_OUTER, 0);
+     }
+     ticks.needsUpdate = true;
+     this.ticksGeometry.setDrawRange(0, count * 2);
+-    this.spoke.rotation.z = drag.startAngle + drag.appliedSteps * (Math.PI / 2);
++    this.spoke.rotation.z = drag.startAngle + drag.appliedSteps * HALF_PI;
+   }
+ }
+ 
+diff --git a/src/render/pipeline/lighting/planet-light-source.ts b/src/render/pipeline/lighting/planet-light-source.ts
+index e44ced175..3e6067006 100644
+--- a/src/render/pipeline/lighting/planet-light-source.ts
++++ b/src/render/pipeline/lighting/planet-light-source.ts
+@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
+ import {
+   Fn, PI, acos, asin, clamp, cos, dot, float, length, max, min, normalize, select, sin, sqrt, uniform,
+ } from 'three/tsl';
++import { HALF_PI } from '../../../math/angle';
+ import { LAMBERT_SPHERE_GEOMETRIC_ALBEDO_RATIO } from '../../../physics/lambert-sphere';
+ import { specularLobeHalfWidth } from './ggx';
+ import { contributionMaterial, type LightContribution, type LightSource, type SpecularReach } from './light-source';
+@@ -87,7 +88,7 @@ const sunlitCapFraction = Fn(([alpha, capAngle]: readonly [FloatNode, FloatNode]
+ const receiverPhase = Fn(([alpha, capAngle]: readonly [FloatNode, FloatNode]) => {
+   const phase = sin(alpha).add(PI.sub(alpha).mul(cos(alpha))).div(PI);
+   const visible = sunlitCapFraction(alpha, capAngle);
+-  const whole = sunlitCapFraction(alpha, float(Math.PI / 2));
++  const whole = sunlitCapFraction(alpha, float(HALF_PI));
+   // visible / max(visible, whole) は min(1, visible/whole) と同値で、どちらも 0 の
+   // 新相でも 0 を返す。
+   return phase.mul(visible.div(max(max(visible, whole), 1e-6)));
+diff --git a/src/render/pipeline/screen-space/slice-sectors.ts b/src/render/pipeline/screen-space/slice-sectors.ts
+index 6e5c80de2..f8220d779 100644
+--- a/src/render/pipeline/screen-space/slice-sectors.ts
++++ b/src/render/pipeline/screen-space/slice-sectors.ts
+@@ -4,14 +4,13 @@ import {
+   acos, atan, clamp, cos, countOneBits, cross, dot, float, floor, length, max, min, normalize, round, select,
+   sign, sin, uint, vec2, vec3,
+ } from 'three/tsl';
+-import { TWO_PI } from '../../../math/angle';
++import { HALF_PI, TWO_PI } from '../../../math/angle';
+ import { sphereIrradianceFactor } from '../lighting/sphere-light';
+ import type { PlanetCap } from '../lighting/planet-light-source';
+ import type { FloatNode, UintNode, Vec2Node, Vec3Node } from '../../tsl-types';
+ 
+ // スライス 1 枚を刻む扇形の数。マスクの幅(uint のビット数)と一致させる。
+ export const SECTOR_COUNT = 32;
+-const HALF_PI = Math.PI / 2;
+ 
+ // スライス 1 枚 — 受け手の視線 V と画面上の向きが張る平面。平面の中の点は、受け手を原点に V の成分と
+ // orthoDirection の成分を並べた 2 次元の座標(スライスの座標)で表す。角度はすべて V から測り、orthoDirection の
+diff --git a/src/render/pipeline/sky-irradiance-tables.ts b/src/render/pipeline/sky-irradiance-tables.ts
+index 37f5e175b..c230aea6e 100644
+--- a/src/render/pipeline/sky-irradiance-tables.ts
++++ b/src/render/pipeline/sky-irradiance-tables.ts
+@@ -5,7 +5,7 @@
+ // 直射光と天空光は同じ経路モデルの値を共有する。
+ import type * as THREE from 'three/webgpu';
+ import { clamp, sqrt, vec2 } from 'three/tsl';
+-import { TWO_PI } from '../../math/angle';
++import { HALF_PI, TWO_PI } from '../../math/angle';
+ import { lerp } from '../../math/scalar';
+ import { len3 } from '../../math/vec3';
+ import { cutoffAltitude, type AtmosphereBody, type AtmosphereOptics } from '../atmosphere';
+@@ -70,7 +70,7 @@ export function bakeSkyIrradiance(
+   const topRadius = surfaceRadius + altitudeMax;
+   const data = new Float32Array(SKY_IRRADIANCE_MU_COUNT * SKY_IRRADIANCE_ALTITUDE_COUNT * 4);
+   const dPhi = TWO_PI / SKY_AZIMUTH_COUNT;
+-  const dTheta = (Math.PI / 2) / SKY_ZENITH_COUNT;
++  const dTheta = HALF_PI / SKY_ZENITH_COUNT;
+   const rayleigh = [optics.rayleigh.x, optics.rayleigh.y, optics.rayleigh.z];
+   const ozoneAbsorption = optics.ozone === undefined ? [0, 0, 0]
+     : [optics.ozone.absorption.x, optics.ozone.absorption.y, optics.ozone.absorption.z];
+-- 
+2.43.0
+

@@ -1,0 +1,211 @@
+From fda174f78a5059ebd97cebac0d75c593263bfbeb Mon Sep 17 00:00:00 2001
+From: "Muse (delivery)" <muse@muse.local>
+Date: Thu, 17 Dec 2026 00:56:01 +0000
+Subject: [PATCH 06/82] =?UTF-8?q?refactor(hud):=20=E7=99=BE=E5=88=86?=
+ =?UTF-8?q?=E7=8E=87=E8=A1=A8=E7=A4=BA=E3=82=92=20hud-kit/format=20?=
+ =?UTF-8?q?=E3=81=B8=E9=9B=86=E7=B4=84=E3=81=99=E3=82=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+display-timeline-panel・ship-construction-catalog・vessel-panel(2箇所)・
+ship-inspection・bgm-settings-panel・loading-overlay に同形で重複していた
+「Math.round(比率 * 100)%」の百分率式を fmtPercent(ratio) として
+hud-kit/format へ移し、7箇所の呼び出し側を置き換えた。
+式はそのまま移しただけで、Math.round の丸め境界(0.425→43%・
+-0.425→-42%)と NaN・±Infinity・-0 の従来出力を保つ。
+vessel-panel の燃料残量の 0 除算ガードは呼び出し側に残した。
+表示文言・挙動は不変。
+---
+ src/game/hud/panels/display-timeline-panel.ts    |  4 ++--
+ src/game/hud/panels/ship-construction-catalog.ts |  3 ++-
+ src/game/hud/panels/vessel-panel.ts              |  5 +++--
+ src/game/pickable/ship-inspection.ts             |  4 ++--
+ src/hud-kit/format.ts                            |  5 +++++
+ src/hud-kit/panels/bgm-settings-panel.ts         |  3 ++-
+ src/launcher/loading-overlay.ts                  |  3 ++-
+ tests/game/hud-format.test.ts                    | 16 +++++++++++++++-
+ 8 files changed, 33 insertions(+), 10 deletions(-)
+
+diff --git a/src/game/hud/panels/display-timeline-panel.ts b/src/game/hud/panels/display-timeline-panel.ts
+index bf00b6170..a9ea15b21 100644
+--- a/src/game/hud/panels/display-timeline-panel.ts
++++ b/src/game/hud/panels/display-timeline-panel.ts
+@@ -7,7 +7,7 @@ import {
+ import { bindActivation } from '../../../hud-kit/widgets/widget-base';
+ import type { PanelCollapse } from '../panel-chrome';
+ import type { OverlayHandle, OverlayManager } from '../../../hud-kit/overlay-manager';
+-import { fmtDateTime, fmtDuration } from '../../../hud-kit/format';
++import { fmtDateTime, fmtDuration, fmtPercent } from '../../../hud-kit/format';
+ import { observeResizes } from '../../../hud-kit/resize-observer';
+ import type { DisplayTick } from '../../../hud-kit/tick-scale';
+ import {
+@@ -287,7 +287,7 @@ export class DisplayTimelinePanel {
+     this.renderAbsoluteLabel(state.epochUnixSec + state.displayTime);
+     const elapsed = (state.sliderT * 2 - 1) * state.duration;
+     if (!this.jumpToggle.editing) this.renderElapsedLabel(elapsed);
+-    this.predictionLabel.textContent = `${Math.round((state.predictionRatio * 2 - 1) * 100)}%`;
++    this.predictionLabel.textContent = fmtPercent(state.predictionRatio * 2 - 1);
+     this.ticks.classList.toggle('hidden', !state.showTicks);
+     this.renderTicks(state.ticks);
+   }
+diff --git a/src/game/hud/panels/ship-construction-catalog.ts b/src/game/hud/panels/ship-construction-catalog.ts
+index e46ea4c20..70d1bb5d8 100644
+--- a/src/game/hud/panels/ship-construction-catalog.ts
++++ b/src/game/hud/panels/ship-construction-catalog.ts
+@@ -4,6 +4,7 @@ import { Button, buildSpan, TabBar, ValueInput } from '../../../hud-kit/widgets'
+ import { CLICK_MOVE_THRESHOLD } from '../../../input-devices/input';
+ import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
+ import { SHIP_MODULE_CATALOG } from '../../ship/ship-module-catalog';
++import { fmtPercent } from '../../../hud-kit/format';
+ import { formatConstructionMetric, formatConstructionNumber } from './ship-construction-format';
+ import { moduleThumbnailUrl } from './ship-module-thumbnails';
+ import type { ShipModuleCategory, ShipModuleDefinition } from '../../ship/ship-module-definition';
+@@ -341,7 +342,7 @@ function moduleCardAbility(definition: ShipModuleDefinition): string {
+   if (abilities.powerGeneration !== undefined) values.push(`発電 ${formatConstructionMetric(abilities.powerGeneration, 'W')}`);
+   if (abilities.radiationArea !== undefined) values.push(`放熱 ${formatConstructionMetric(abilities.radiationArea, 'm²')}`);
+   if (abilities.weaponDamage !== undefined) values.push(`威力 ${formatConstructionNumber(abilities.weaponDamage)}`);
+-  if (abilities.armorReduction !== undefined) values.push(`装甲 ${Math.round(abilities.armorReduction * 100)}%`);
++  if (abilities.armorReduction !== undefined) values.push(`装甲 ${fmtPercent(abilities.armorReduction)}`);
+   return values.slice(0, 2).join(' · ') || '構造モジュール';
+ }
+ 
+diff --git a/src/game/hud/panels/vessel-panel.ts b/src/game/hud/panels/vessel-panel.ts
+index 428fff18b..a2774ce77 100644
+--- a/src/game/hud/panels/vessel-panel.ts
++++ b/src/game/hud/panels/vessel-panel.ts
+@@ -9,6 +9,7 @@ import { applyAlarmLevel, worstAlarmLevel, type AlarmLevel } from '../../../hud-
+ import { createKeyCap } from '../../../hud-kit/dom-elements';
+ import { setReadout } from '../../../hud-kit/dom-elements';
+ import { setStatePip } from '../../../hud-kit/dom-elements';
++import { fmtPercent } from '../../../hud-kit/format';
+ import { clamp } from '../../../math/scalar';
+ import {
+   DYNAMIC_PRESSURE_CAUTION_RATIO, DYNAMIC_PRESSURE_WARNING_RATIO, FUEL_CAUTION_RATIO, FUEL_WARNING_RATIO,
+@@ -313,9 +314,9 @@ export class VesselPanel {
+     const candidates = [
+       {
+         level: 'normal' as AlarmLevel,
+-        text: `主燃料 ${maxMainFuel > 0 ? Math.round((clampedMainFuel / maxMainFuel) * 100) : 0}%`,
++        text: `主燃料 ${maxMainFuel > 0 ? fmtPercent(clampedMainFuel / maxMainFuel) : '0%'}`,
+       },
+-      { level: rcsFuelLevel, text: `RCS燃料 ${maxRcsFuel > 0 ? Math.round((clampedRcsFuel / maxRcsFuel) * 100) : 0}%` },
++      { level: rcsFuelLevel, text: `RCS燃料 ${maxRcsFuel > 0 ? fmtPercent(clampedRcsFuel / maxRcsFuel) : '0%'}` },
+       { level: qdynLevel, text: qdynText },
+     ];
+     const worstLevel = worstAlarmLevel(rcsFuelLevel, qdynLevel);
+diff --git a/src/game/pickable/ship-inspection.ts b/src/game/pickable/ship-inspection.ts
+index 329dafe43..651367c42 100644
+--- a/src/game/pickable/ship-inspection.ts
++++ b/src/game/pickable/ship-inspection.ts
+@@ -12,7 +12,7 @@ import type { PropertyRow } from '../../hud-kit/windows/property-window-content'
+ import type { ModularShip } from '../ship/modular-ship';
+ import { strongestAttractor } from '../../physics/attractor';
+ import { apsisAltitudes } from '../../physics/elements';
+-import { fmtDist, fmtEnergy, fmtTime } from '../../hud-kit/format';
++import { fmtDist, fmtEnergy, fmtPercent, fmtTime } from '../../hud-kit/format';
+ import { fmtAmmoStatus } from '../hud/ammo-view-model';
+ import { MenuCommon } from '../menu-actions';
+ import { LUNAR_MINING_RATE_KG_PER_HOUR, MOON_DEPOT_BASE_ID } from '../lunar-mining';
+@@ -140,7 +140,7 @@ export class ShipInspection implements InspectedObject {
+       { key: 'follow', label: '計画実行', value: planExecutionLabel(this.ship.planExecution), collapsible: true },
+       {
+         key: 'hp', label: 'HULL',
+-        value: `${Math.round((this.ship.hp / Math.max(1, this.ship.maxHp)) * 100)}% · ${Math.floor(this.ship.hp)} / ${this.ship.maxHp}`,
++        value: `${fmtPercent(this.ship.hp / Math.max(1, this.ship.maxHp))} · ${Math.floor(this.ship.hp)} / ${this.ship.maxHp}`,
+         presentation: 'hero',
+       },
+       {
+diff --git a/src/hud-kit/format.ts b/src/hud-kit/format.ts
+index ecf84500b..5efa1f24f 100644
+--- a/src/hud-kit/format.ts
++++ b/src/hud-kit/format.ts
+@@ -53,6 +53,11 @@ export function fmtInclinationDeg(deg: number): string {
+   return isFinite(deg) ? `${deg.toFixed(2)}°` : '---';
+ }
+ 
++// 比率の百分率表記(例: "42%")。丸めは Math.round のまま(負値もそのまま出す)。
++export function fmtPercent(ratio: number): string {
++  return `${Math.round(ratio * 100)}%`;
++}
++
+ // レンズ要約表記(例: "平行投影" / "透視 60°")。平行投影では画角を使わない。
+ export function fmtLensSummary(projection: ProjectionMode, fovDeg: number): string {
+   return projection === 'orthographic' ? '平行投影' : `透視 ${fovDeg.toFixed(0)}°`;
+diff --git a/src/hud-kit/panels/bgm-settings-panel.ts b/src/hud-kit/panels/bgm-settings-panel.ts
+index 88642bd83..6f1d45843 100644
+--- a/src/hud-kit/panels/bgm-settings-panel.ts
++++ b/src/hud-kit/panels/bgm-settings-panel.ts
+@@ -1,5 +1,6 @@
+ import { auditionDurationSec, type BgmAudition } from '../../audio/bgm/bgm';
+ import { BGM_TRACKS } from '../../audio/bgm/tracks/tracks';
++import { fmtPercent } from '../format';
+ import { Button, Slider } from '../widgets';
+ 
+ // シークバー横の経過時間表示を「分:秒」の書式にする。
+@@ -148,7 +149,7 @@ export class BgmSettingsPanel {
+ 
+   // 音量の百分率表示を書き換える。
+   private showVolume(volume: number): void {
+-    this.volumeValue.textContent = `${Math.round(volume * 100)}%`;
++    this.volumeValue.textContent = fmtPercent(volume);
+   }
+ 
+   // 試聴を止め、選曲・シークの表示を未選択へ戻す。
+diff --git a/src/launcher/loading-overlay.ts b/src/launcher/loading-overlay.ts
+index 4832ab4f1..6731dc240 100644
+--- a/src/launcher/loading-overlay.ts
++++ b/src/launcher/loading-overlay.ts
+@@ -1,6 +1,7 @@
+ // WebGPU 初期化や天体暦の構築など、しばらく無反応になり得る処理の間に表示するローディング画面。
+ // showLoading/hideLoading の対で開閉し、表示中かどうかはこのモジュール自身が持つ。
+ import { FONT_FAMILY, FONT_2XL, FONT_M, Z_LOADING_OVERLAY } from '../theme';
++import { fmtPercent } from '../hud-kit/format';
+ import { clamp01 } from '../math/scalar';
+ 
+ const GAUGE_SIZE = 72;
+@@ -45,7 +46,7 @@ export function setLoadingProgress(ratio: number, note?: string): void {
+   if (!gauge || !percentText) return;
+   const clamped = clamp01(ratio);
+   gauge.style.background = gaugeBackground(clamped);
+-  percentText.textContent = `${Math.round(clamped * 100)}%`;
++  percentText.textContent = fmtPercent(clamped);
+   if (noteText && note !== undefined) noteText.textContent = note;
+ }
+ 
+diff --git a/tests/game/hud-format.test.ts b/tests/game/hud-format.test.ts
+index 2bb810eb1..8d8e99e59 100644
+--- a/tests/game/hud-format.test.ts
++++ b/tests/game/hud-format.test.ts
+@@ -1,6 +1,6 @@
+ import * as assert from 'node:assert/strict';
+ import {
+-  fmtDist, fmtDistParts, fmtInclinationDeg, fmtLensSummary, fmtSpeed, fmtSpeedParts,
++  fmtDist, fmtDistParts, fmtInclinationDeg, fmtLensSummary, fmtPercent, fmtSpeed, fmtSpeedParts,
+ } from '../../src/hud-kit/format';
+ import { worstAlarmLevel } from '../../src/hud-kit/alarm-level-ui';
+ import { test } from '../harness';
+@@ -52,6 +52,20 @@ export function register(): void {
+     assert.equal(fmtLensSummary('perspective', Number.NEGATIVE_INFINITY), '透視 -Infinity°');
+   });
+ 
++  test('hud format: percent rounds the ratio with Math.round and keeps non-finite values', () => {
++    assert.equal(fmtPercent(0), '0%');
++    assert.equal(fmtPercent(-0), '0%');
++    assert.equal(fmtPercent(0.42), '42%');
++    assert.equal(fmtPercent(1), '100%');
++    assert.equal(fmtPercent(0.424), '42%');
++    assert.equal(fmtPercent(0.425), '43%');
++    assert.equal(fmtPercent(-0.425), '-42%');
++    assert.equal(fmtPercent(-1), '-100%');
++    assert.equal(fmtPercent(Number.NaN), 'NaN%');
++    assert.equal(fmtPercent(Number.POSITIVE_INFINITY), 'Infinity%');
++    assert.equal(fmtPercent(Number.NEGATIVE_INFINITY), '-Infinity%');
++  });
++
+   test('hud format: worst alarm level picks warning over caution over normal', () => {
+     assert.equal(worstAlarmLevel(), 'normal');
+     assert.equal(worstAlarmLevel('normal', 'normal'), 'normal');
+-- 
+2.43.0
+
