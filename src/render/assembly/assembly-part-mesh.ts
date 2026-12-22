@@ -1,6 +1,6 @@
 // 組み立て型の敵の部品1個ぶんのメッシュ。敵の本体と、そこから飛び出した部品が同じ見た目を共有する。
 import * as THREE from 'three/webgpu';
-import { mulberry32 } from '../../math/random';
+import { mulberry32, randInt } from '../../math/random';
 import { assemblyPartGeometry } from './assembly-geometry';
 import type { AssemblyPartDef } from '../../physics/assembly-shape';
 
@@ -18,7 +18,7 @@ export function assemblyPartMesh(
 ): THREE.Mesh {
   const rand = mulberry32((seed ^ Math.imul(part.index + 1, 0x9e3779b9)) >>> 0);
   const color = part.role === 'structure'
-    ? STRUCTURE_COLORS[Math.floor(rand() * STRUCTURE_COLORS.length)]!
+    ? STRUCTURE_COLORS[randInt(rand, STRUCTURE_COLORS.length)]!
     : accent;
   const material = new THREE.MeshStandardNodeMaterial({
     color,

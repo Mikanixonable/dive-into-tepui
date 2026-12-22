@@ -3,7 +3,7 @@
 import {
   add, addScaled, cross, dot, len, lenSq, norm, randPerp, randVec, scale, sub, v3, type Vec3,
 } from '../math/vec3';
-import { mulberry32, randIn } from '../math/random';
+import { mulberry32, randIn, randInt } from '../math/random';
 import { currentAssemblyTuning, type AssemblyTuning } from './assembly-tuning';
 
 // 部品の役割。発射部はプラズマ弾の発射元、中核は壊すと個体を撃破できる部位。
@@ -41,7 +41,7 @@ const WALK_STEP = 1;
 
 // 範囲 [min, max] の整数を一様に引く。
 function intIn(rand: () => number, min: number, max: number): number {
-  return min + Math.floor(rand() * (max - min + 1));
+  return min + randInt(rand, max - min + 1);
 }
 
 // seed から決定論的に1個体の形状を組む。ばらつきの範囲は tuning(省けばゲームの調整値)が決める。
@@ -119,7 +119,7 @@ function buildBranched(rand: () => number, tuning: AssemblyTuning): RawPart[] {
 
   // 局所結び目。主鎖の頂点へ寄せた小さなトーラス結び目の部品。
   if (rand() < tuning.localKnotProbability) {
-    const [p, q] = TORUS_KNOTS[Math.floor(rand() * TORUS_KNOTS.length)]!;
+    const [p, q] = TORUS_KNOTS[randInt(rand, TORUS_KNOTS.length)]!;
     const at = spine[Math.floor(spine.length * (0.3 + rand() * 0.4))]!;
     parts.push({
       kind: 'knot',
@@ -133,7 +133,7 @@ function buildBranched(rand: () => number, tuning: AssemblyTuning): RawPart[] {
 // 種別 'wholeKnot': 全体が1つのトーラス結び目。閉ループを弧で 2〜3 部品へ分け、付属の枝を持てる。
 function buildWholeKnot(rand: () => number, tuning: AssemblyTuning): RawPart[] {
   const tubeRadius = randIn(rand, tuning.tubeRadiusMin, tuning.tubeRadiusMax);
-  const [p, q] = TORUS_KNOTS[Math.floor(rand() * TORUS_KNOTS.length)]!;
+  const [p, q] = TORUS_KNOTS[randInt(rand, TORUS_KNOTS.length)]!;
   // 頂点を1つ重ねて、切れ目の端面が隣の管へ埋まるようにする。
   const knot = torusKnotCenterline(p, q, 96);
   const parts: RawPart[] = [];
@@ -148,7 +148,7 @@ function buildWholeKnot(rand: () => number, tuning: AssemblyTuning): RawPart[] {
   // 付属の枝。結び目の外縁の頂点から外側へ伸びる。
   const branchCount = intIn(rand, 0, tuning.wholeKnotBranchCountMax);
   for (let i = 0; i < branchCount; i += 1) {
-    const origin = knot[Math.floor(rand() * (knot.length - 1))]!;
+    const origin = knot[randInt(rand, knot.length - 1)]!;
     const base = norm(origin);
     const dir = norm(addScaled(base, randPerp(base, rand), rand() * tuning.wholeKnotBranchSpread));
     parts.push({

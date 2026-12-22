@@ -3,7 +3,7 @@
 // 駆動し、群を増やすには POINT_FIELD_DEFS に要素を足す。
 import { AU } from '../../../physics/astronomical-unit';
 import { MU_SUN } from './sun';
-import { mulberry32, randIn } from '../../../math/random';
+import { mulberry32, randIn, randInt } from '../../../math/random';
 import { DEG_TO_RAD, TWO_PI } from '../../../math/angle';
 import type { PointElements } from '../../../physics/point-orbit';
 import type { PointField } from '../../../render/celestial/point-field-view';
@@ -180,7 +180,7 @@ function resonantAngles(
   }
   // q 個の位相枝を混ぜる。ϖ を木星の平均黄経に置き、枝だけで平均黄経を 360°/q おきに分ける
   // (ヒルダ群の 3:2 共鳴では120°おきの3方向になり、点群が三角形に見える)。
-  const branch = Math.floor(rand() * q);
+  const branch = randInt(rand, q);
   const lonPeri = jupiterLambda0;
   const l0 = (p * jupiterLambda0 - (p - q) * lonPeri - sigma + branch * TWO_PI) / q;
   // p·n_J − q·n_H = 0 をそのまま満たす。木星の永年変化率と点群の a から

@@ -1,5 +1,5 @@
 // 船体モジュールの木構造、接続変換、可変状態と分割・統合操作を所有する。
-import { mulberry32 } from '../../math/random';
+import { mulberry32, randInt } from '../../math/random';
 import {
   finiteQuat, LOCAL_UP, Q_IDENTITY, qFromAxisAngle, qMul,
 } from '../../math/quat';
@@ -424,7 +424,7 @@ export class ShipAssembly {
     } else {
       const healthy = [...this.nodes.values()].filter(node => node.instance.hp > 0);
       if (healthy.length === 0) return null;
-      targetNode = healthy[Math.floor(mulberry32(seed)() * healthy.length)];
+      targetNode = healthy[randInt(mulberry32(seed), healthy.length)];
     }
     if (targetNode === undefined) return null;
     // 装甲は最も効く1枚の軽減率だけ効く。
