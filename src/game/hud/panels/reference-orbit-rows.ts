@@ -9,7 +9,7 @@ import {
 } from './guide-value-field';
 import { hexColorString } from '../../../math/color';
 import type {
-  CriticalInclinationSettings, DawnDuskSettings, LocalTime, SunSyncSettings,
+  CriticalInclinationSettings, DawnDuskSettings, SunSyncSettings,
 } from '../../viewer/orbit-guide-settings';
 import type { DirectionMarkerMode } from '../../../render/celestial/orbit-guide/direction-markers';
 
@@ -107,7 +107,7 @@ export class SunSyncRow {
 export class DawnDuskRow {
   private readonly heading: Button;
   private readonly configPanel: HTMLElement;
-  private readonly localTime: SegmentedControl<LocalTime>;
+  private readonly localTime: SegmentedControl<DawnDuskSettings['localTime']>;
   private readonly repeat: RepeatGroundTrackRows;
   private readonly appearance: LineAppearanceRows;
 
@@ -116,7 +116,7 @@ export class DawnDuskRow {
     const { heading, configPanel } = buildKindRowHeading(parent, 'ドーンダスク軌道(dawn-dusk)', onToggle);
     this.heading = heading;
     this.configPanel = configPanel;
-    this.localTime = new SegmentedControl<LocalTime>(
+    this.localTime = new SegmentedControl<DawnDuskSettings['localTime']>(
       '昇交点の地方時', [['dawn', '朝(6時)'], ['dusk', '夕(18時)']], (v) => onCommit({ localTime: v }),
     );
     configPanel.appendChild(this.localTime.element);

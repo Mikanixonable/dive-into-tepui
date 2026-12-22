@@ -1,6 +1,7 @@
 // 軌道ガイド(表示パネルの軌道ガイドタブ)の設定値。参照として描く軌道の種類ごとに、表示の
 // 可否・本数・族の範囲・色・進行方向マーカー・安定度の見せ方と、直列化された形からの読み直しを持つ。
 import type { CatalogSystemId } from '../../physics/orbit-catalog';
+import type { LocalTime } from '../../physics/earth-reference-orbits';
 import { clampFinite, positiveModulo } from '../../math/scalar';
 import type { DirectionMarkerMode } from '../../render/celestial/orbit-guide/direction-markers';
 
@@ -69,8 +70,6 @@ export interface SunSyncSettings {
   readonly direction: DirectionMarkerMode;
   readonly animate: boolean;
 }
-
-export type LocalTime = 'dawn' | 'dusk';
 
 // ドーンダスク軌道は太陽同期準回帰軌道と同じパラメータに加え、昇交点の地方太陽時を持つ。
 export interface DawnDuskSettings extends SunSyncSettings {

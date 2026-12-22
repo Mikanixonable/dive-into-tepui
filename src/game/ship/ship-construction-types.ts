@@ -1,9 +1,7 @@
 // 建造モードのゲーム状態とHUDの間で共有する、不変な表示語彙。
 import type { ShipAssembly } from './ship-assembly';
 import type { AxialFace, ModuleOrientation } from './ship-assembly-transform';
-import type { SideSlot } from './ship-assembly-types';
-
-export type ConstructionRole = 'ship' | 'base' | 'material';
+import type { ShipRole, SideSlot } from './ship-assembly-types';
 
 export interface ConstructionCapabilities {
   readonly thrust: number;
@@ -141,7 +139,7 @@ export interface ShipConstructionPanelModel {
   readonly preview: ConstructionPreview | null;
   // 閉じるときに確定する建造費と組立時間の見込み。無料のステージでは費用も時間も 0。
   readonly estimate: ConstructionEstimateView;
-  readonly role: ConstructionRole;
+  readonly role: ShipRole;
   // 「置く」「付け替える」が押せない理由。押せるとき、確定ボタン自体を出さない状態では null。
   readonly placeBlockReason: string | null;
   readonly pointedTargetId: string | null;

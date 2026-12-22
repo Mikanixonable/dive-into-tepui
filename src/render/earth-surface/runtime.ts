@@ -6,12 +6,10 @@ import {
   type EarthSurfaceSource,
 } from './source';
 import { EarthSurfaceTileSource } from './tile-source';
-
-
-type EarthSurfaceBootstrapState = 'loading' | 'ready' | 'error' | 'fallback';
+import type { CelestialSurfaceStatus } from '../celestial/celestial-surface';
 
 export interface EarthSurfaceBootstrapResult {
-  readonly state: Exclude<EarthSurfaceBootstrapState, 'loading'>;
+  readonly state: Exclude<CelestialSurfaceStatus, 'loading'>;
   readonly source: EarthSurfaceSource | null;
   readonly tileSource: EarthSurfaceTileSource | null;
   readonly error: Error | null;

@@ -10,9 +10,7 @@ import {
   formatConstructionDelta, formatConstructionMetric, formatConstructionNumber,
 } from './ship-construction-format';
 import { hiddenShipConstructionModel } from '../../ship/ship-construction-types';
-import type {
-  ConstructionRole, ShipConstructionPanelCallbacks, ShipConstructionPanelModel,
-} from '../../ship/ship-construction-types';
+import type { ShipConstructionPanelCallbacks, ShipConstructionPanelModel } from '../../ship/ship-construction-types';
 import type { HudEls, HudElId } from '../hud-els';
 import type { ConstructionMetricUnit } from './ship-construction-format';
 import type { Projected } from '../../../math/projection';
@@ -360,6 +358,6 @@ export class ShipConstructionPanel {
 }
 
 // role の内部語彙をUIの短い日本語ラベルへ変換する。
-function roleLabel(role: ConstructionRole): string {
+function roleLabel(role: ShipConstructionPanelModel['role']): string {
   return role === 'ship' ? '船' : role === 'base' ? '基地' : '物資';
 }

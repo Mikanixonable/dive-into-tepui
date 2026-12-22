@@ -11,7 +11,7 @@ export type PlacementFieldId =
 
 export interface PlacementFieldIssue { readonly field: PlacementFieldId; readonly message: string }
 
-type EllipticSizeInput =
+export type EllipticSizeInput =
   | { readonly sizeMode: 'apsides'; readonly peAltKm: number; readonly apAltKm: number }
   | { readonly sizeMode: 'semiMajorEcc'; readonly semiMajorKm: number; readonly eccentricity: number }
   | { readonly sizeMode: 'periodEcc'; readonly periodHours: number; readonly eccentricity: number };

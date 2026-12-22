@@ -11,7 +11,7 @@ import { isCompactViewport } from '../../hud-kit/breakpoints';
 import { wireHeaderDrag } from '../../hud-kit/window-drag';
 import type { OverlayHandle, OverlayManager } from '../../hud-kit/overlay-manager';
 import type { CollinearPoint } from '../../physics/lagrange';
-import type { PlacementFieldId, PlacementFieldIssue } from './placement-validation';
+import type { EllipticSizeInput, PlacementFieldId, PlacementFieldIssue } from './placement-validation';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import type { DynamicEntityKind } from '../dynamic/entity/entity-kind';
 import { ObjectPlacerElementsSection } from './object-placer-elements-section';
@@ -20,13 +20,7 @@ import { ObjectPlacerLagrangeSection } from './object-placer-lagrange-section';
 export type ReferenceCelestialBody = string;
 type PlacementMode = 'elements' | 'lagrange';
 
-// 軌道要素指定のサイズ/形: sizeMode が選んだ組の値だけを持つ。
-type EllipticSizeForm =
-  | { readonly sizeMode: 'apsides'; readonly peAltKm: number; readonly apAltKm: number }
-  | { readonly sizeMode: 'semiMajorEcc'; readonly semiMajorKm: number; readonly eccentricity: number }
-  | { readonly sizeMode: 'periodEcc'; readonly periodHours: number; readonly eccentricity: number };
-
-// 軌道要素指定一式: 基準天体・サイズ/形(上記)・向き/位相。
+// 軌道要素指定一式: 基準天体・サイズ/形(sizeMode が選んだ組の値だけを持つ)・向き/位相。
 export type ElementsForm = {
   readonly placementMode: 'elements';
   readonly celestialBody: ReferenceCelestialBody;
@@ -34,7 +28,7 @@ export type ElementsForm = {
   readonly raanDeg: number;
   readonly argpDeg: number;
   readonly nuDeg: number;
-} & EllipticSizeForm;
+} & EllipticSizeInput;
 
 // ラグランジュ点指定一式: 軌道種別ごとに持つ振幅が異なる。リサジューは面内・面外の両方を取り、
 // ハローは面外だけを取る — ハローの面内振幅は三次の振幅拘束から面外振幅が決める。
