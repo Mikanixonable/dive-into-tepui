@@ -9,7 +9,7 @@ import { frameOfCelestialBody, framePoint, toFramePoint, toFrameState, toInertia
 import { strongestAttractor } from '../../../physics/attractor';
 import { add, addScaled, len, norm, randPerp, randVec, scale, sub, v3, type Vec3 } from '../../../math/vec3';
 import { clamp, clamp01 } from '../../../math/scalar';
-import { randIn, randInt } from '../../../math/random';
+import { randIn, randInt, randSym } from '../../../math/random';
 import { generateApproachingEnemy } from '../enemy-generator';
 import type { CelestialBody } from '../../../physics/celestial-body';
 import type { Enemy } from '../../dynamic/entity/enemy';
@@ -321,9 +321,9 @@ function makeSubGroupHexes(baseHex: number): number[] {
   const subGroups: number[] = [];
   for (let i = 0; i < subGroupCount; i++) {
     // 色相/彩度/明度をそれぞれ小さくランダムに揺らす
-    const hOffset = (Math.random() - 0.5) * 0.12;
-    const sOffset = (Math.random() - 0.5) * 0.35;
-    const lOffset = (Math.random() - 0.5) * 0.25;
+    const hOffset = randSym(0.06);
+    const sOffset = randSym(0.175);
+    const lOffset = randSym(0.125);
     const subColor = new THREE.Color().setHSL(
       (hsl.h + hOffset + 1) % 1,
       clamp01(hsl.s + sOffset),
@@ -343,7 +343,7 @@ function waveShipPosition(
   let pos: Vec3;
   if (pattern === 'linear') {
     const offset = (i - (shipCount - 1) / 2) * STAGE00_FORMATION_SPACING;
-    const jitter = scale(randPerp(approachDir), (Math.random() - 0.5) * 200);
+    const jitter = scale(randPerp(approachDir), randSym(100));
     pos = add(centerR, add(scale(approachDir, -offset), jitter));
   } else {
     const randDir = norm(randVec(1));
