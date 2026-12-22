@@ -1,4 +1,5 @@
 // 自機の物理判定・部品配置・描画で共有する機体座標系の寸法。モデル生成でも同じ値を使う。
+import { DEG_TO_RAD } from '../math/angle';
 
 // 放熱板の蛇腹の折り数(1モジュールあたり)。
 export const RADIATOR_FOLD_COUNT = 6;
@@ -33,7 +34,7 @@ export const RADIATOR_PANEL_WIDTH = 1.0 * Math.sqrt(10); // ≈ 3.162 m
 export const RADIATOR_PANEL_THICKNESS = 0.08;
 
 // 全開時に各折りが展開軸から残す傾き [rad]。
-export const RADIATOR_DEPLOY_TILT = 15 * Math.PI / 180;
+export const RADIATOR_DEPLOY_TILT = 15 * DEG_TO_RAD;
 
 // マガジン1本の厚み [m]。積み上げ間隔とベルト方向の寸法がこれで決まる。
 export const MAG_THICKNESS = 1.0;

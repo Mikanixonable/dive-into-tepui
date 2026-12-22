@@ -1,5 +1,5 @@
 // 直近ノードの実行の規則: 実行時刻を過ぎたノードの消化と、接近・達成の記録。
-import { acosClamped } from '../../math/angle';
+import { RAD_TO_DEG, acosClamped } from '../../math/angle';
 import {
   deserializeKinematicState, sameKinematicState, serializeKinematicState,
   type KinematicState, type SerializedKinematicState,
@@ -117,6 +117,6 @@ function orbitalElementsClose(a: OrbitalElements, b: OrbitalElements): boolean {
   return (
     Math.abs(a.a - b.a) / b.a < NODE_TOL_SMA &&
     Math.abs(a.e - b.e) < NODE_TOL_ECC &&
-    (acosClamped(dot(a.hHat, b.hHat)) * 180) / Math.PI < NODE_TOL_PLANE_DEG
+    acosClamped(dot(a.hHat, b.hHat)) * RAD_TO_DEG < NODE_TOL_PLANE_DEG
   );
 }

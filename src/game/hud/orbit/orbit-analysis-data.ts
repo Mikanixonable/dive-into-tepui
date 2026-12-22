@@ -5,7 +5,7 @@ import { orbitalElementsOf, semiMajorFromPeriod } from '../../../physics/element
 import type { OrbitalElements } from '../../../physics/elements';
 import { latLonOf } from '../../../physics/body-orientation';
 import type { KinematicState } from '../../../physics/kinematic-state';
-import { wrapAnglePi } from '../../../math/angle';
+import { RAD_TO_DEG, wrapAnglePi } from '../../../math/angle';
 import { type Vec3, dot, len, sub } from '../../../math/vec3';
 import type { DynamicEntity } from '../../dynamic/entity/dynamic-entity';
 import type { CelestialBodies } from '../../celestial/celestial-bodies';
@@ -210,7 +210,7 @@ function projectionSampleAt(
   const orientation = center.motion.orientationAt(t);
   if (orientation === null) return null;
   const { latRad, lonRad } = latLonOf(sub(state.r, centerState.r), orientation.axis, orientation.spinAngle);
-  return { latDeg: (latRad * 180) / Math.PI, lonDeg: (lonRad * 180) / Math.PI };
+  return { latDeg: latRad * RAD_TO_DEG, lonDeg: lonRad * RAD_TO_DEG };
 }
 
 // 投影タブ: stateAt が返す位置を、center の自転を通じて緯度経度へ変換した点列。

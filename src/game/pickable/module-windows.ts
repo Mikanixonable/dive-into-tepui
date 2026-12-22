@@ -1,4 +1,5 @@
 // 搭載モジュールごとのプロパティウィンドウの寿命と、確認・接舷候補の操作を管理する。
+import { RAD_TO_DEG } from '../../math/angle';
 import { errorMessageOr } from '../../math/error-message';
 import { PropertyWindow } from '../../hud-kit/windows/property-window';
 import { WindowLedger } from '../../hud-kit/windows/window-ledger';
@@ -181,7 +182,7 @@ export class ModuleWindows implements ModuleWindowOpener {
       { label: '接舷候補を閉じる', act: 'cancelDockCandidates', keepOpen: true },
       ...candidates.map((candidate, index) => ({
         label: candidate.eligible
-          ? `${candidate.label} (${candidate.distance.toFixed(1)} m / ${(candidate.angle * 180 / Math.PI).toFixed(1)}° / ${candidate.relativeSpeed.toFixed(2)} m/s)`
+          ? `${candidate.label} (${candidate.distance.toFixed(1)} m / ${(candidate.angle * RAD_TO_DEG).toFixed(1)}° / ${candidate.relativeSpeed.toFixed(2)} m/s)`
           : `${candidate.label} — ${candidate.reason ?? '接舷不可'}`,
         act: `dockCandidate:${index}` as const,
         disabled: !candidate.eligible,

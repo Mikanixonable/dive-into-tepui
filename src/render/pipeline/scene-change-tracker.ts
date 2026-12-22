@@ -1,6 +1,7 @@
 // フレームごとに、パイプラインが受けた恒星光・天体照・影を落とす天体の宣言とカメラから場面の様子を写し、前の番号の様子と
 // 比べて時間方向の蓄積の変化量 d を決める。宣言の差から導けない 2 つ — カメラの同一性の鍵と基準の受け手の姿勢 — は、
 // 毎フレーム外から宣言を受ける。
+import { DEG_TO_RAD } from '../../math/angle';
 import * as THREE from 'three/webgpu';
 import type { Quat } from '../../math/quat';
 import type { Vec3 } from '../../math/vec3';
@@ -133,7 +134,7 @@ function lightsOf(
 function projectionOf(camera: THREE.Camera): SampleProjection {
   // three のカメラの型ごとに、画角か高さを読む。
   if (camera instanceof THREE.PerspectiveCamera) {
-    const fov = camera.fov * Math.PI / 180;
+    const fov = camera.fov * DEG_TO_RAD;
     return {
       kind: 'perspective', verticalFovRad: 2 * Math.atan(Math.tan(fov / 2) / camera.zoom), aspect: camera.aspect,
     };

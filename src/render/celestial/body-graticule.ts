@@ -1,6 +1,7 @@
 // 模式図スタイルで天体へ貼る経緯度グリッド線。頂点は自転前のモデル座標(+Y が自転軸、+Z が
 // 本初子午線)で、半径 1 の球面の GRATICULE_RADIUS_RATIO 倍に置く。天体の位置・スケール・
 // 自転姿勢を持つ group の子として置いて使う。
+import { DEG_TO_RAD } from '../../math/angle';
 import * as THREE from 'three/webgpu';
 import { markOverlay } from '../pipeline/lit-layer';
 import {
@@ -16,8 +17,8 @@ let sharedMaterial: THREE.LineBasicMaterial | null = null;
 
 // 緯度・経度 [deg] から、半径 radiusRatio の球面上の点をモデル座標(経度 0 が +Z)で返す。
 export function latLonPoint(latDeg: number, lonDeg: number, radiusRatio: number): THREE.Vector3 {
-  const latRad = (latDeg * Math.PI) / 180;
-  const lonRad = (lonDeg * Math.PI) / 180;
+  const latRad = latDeg * DEG_TO_RAD;
+  const lonRad = lonDeg * DEG_TO_RAD;
   const c = radiusRatio * Math.cos(latRad);
   return new THREE.Vector3(c * Math.sin(lonRad), radiusRatio * Math.sin(latRad), c * Math.cos(lonRad));
 }

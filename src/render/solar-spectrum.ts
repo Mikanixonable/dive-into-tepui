@@ -6,6 +6,7 @@
 // ---- 分光の物理定数 ----------------------------------------------------------
 
 // 太陽の有効温度 [K]。直射日光の分光分布の近似として黒体を採る。
+import { DEG_TO_RAD } from '../math/angle';
 import { clamp01, lerp } from '../math/scalar';
 
 const SOLAR_TEMPERATURE = 5772;
@@ -60,7 +61,7 @@ const PRESSURE_SCALE_HEIGHT = 8e3; // [m]
 // approximation formula」(Applied Optics 28) の式: 仰角 θ [deg] に対して
 //   m = 1 / (sin θ + 0.50572·(θ + 6.07995°)⁻¹·⁶³⁶⁴)
 function airMass(elevationDeg: number): number {
-  return 1 / (Math.sin(elevationDeg * Math.PI / 180)
+  return 1 / (Math.sin(elevationDeg * DEG_TO_RAD)
     + 0.50572 * Math.pow(elevationDeg + 6.07995, -1.6364));
 }
 

@@ -1,5 +1,5 @@
 // 決定論的なオーロラ場モデル。地磁気座標系と発光計算を担当し、描画バッファは Aurora クラスが持つ。
-import { asinClamped, wrapAngle } from '../../math/angle';
+import { DEG_TO_RAD, RAD_TO_DEG, asinClamped, wrapAngle } from '../../math/angle';
 import { dot, v3, type Vec3 } from '../../math/vec3';
 import { clamp01 } from '../../math/scalar';
 
@@ -58,7 +58,7 @@ export class AuroraField {
     const pulse = 0.55 + 0.2 * Math.sin(phase * 0.7 + phaseOffset * 2.1)
       * Math.sin(phase * 0.23 + phaseOffset);
     const altitudeScale = 0.7 + 0.3 * Math.sin(2 * theta + (geomSeed + phase) * 1.7);
-    const magneticLat = (magneticLatitude * Math.PI) / 180;
+    const magneticLat = magneticLatitude * DEG_TO_RAD;
     const { pole, north: poleNorth, east: poleEast } = this.poleFrame();
     const localCos = Math.cos(magneticLat);
     const localSin = Math.sin(magneticLat);
@@ -68,8 +68,8 @@ export class AuroraField {
     return {
       magneticPoleLatitudeDeg: magneticPoleLatitudeDeg * sign,
       magneticLocalTime: (localTimeAngle / (2 * Math.PI)) * 24,
-      latitudeDeg: (asinClamped(y) * 180) / Math.PI,
-      longitudeDeg: (Math.atan2(z, x) * 180) / Math.PI,
+      latitudeDeg: asinClamped(y) * RAD_TO_DEG,
+      longitudeDeg: Math.atan2(z, x) * RAD_TO_DEG,
       altitudeScale,
       intensity: activity * daySide * activityProxy * pulse,
       greenEmission: clamp01(0.72 + 0.2 * Math.sin(19 * theta + (colorSeed + phase) * 4.1)),
@@ -80,8 +80,8 @@ export class AuroraField {
   // この極のオーバルが載る基準系。南極側(sign < 0)は極の緯度を反転し、経度を半周ずらす。
   private poleFrame(): PoleFrame {
     const { magneticPoleLatitudeDeg = 90, magneticPoleLongitudeDeg = 0, sign } = this.options;
-    const poleLatitude = (magneticPoleLatitudeDeg * sign * Math.PI) / 180;
-    const poleLongitude = ((magneticPoleLongitudeDeg + (sign < 0 ? 180 : 0)) * Math.PI) / 180;
+    const poleLatitude = magneticPoleLatitudeDeg * sign * DEG_TO_RAD;
+    const poleLongitude = (magneticPoleLongitudeDeg + (sign < 0 ? 180 : 0)) * DEG_TO_RAD;
     return {
       pole: sphericalVector(poleLatitude, poleLongitude),
       north: sphericalVector(Math.PI / 2 - poleLatitude, poleLongitude + Math.PI),

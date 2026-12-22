@@ -3,7 +3,7 @@
 
 import * as THREE from 'three/webgpu';
 import { MaxHeap } from '../math/max-heap';
-import { acosClamped } from '../math/angle';
+import { DEG_TO_RAD, acosClamped } from '../math/angle';
 import { clamp01 } from '../math/scalar';
 import { lenSq3 } from '../math/vec3';
 import { CameraScale } from './camera/camera-scale';
@@ -24,7 +24,7 @@ const MAX_SAGITTA_PX = 0.5;
 
 // 1辺あたりに許す折れ角の上限 [rad]。サジッタと並ぶもう一つの分割基準で、こちらは画面上の
 // 大きさに依らず効くため、遠ズームでの粗さを決める。
-const MAX_EDGE_TURN = (5 * Math.PI) / 180;
+const MAX_EDGE_TURN = 5 * DEG_TO_RAD;
 
 // 初期分割数の下限。閉曲線を1区間のままにすると、t=0/1 が同一点で弦が縮退する。
 const INITIAL_SEGMENTS = 8;

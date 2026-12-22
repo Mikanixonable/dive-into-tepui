@@ -1,4 +1,5 @@
 // 敵1体の射撃制御。照準・発射機会・バーストの進行とプラズマ弾の生成、その途中経過の直列化。
+import { DEG_TO_RAD } from '../../../math/angle';
 import { sunGlareSpreadScale } from '../../sun-glare-spread';
 import type { CelestialBodies } from '../../celestial/celestial-bodies';
 import type { ModularShip } from '../../ship/modular-ship';
@@ -124,7 +125,7 @@ export class EnemyFireController {
     // 太陽の眩しさで広がる散布界を狙いに足す
     const spreadScale = sunGlareSpreadScale(r, aimDir, celestialBodies, simTime);
     const perp = randPerp(aimDir);
-    const spreadAng = (Math.random() * PLASMA_SPREAD_DEG * spreadScale * Math.PI) / 180;
+    const spreadAng = Math.random() * PLASMA_SPREAD_DEG * spreadScale * DEG_TO_RAD;
     const actualAim = rotateAxis(aimDir, perp, spreadAng);
     const bV = add(v, scale(actualAim, PLASMA_BULLET_SPEED));
     const bullet = Bullet.create(

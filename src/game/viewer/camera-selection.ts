@@ -1,4 +1,5 @@
 // 戦闘・マップの2台のカメラ視点を所有し、進行に合わせる規則と直列化をまとめる。
+import { DEG_TO_RAD } from '../../math/angle';
 import { frameRoleAnchorId } from '../../physics/frame';
 import {
   type CameraFrameSample,
@@ -43,7 +44,7 @@ function combatCameraConfig(): FocusCameraConfig {
     view: 'combat',
     focusLossPolicy: 'hold',
     initial: {
-      angles: { yaw: -Math.PI / 2, pitch: 0.3 - (10 * Math.PI) / 180, roll: 0 },
+      angles: { yaw: -Math.PI / 2, pitch: 0.3 - 10 * DEG_TO_RAD, roll: 0 },
       dist: COMBAT_CAMERA_INIT_DIST,
       fovDeg: COMBAT_CAMERA_FOV,
       focus: { kind: 'object', id: frameRoleAnchorId('controlled') },

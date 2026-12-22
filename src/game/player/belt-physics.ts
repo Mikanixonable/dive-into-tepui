@@ -1,4 +1,5 @@
 // マガジンベルトの鎖のたわみ・ねじれを機体座標系で解き、接触判定の代理を置く。
+import { DEG_TO_RAD } from '../../math/angle';
 import { pointVelocityAt, type Attitude } from '../../physics/attitude';
 import { LOCAL_RIGHT, qFromUnitVectors, qInvert, qMul, qRotate, type Quat } from '../../math/quat';
 import { clamp, lerp } from '../../math/scalar';
@@ -238,9 +239,9 @@ export class BeltPhysics {
   // 根本から2番目のつなぎ目は、次にリンク0へ昇格する前に直立させるため feed に応じて上限を0へ絞る。
   // 鎖はアンカー anchor から伸ばす。
   private advanceOrientationConstraints(dt: number, att: Attitude, feed: number, anchor: Vec3): void {
-    const maxRoll = (MAG_CHAIN_MAX_ROLL_DEG * Math.PI) / 180;
-    const maxPitchRad = (MAG_CHAIN_MAX_PITCH_DEG * Math.PI) / 180;
-    const maxYawRad = (MAG_CHAIN_MAX_YAW_DEG * Math.PI) / 180;
+    const maxRoll = MAG_CHAIN_MAX_ROLL_DEG * DEG_TO_RAD;
+    const maxPitchRad = MAG_CHAIN_MAX_PITCH_DEG * DEG_TO_RAD;
+    const maxYawRad = MAG_CHAIN_MAX_YAW_DEG * DEG_TO_RAD;
     const secondLinkNarrowing = clamp(1 - feed, 0, 1);
     const rollLerp = Math.min(1, dt * MAG_CHAIN_ROLL_RATE);
     let prevPoint = anchor;

@@ -1,5 +1,6 @@
 // マーカーの持ち主が共有する、ワールド座標から宣言の画面座標への写し。実在の点・方向・
 // 画面外の方位・進行方向の向きの4通りを扱う。
+import { RAD_TO_DEG } from '../../math/angle';
 import { addScaled, len, norm, sub, type Vec3 } from '../../math/vec3';
 import { strongestAttractor } from '../../physics/attractor';
 import type { CelestialBody } from '../../physics/celestial-body';
@@ -52,7 +53,7 @@ export function bearingPlacement(
     x: cx + ring * Math.cos(ang),
     y: cy + ring * Math.sin(ang),
     // atan2 の 0° は右向きなので、上向きグリフには +90°。
-    rotationDeg: (ang * 180) / Math.PI + 90,
+    rotationDeg: ang * RAD_TO_DEG + 90,
   };
 }
 
@@ -72,5 +73,5 @@ export function headingRotationDeg(
   const dx = p1.x - p0.x;
   const dy = p1.y - p0.y;
   if (Math.hypot(dx, dy) < 0.1) return null;
-  return (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+  return Math.atan2(dy, dx) * RAD_TO_DEG + 90;
 }

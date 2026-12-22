@@ -1,4 +1,5 @@
 // Stage 5: 第五ステージ(月補給拠点)。ステージ4クリアで解放。
+import { DEG_TO_RAD } from '../../math/angle';
 import { Stage, STORY_EPOCH } from './stage';
 import type { ClearCounts, CommonStageState, SerializedStage, StageDeps } from './stage-types';
 import { KEY_MAPPING as K} from '../../input-devices/key-mapping';
@@ -47,7 +48,7 @@ interface SerializedStage5 extends SerializedStage {
 export function lunarCircularState(moon: CelestialMotion, t: number, nu: number): KinematicState {
 const a = moon.def.radius + MOON_DEPOT_ALTITUDE;
 const orbit = stateFromOrbitalElements(
-t, a, 0, (MOON_DEPOT_INC_DEG * Math.PI) / 180, 0, 0, nu, moon.def.mu,
+t, a, 0, MOON_DEPOT_INC_DEG * DEG_TO_RAD, 0, 0, nu, moon.def.mu,
 );
 const rel = kinematicState<'primaryRel'>(t, orbit.r, orbit.v);
 return addPrimaryRelative(moon.stateAt(t), rel);

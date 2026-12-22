@@ -1,6 +1,7 @@
 // マップのガイドとして描く軌道の曲線(ECI [m])。焼き込みカタログ(orbit-catalog.ts)の
 // 無次元形状を、その瞬間の実際の天体位置・公転面から組んだ回転座標系へ載せて返す。
 // リサジュー軌道だけは連続な族として焼き込まないので、Richardson の解析近似から直に組む。
+import { RAD_TO_DEG } from '../math/angle';
 import type { Vec3Tuple } from './cr3bp';
 import { type CollinearFrame, collinearFrame, richardsonCoefficients, richardsonState } from './halo';
 import type { CollinearPoint, SecondaryFrame } from './lagrange';
@@ -246,7 +247,7 @@ export function dawnDuskGuideLoop(
 ): GuideLoop | null {
   const earthPos = earth.positionAt(earthPivot);
   const sunDir = sunDirFrom(earthPos, earthPivot);
-  const sunRaanDeg = (Math.atan2(-sunDir.z, sunDir.x) * 180) / Math.PI;
+  const sunRaanDeg = Math.atan2(-sunDir.z, sunDir.x) * RAD_TO_DEG;
   return elementsLoop(
     dawnDuskElements(repeatDays, revsPerRepeat, localTime, sunRaanDeg, earth, earthPivot), earthPos);
 }

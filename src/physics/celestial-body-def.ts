@@ -4,7 +4,7 @@ import { JULIAN_CENTURY, type KeplerOrbit, keplerOrbitForSimZero } from './keple
 import { type SatelliteOrbit, satelliteOrbitForSimZero } from './satellite-orbit';
 import { SECONDS_PER_DAY } from './time';
 import { type Vec3, v3 } from '../math/vec3';
-import { RAD_TO_DEG } from '../math/angle';
+import { DEG_TO_RAD, RAD_TO_DEG } from '../math/angle';
 import type { AtmosphereDef } from './atmosphere';
 import type { CelestialBody } from './celestial-body';
 
@@ -161,7 +161,7 @@ export function spinRateOf(def: CelestialBodyDef): number | null {
   const pole = def.pole;
   if (pole === undefined) return null;
   if (pole.kind === 'eciPole') return pole.spinRate;
-  if (pole.kind === 'iau') return (pole.wRateDegPerDay * Math.PI) / 180 / SECONDS_PER_DAY;
+  if (pole.kind === 'iau') return pole.wRateDegPerDay * DEG_TO_RAD / SECONDS_PER_DAY;
   // カッシーニ状態の同期回転は衛星だけが持つ。
   return 'kepler' in def.orbit ? def.orbit.kepler.lRate : null;
 }

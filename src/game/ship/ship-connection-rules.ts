@@ -1,7 +1,7 @@
 // 接舷・分離の可否判定と、その物理量の純粋な規則。
 // 命令の適用は modular-ship-connection-operations が担う。
 import { LOCAL_FORWARD, qMul, qRotate, type Quat } from '../../math/quat';
-import { acosClamped } from '../../math/angle';
+import { DEG_TO_RAD, acosClamped } from '../../math/angle';
 import { add, addScaled, dot, len, norm, scale, sub, type Vec3 } from '../../math/vec3';
 import { pointVelocityAt } from '../../physics/attitude';
 import type { ModularShip } from './modular-ship';
@@ -13,7 +13,7 @@ import { shipPhysicsShape } from './ship-physics-shape';
 // 接舷部の world pose と、距離・向き・相対速度に基づく接舷可否を求める。
 
 const DOCKING_MAX_DISTANCE = 3;
-const DOCKING_MAX_ANGLE = 10 * Math.PI / 180;
+const DOCKING_MAX_ANGLE = 10 * DEG_TO_RAD;
 const DOCKING_MAX_RELATIVE_SPEED = 1;
 
 interface DockingPortPose {

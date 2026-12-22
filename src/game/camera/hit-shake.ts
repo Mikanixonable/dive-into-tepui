@@ -1,13 +1,14 @@
 // 被弾の瞬間に戦闘ビューの視点を短く揺らす演出(SPEC CAMERA.md「6. 被弾の揺れ」)。
 // kick で揺れを立て、offset が実時間で減衰した回転オフセットを返す。揺れるのは表示の
 // 視点だけで、照準・ガンサイト・機首の向きには掛からない。
+import { DEG_TO_RAD } from '../../math/angle';
 import { norm, cross, add, sub, scale, len } from '../../math/vec3';
 import { qFromAxisAngle, qMul, qRotate } from '../../math/quat';
 import type { Viewpoint } from '../../math/projection';
 
 const SHAKE_SECONDS = 0.3;
 // 最大角 [rad]。ガンサイトズーム中は画角の比でさらに小さくする。
-const SHAKE_MAX_RAD = (1.4 * Math.PI) / 180;
+const SHAKE_MAX_RAD = 1.4 * DEG_TO_RAD;
 
 // 揺れの回転成分 [rad]。
 interface ShakeOffset {

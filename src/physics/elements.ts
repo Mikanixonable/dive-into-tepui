@@ -1,7 +1,7 @@
 // 古典軌道要素(OrbitalElements)の定義と、状態ベクトル⇄要素の変換・要素上のケプラー幾何。
 // 軌道要素は「どの天体を中心に取ったか」まで含めて初めて意味が定まるため、OrbitalElements 自身が
 // 中心天体とその瞬間の状態を保持する。THREE/DOM 非依存の純粋関数群。
-import { DEG_TO_RAD, acosClamped } from '../math/angle';
+import { RAD_TO_DEG, DEG_TO_RAD, acosClamped } from '../math/angle';
 import { positiveModulo } from '../math/scalar';
 import { frameOfCelestialBody, toFrameState } from './frame';
 import { type KinematicState, kinematicState } from './kinematic-state';
@@ -73,7 +73,7 @@ function orbitalElementsFromState(
   const hHat = norm(h);
   const pHat = e > 1e-8 ? norm(eVec) : norm(r);
   const qHat = cross(hHat, pHat);
-  const incDeg = (acosClamped(hHat.y) * 180) / Math.PI;
+  const incDeg = acosClamped(hHat.y) * RAD_TO_DEG;
 
   const elliptic = e < 1 && isFinite(a) && a > 0;
   const el: OrbitalElements = {

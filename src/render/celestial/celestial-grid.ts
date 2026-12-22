@@ -1,5 +1,6 @@
 // 赤道面・黄道面の目安グリッド(基準円・経緯線の交点・両極マーカー)と座標ラベル、およびその
 // 表示可否の状態。描画原点を中心とする星殻と同じ半径の殻へ、ECI の向きで描く。
+import { DEG_TO_RAD, RAD_TO_DEG } from '../../math/angle';
 import * as THREE from 'three/webgpu';
 import { ECLIPTIC_BASIS, EQUATOR_BASIS, type PlaneBasis } from '../plane-basis';
 import { STAR_SHELL_RADIUS } from './starfield';
@@ -188,7 +189,7 @@ class GridPlane {
     const gridPoints: THREE.Vector3[] = [];
     for (let lat = -75; lat <= 75; lat += GRID_LAT_STEP_DEG) {
       for (let lon = 0; lon < 360; lon += GRID_LON_STEP_DEG) {
-        gridPoints.push(...intersectionCrossPoints(basis, STAR_SHELL_RADIUS, (lat * Math.PI) / 180, (lon * Math.PI) / 180));
+        gridPoints.push(...intersectionCrossPoints(basis, STAR_SHELL_RADIUS, lat * DEG_TO_RAD, lon * DEG_TO_RAD));
       }
     }
     for (const sign of [1, -1] as const) gridPoints.push(...poleCrossPoints(basis, STAR_SHELL_RADIUS, sign));
@@ -283,8 +284,8 @@ class GridPlane {
       const w = viewport.width, h = viewport.height;
       const project = (p: THREE.Vector3) => new THREE.Vector3(p.x * scale, p.y * scale, p.z * scale).project(camera);
       for (const item of this.gridLabels) {
-        const latRad = item.lat * Math.PI / 180;
-        const lonRad = item.lon * Math.PI / 180;
+        const latRad = item.lat * DEG_TO_RAD;
+        const lonRad = item.lon * DEG_TO_RAD;
         const p = planePoint(this.basis, STAR_SHELL_RADIUS, latRad, lonRad);
         const base = project(p);
         if (base.z < -1 || base.z > 1) continue;
@@ -298,7 +299,7 @@ class GridPlane {
         const dxLat = (b.x - base.x) * w * .5, dyLat = -(b.y - base.y) * h * .5;
         const hx = Math.abs(dxLon) >= Math.abs(dyLon) ? dxLon : dxLat;
         const hy = Math.abs(dxLon) >= Math.abs(dyLon) ? dyLon : dyLat;
-        let angle = Math.atan2(hy, hx) * 180 / Math.PI;
+        let angle = Math.atan2(hy, hx) * RAD_TO_DEG;
         if (angle > 90) angle -= 180;
         if (angle < -90) angle += 180;
         if (sx < 8 || sx > w - 8 || sy < 8 || sy > h - 8) continue;

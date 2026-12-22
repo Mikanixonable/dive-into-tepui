@@ -1,5 +1,6 @@
 // 全ステージ共通の骨格。撃破数による勝利判定・常時解放・HUD補助表示なしを既定実装として持ち、
 // 必要なステージだけ override する。
+import { DEG_TO_RAD } from '../../math/angle';
 import { isModularShip, ModularShip, type ModularShipInit } from '../ship/modular-ship';
 import { dropMaterialOf, DROP_MAGS, Logistics } from './stage-utils/logistics';
 import { ScoreCounter } from './stage-utils/score-counter';
@@ -275,7 +276,7 @@ export abstract class Stage implements StageOutcome, StageSimulationEvents {
     const center = this._celestialSystem.origin.motion;
     const radius = center.def.radius + PLAYER_INITIAL_ALT;
     const speed = Math.sqrt(center.def.mu / radius);
-    const inc = (PLAYER_INITIAL_INC_DEG * Math.PI) / 180;
+    const inc = PLAYER_INITIAL_INC_DEG * DEG_TO_RAD;
     // 位相0の位置方向 r̂ と進行方向 t̂。位相 θ では
     // pos = 半径*(r̂ cosθ + t̂ sinθ), vel = 速さ*(t̂ cosθ − r̂ sinθ)。
     const rHat = v3(1, 0, 0);

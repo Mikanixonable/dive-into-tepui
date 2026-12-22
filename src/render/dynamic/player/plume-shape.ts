@@ -1,6 +1,7 @@
 // 主推進器プルームの形状モデル。外気密度 [kg/m³] から、排気が満たす切頭円錐の広がり・
 // 届く長さ・軸方向の減衰・径方向プロファイルの鋭さを決める。真空中の自由膨張(半角 40°
 // 級の広い扇)から、海面密度で細く絞られた流れまで、外気密度の対数で連続に遷移する。
+import { DEG_TO_RAD } from '../../../math/angle';
 import { lerp } from '../../../math/scalar';
 
 // 排気領域の形状パラメータ。軸距離 s(出口断面から [m])に対し半径は
@@ -26,8 +27,8 @@ const SHAPE_TRANSITION_DENSITY = 1e-4;
 const SHAPE_SATURATED_DENSITY = 1.2;
 
 // 真空側の半角は排気の自由膨張の扇(~40°)、稠密側は外圧に絞られた流れ(4°)。
-const VACUUM_TAN_HALF_ANGLE = Math.tan((40 * Math.PI) / 180);
-const DENSE_TAN_HALF_ANGLE = Math.tan((4 * Math.PI) / 180);
+const VACUUM_TAN_HALF_ANGLE = Math.tan(40 * DEG_TO_RAD);
+const DENSE_TAN_HALF_ANGLE = Math.tan(4 * DEG_TO_RAD);
 // 排気が届く長さ [m]。真空側は密度が出口近傍に留まるため短い。
 const VACUUM_LENGTH = 18;
 const DENSE_LENGTH = 60;

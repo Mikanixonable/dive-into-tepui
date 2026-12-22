@@ -2,6 +2,7 @@
 // **軌道は、置く位置で最も強く引く天体を中心とする二体の幾何で置く、ゲームバランスのための簡易な置き方。**
 // 高度はその天体の表面半径の球面から測る(扁平な天体の基準楕円体とのずれ — 地球の極で 21km — は
 // 出現高度の余裕に埋もれる)。
+import { DEG_TO_RAD } from '../../math/angle';
 import { addPrimaryRelative, kinematicState, type KinematicState } from '../../physics/kinematic-state';
 import { strongestAttractor } from '../../physics/attractor';
 import { frameOfCelestialBody, toFrameState } from '../../physics/frame';
@@ -77,7 +78,7 @@ export function generateCrossingEnemy(
 ): Enemy {
   const center = strongestAttractor(referenceState.r, attractors, referenceState.t);
   const phased = phasedState(referenceState, center, dAlong);
-  const rel = kinematicState<'primaryRel'>(referenceState.t, phased.r, rotateAxis(phased.v, norm(phased.r), (0.4 * Math.PI) / 180));
+  const rel = kinematicState<'primaryRel'>(referenceState.t, phased.r, rotateAxis(phased.v, norm(phased.r), 0.4 * DEG_TO_RAD));
   return generateDriftingEnemy(name, addPrimaryRelative(center.stateAt(referenceState.t), rel), accent, orbitLineColor, scene, idAllocators);
 }
 
@@ -104,7 +105,7 @@ export function generateMolniyaEnemy(
   const rp = center.def.radius + 1200e3;
   const ra = center.def.radius + 39400e3;
   const { a, e } = semiMajorEccentricityFromApsides(rp, ra);
-  const orbit = stateFromOrbitalElements(referenceState.t, a, e, (63.4 * Math.PI) / 180, raan, -Math.PI / 2, nu, center.def.mu);
+  const orbit = stateFromOrbitalElements(referenceState.t, a, e, 63.4 * DEG_TO_RAD, raan, -Math.PI / 2, nu, center.def.mu);
   const rel = kinematicState<'primaryRel'>(referenceState.t, orbit.r, orbit.v);
   return generateDriftingEnemy(name, addPrimaryRelative(center.stateAt(referenceState.t), rel), accent, orbitLineColor, scene, idAllocators);
 }

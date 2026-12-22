@@ -6,7 +6,7 @@ import { type Quat, qFromAxisAngle } from '../math/quat';
 import { DEG_TO_RAD } from '../math/angle';
 import { type Vec3, v3 } from '../math/vec3';
 
-export const ECLIPTIC_OBLIQUITY_RAD = (23.439291 * Math.PI) / 180;
+export const ECLIPTIC_OBLIQUITY_RAD = 23.439291 * DEG_TO_RAD;
 
 const COS_ECLIPTIC_OBLIQUITY = Math.cos(ECLIPTIC_OBLIQUITY_RAD);
 const SIN_ECLIPTIC_OBLIQUITY = Math.sin(ECLIPTIC_OBLIQUITY_RAD);
