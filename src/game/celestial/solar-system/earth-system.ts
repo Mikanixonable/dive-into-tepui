@@ -14,6 +14,7 @@ import { SatelliteMotion, type StarMotion } from '../../../physics/celestial-mot
 import { type PlanetDef, planetDefForSimZero, type SatelliteDef, satelliteDefForSimZero } from '../../../physics/celestial-body-def';
 import { planetSystem } from '../../../physics/planet-system';
 import { planetOrbit } from '../../../physics/kepler-orbit';
+import { SECONDS_PER_DAY } from '../../../physics/time';
 import { satelliteOrbit } from '../../../physics/satellite-orbit';
 import { Aurora, type AuroraOptics } from '../../../render/celestial/aurora';
 import { CelestialSurface } from '../../../render/celestial/celestial-surface';
@@ -141,9 +142,9 @@ export const MOON: SatelliteDef = {
     raan0Deg: 0,
     lonPeri0Deg: 0,
     l0Deg: 0,
-    periodSec: 27.321661 * 86400,
-    nodePeriodSec: 18.612958 * 365.25 * 86400,
-    perigeePeriodSec: 8.85 * 365.25 * 86400,
+    periodSec: 27.321661 * SECONDS_PER_DAY,
+    nodePeriodSec: 18.612958 * 365.25 * SECONDS_PER_DAY,
+    perigeePeriodSec: 8.85 * 365.25 * SECONDS_PER_DAY,
     lonTerms: MOON_LON_TERMS,
     latTerms: MOON_LAT_TERMS,
     distTerms: MOON_DIST_TERMS,

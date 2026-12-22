@@ -4,6 +4,7 @@ import { clamp } from '../../math/scalar';
 import type { ViewMode } from '../view/view-mode';
 import { type Vec3, len, sub } from '../../math/vec3';
 import { strongestAttractor } from '../../physics/attractor';
+import { SECONDS_PER_HOUR } from '../../physics/time';
 import type { FrameAnchorSource } from '../../physics/frame';
 import { isOccluded } from '../../physics/occlusion';
 import type { Projected } from '../../math/projection';
@@ -202,8 +203,8 @@ export class PlanDisplay {
     const center = strongestAttractor(r, this.celestialBodies.celestialMotions, displayTime);
     const alt = len(sub(r, center.positionAt(displayTime))) - center.def.radius;
     if (tRel <= 0) return `計画位置 高度 ${fmtMarkerDist(alt, 0)}`;
-    const h = Math.floor(tRel / 3600);
-    const m = Math.floor((tRel % 3600) / 60);
+    const h = Math.floor(tRel / SECONDS_PER_HOUR);
+    const m = Math.floor((tRel % SECONDS_PER_HOUR) / 60);
     return `T+${h}h${String(m).padStart(2, '0')}m 高度 ${fmtMarkerDist(alt, 0)}`;
   }
 

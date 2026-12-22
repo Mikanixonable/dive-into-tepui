@@ -1,21 +1,22 @@
 // 表示時間軸の目盛り間隔を、期間の長さに応じて決める。
 import { fmtDuration } from './format';
+import { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../physics/time';
 
 // 目盛り間隔の候補ラダー [秒]、小さい順。
 const TICK_INTERVALS_SEC = [
   600,
   1800,
-  3600,
-  3 * 3600,
-  6 * 3600,
-  12 * 3600,
-  86400,
-  2 * 86400,
-  5 * 86400,
-  10 * 86400,
-  30 * 86400,
-  90 * 86400,
-  365 * 86400,
+  SECONDS_PER_HOUR,
+  3 * SECONDS_PER_HOUR,
+  6 * SECONDS_PER_HOUR,
+  12 * SECONDS_PER_HOUR,
+  SECONDS_PER_DAY,
+  2 * SECONDS_PER_DAY,
+  5 * SECONDS_PER_DAY,
+  10 * SECONDS_PER_DAY,
+  30 * SECONDS_PER_DAY,
+  90 * SECONDS_PER_DAY,
+  365 * SECONDS_PER_DAY,
 ] as const;
 
 export interface DisplayTick { readonly t: number; readonly label: string }

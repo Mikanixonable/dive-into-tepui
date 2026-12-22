@@ -1,7 +1,7 @@
 // 全ステージ共通の宣言部。Stage 基底と、その具象・launcher が共有する型・直列化形・
 // 周回の始め方を置く。実装は stage.ts。
 import type * as THREE from 'three/webgpu';
-import type { TdbJulianDate } from '../../physics/time';
+import { SECONDS_PER_HOUR, type TdbJulianDate } from '../../physics/time';
 import type { HudLayers } from '../hud/hud-layers';
 import type { EntityRegistry } from '../dynamic/entity-registry';
 import type { EntityRoster } from '../dynamic/entity-registry';
@@ -125,7 +125,7 @@ export interface RunOptions {
 
 // 生存時間を T+ の時分秒で書く。
 export function missionTimeText(seconds: number): string {
-  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ${Math.floor(seconds % 60)}s`;
+  return `${Math.floor(seconds / SECONDS_PER_HOUR)}h ${Math.floor((seconds % SECONDS_PER_HOUR) / 60)}m ${Math.floor(seconds % 60)}s`;
 }
 
 // 撃破・命中・生存の要約。勝敗に関わらず結果画面の本文に同じ形で出す。

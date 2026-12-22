@@ -5,6 +5,7 @@ import { clamp01 } from '../../math/scalar';
 import type { FrameRotationSource, ReferenceFrame } from '../../physics/frame';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import type { ReferenceFrames } from '../../physics/reference-frames';
+import { SECONDS_PER_DAY } from '../../physics/time';
 import type { EntityRoster } from '../dynamic/entity-registry';
 
 // カメラの基準 id が登録天体なら、その天体を中心に rotatingWith で回る座標系。そうでなければ null。
@@ -15,16 +16,16 @@ function frameCenteredOnFocus(
   return celestialBodies.has(id) ? frames.frameOf(id, rotatingWith) : null;
 }
 
-const DISPLAY_DUR_DAY = 86400; // 1日 [s]
-const DISPLAY_DUR_TEN_DAY = 10 * 86400; // 10日 [s]
-const DISPLAY_DUR_MONTH = 30 * 86400; // 1ヶ月 [s]
-const DISPLAY_DUR_THREE_MONTH = 90 * 86400; // 3ヶ月 [s]
+const DISPLAY_DUR_DAY = SECONDS_PER_DAY; // 1日 [s]
+const DISPLAY_DUR_TEN_DAY = 10 * SECONDS_PER_DAY; // 10日 [s]
+const DISPLAY_DUR_MONTH = 30 * SECONDS_PER_DAY; // 1ヶ月 [s]
+const DISPLAY_DUR_THREE_MONTH = 90 * SECONDS_PER_DAY; // 3ヶ月 [s]
 
 // 手動レンジで指定できる表示期間の上限 [s](1年)。
-export const DISPLAY_DURATION_MAX = 365 * 86400;
+export const DISPLAY_DURATION_MAX = 365 * SECONDS_PER_DAY;
 
 // 周期を持たない軌道で、1周期の代わりに表示する期間 [s]。
-export const APERIODIC_ARC_DURATION = 86400;
+export const APERIODIC_ARC_DURATION = SECONDS_PER_DAY;
 
 // 表示期間の選択。'orbit' は起点の軌道周期、'custom' は手動レンジ。
 export type DisplayDurationKey = 'orbit' | 'day' | 'tenDay' | 'month' | 'threeMonth' | 'custom';

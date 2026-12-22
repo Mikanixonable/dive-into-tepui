@@ -6,6 +6,7 @@ import {
   stateFromOrbitalElements, timeSincePeriapsis, type OrbitalElements,
 } from '../../physics/elements';
 import { haloState, lissajousState } from '../../physics/halo';
+import { SECONDS_PER_HOUR } from '../../physics/time';
 import { addPrimaryRelative, kinematicState, type KinematicState } from '../../physics/kinematic-state';
 import { secondaryFrameOf } from '../../physics/lagrange';
 import { isOccluded } from '../../physics/occlusion';
@@ -265,7 +266,7 @@ export class ObjectPlacement {
       return semiMajorEccentricityFromApsides(rp, ra);
     }
     if (form.sizeMode === 'semiMajorEcc') return { a: form.semiMajorKm * 1e3, e: form.eccentricity };
-    return { a: semiMajorFromPeriod(form.periodHours * 3600, center.def.mu), e: form.eccentricity };
+    return { a: semiMajorFromPeriod(form.periodHours * SECONDS_PER_HOUR, center.def.mu), e: form.eccentricity };
   }
 
   // フォームのサイズ/形の指定から軌道要素を組み、基準天体中心の状態を ECI へ直して返す。

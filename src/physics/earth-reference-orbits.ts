@@ -6,10 +6,11 @@ import {
   semiMajorFromPeriod,
 } from './elements';
 import { RAD_TO_DEG, TWO_PI, acosClamped } from '../math/angle';
+import { SECONDS_PER_DAY } from './time';
 import type { CelestialBody } from './celestial-body';
 
 // 太陽に対する昇交点の歳差が一致すべき角速度の基準となる回帰年 [s]。
-const TROPICAL_YEAR_SEC = 365.2422 * 86400;
+const TROPICAL_YEAR_SEC = 365.2422 * SECONDS_PER_DAY;
 
 // 臨界傾斜角(近地点引数の長期摂動が止まる傾斜角、cos²i = 1/5) [deg]。モルニヤ・ツンドラ軌道が使う。
 const CRITICAL_INCLINATION_DEG = acosClamped(1 / Math.sqrt(5)) * RAD_TO_DEG;
@@ -30,7 +31,7 @@ function sunSynchronousElements(
 ): OrbitalElements | null {
   const degree2 = planet.degree2At(planetPivot);
   if (degree2 === null) return null;
-  const requestedMeanMotion = (revsPerRepeat * TWO_PI) / (repeatDays * 86400);
+  const requestedMeanMotion = (revsPerRepeat * TWO_PI) / (repeatDays * SECONDS_PER_DAY);
   const sunRate = TWO_PI / TROPICAL_YEAR_SEC;
   let a = semiMajorFromMeanMotion(requestedMeanMotion, planet.def.mu);
   let cosInc: number;
@@ -69,7 +70,7 @@ export function sunSyncRevsPerDayRange(
   const keplerNMax = Math.sqrt(mu / equatorRadius ** 3);
   const cosAtSurface = sunRate / (-1.5 * keplerNMax * j2);
   const nMax = keplerNMax * j2MeanMotionFactor(j2, equatorRadius, equatorRadius, cosAtSurface);
-  const revPerDay = (n: number) => (n * 86400) / TWO_PI;
+  const revPerDay = (n: number) => (n * SECONDS_PER_DAY) / TWO_PI;
   return { min: revPerDay(nMin), max: revPerDay(nMax) };
 }
 

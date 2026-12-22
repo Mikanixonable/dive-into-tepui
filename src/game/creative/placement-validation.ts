@@ -1,5 +1,6 @@
 // クリエイティブモードの物体配置フォームの入力値を、入力欄ごとに検証する。
 import { semiMajorFromPeriod } from '../../physics/elements';
+import { SECONDS_PER_HOUR } from '../../physics/time';
 import { getApsisLabelSpec } from '../hud/orbit/orbit-labels';
 
 // 検証に落ちた入力欄の識別子。
@@ -56,7 +57,7 @@ export function validateEllipticPlacementFields(input: EllipticPlacementInput): 
   }
   // 導出した近地点半径 a(1-e) が天体表面より上か。
   if (Number.isFinite(input.eccentricity) && input.eccentricity >= 0 && input.eccentricity < 1) {
-    const a = input.sizeMode === 'semiMajorEcc' ? input.semiMajorKm * 1e3 : semiMajorFromPeriod(input.periodHours * 3600, input.mu);
+    const a = input.sizeMode === 'semiMajorEcc' ? input.semiMajorKm * 1e3 : semiMajorFromPeriod(input.periodHours * SECONDS_PER_HOUR, input.mu);
     if (Number.isFinite(a) && !(a > 0 && a * (1 - input.eccentricity) > input.centerRadius)) {
       issues.push({
         field: input.sizeMode === 'semiMajorEcc' ? 'semiMajorAxis' : 'period',

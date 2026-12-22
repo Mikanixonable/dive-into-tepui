@@ -41,6 +41,10 @@ interface UtcOffsetProvider {
 
 const TT_MINUS_TAI_SECONDS = 32.184;
 export const J2000_JULIAN_DATE = 2451545.0;
+// 1時間の秒数 [s]。
+export const SECONDS_PER_HOUR = 3600;
+
+// 1日の秒数 [s]。
 export const SECONDS_PER_DAY = 86400;
 
 const UNIX_EPOCH_JULIAN_DATE = 2440587.5;
@@ -154,7 +158,7 @@ function civilFromDays(daysSinceUnixEpoch: number): { year: number; month: numbe
 export function calendarDateToJulianDate<S extends TimeScale>(date: CalendarDate<S>): JulianDate<S> {
   validateCalendarDate(date);
   const days = daysFromCivil(date.year, date.month, date.day);
-  const secondsOfDay = date.hour * 3600 + date.minute * 60 + date.second;
+  const secondsOfDay = date.hour * SECONDS_PER_HOUR + date.minute * 60 + date.second;
   return createJulianDate(date.scale, UNIX_EPOCH_JULIAN_DATE + days + secondsOfDay / SECONDS_PER_DAY);
 }
 
@@ -179,8 +183,8 @@ export function julianDateToCalendarDate<S extends TimeScale>(date: JulianDate<S
   const normalized = normalizeCalendarSeconds(seconds);
   const civil = civilFromDays(wholeDays + normalized.dayOffset);
   let secondOfDay = normalized.second;
-  const hour = Math.floor(secondOfDay / 3600);
-  secondOfDay -= hour * 3600;
+  const hour = Math.floor(secondOfDay / SECONDS_PER_HOUR);
+  secondOfDay -= hour * SECONDS_PER_HOUR;
   const minute = Math.floor(secondOfDay / 60);
   secondOfDay -= minute * 60;
   // 秒未満の精度を保持しつつ、ユリウス日との相互変換での整数秒の安定性を確保する。

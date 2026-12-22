@@ -2,6 +2,7 @@
 // 相対高度を折れ線で描き、相対傾斜角を1行併記する。縦横とも実距離なので、ドラッグは平行移動、
 // ホイール/ピンチは縦横同倍率のズームになる。
 import { fmtInclinationDeg } from '../../../hud-kit/format';
+import { SECONDS_PER_DAY } from '../../../physics/time';
 import { injectOnce } from '../../../hud-kit/inject-style';
 import { PointerPanZoom } from '../../../hud-kit/pointer-pan-zoom';
 import { approachSeries, sharedAttractor } from './orbit-analysis-data';
@@ -19,7 +20,7 @@ const DEFAULT_SCALE_Y_KM = 1000;
 const DEFAULT_SCALE_X_KM = 1000;
 // 横軸が距離なので、どこまで先を描くかは横軸のスケールからは決まらない。低軌道の数周ぶんに
 // 相当する 1 日を先まで見る。
-const SAMPLE_SPAN_SEC = 86400;
+const SAMPLE_SPAN_SEC = SECONDS_PER_DAY;
 // 1日ぶんを描くため、高度タブと同じ密度では周回1つあたりの点が粗く、折れ線が角ばって見える。
 // 密度を底上げする倍率。
 const SAMPLE_MULTIPLIER = 4;

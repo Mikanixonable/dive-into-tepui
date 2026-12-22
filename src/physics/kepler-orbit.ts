@@ -7,6 +7,7 @@
 // 位置・速度も軌道法線も回転基準系も、この1つの回転だけを経由して ECI へ出る。
 import { DEG_TO_RAD, HALF_PI, wrapAngle } from '../math/angle';
 import { AU } from './astronomical-unit';
+import { SECONDS_PER_DAY } from './time';
 import { type Quat, qFromAxisAngle, qMul, qRotate } from '../math/quat';
 import { Q_ECL_TO_ECI } from './ecliptic';
 import { eccentricAnomalyFromMean, positionFromOrbitalElements } from './elements';
@@ -14,7 +15,7 @@ import { type KinematicState, kinematicState } from './kinematic-state';
 import { type Vec3, addScaled, cross, lenSq, norm, scale, v3 } from '../math/vec3';
 import type { FrameRotation } from './celestial-body';
 
-export const JULIAN_CENTURY = 100 * 365.25 * 86400; // [s]
+export const JULIAN_CENTURY = 100 * 365.25 * SECONDS_PER_DAY; // [s]
 
 // 基準面座標系(x = 基準面上の要素の原点方向、z = 基準面の法線)の基底軸。
 const BASIS_ORIGIN: Vec3 = v3(1, 0, 0);

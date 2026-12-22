@@ -2,6 +2,7 @@
 import type { Quat } from '../../../math/quat';
 import { keplerPeriod } from '../../../physics/elements';
 import { type SatelliteOrbit, satelliteOrbit } from '../../../physics/satellite-orbit';
+import { SECONDS_PER_DAY } from '../../../physics/time';
 import { type IauPole, equatorBasis } from './poles';
 
 // 親惑星の赤道面を基準面に取る衛星の二体ケプラー軌道。要素は JPL Solar System Dynamics の
@@ -55,9 +56,9 @@ export function jplSatelliteOrbit(p: {
     raan0Deg: 0,
     lonPeri0Deg: 0,
     l0Deg: 0,
-    periodSec: p.periodDays * 86400,
-    nodePeriodSec: p.nodePeriodYears * JULIAN_YEAR_DAYS * 86400,
-    perigeePeriodSec: p.apsisPeriodYears * JULIAN_YEAR_DAYS * 86400,
+    periodSec: p.periodDays * SECONDS_PER_DAY,
+    nodePeriodSec: p.nodePeriodYears * JULIAN_YEAR_DAYS * SECONDS_PER_DAY,
+    perigeePeriodSec: p.apsisPeriodYears * JULIAN_YEAR_DAYS * SECONDS_PER_DAY,
     basisToEci: p.basisToEci,
     lonTerms: [],
     latTerms: [],

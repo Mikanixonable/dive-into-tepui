@@ -8,14 +8,15 @@ import {
   velocityOnOrbit, type OrbitalElements,
 } from '../physics/elements';
 import { addPrimaryRelative, kinematicState, type KinematicState } from '../physics/kinematic-state';
+import { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../physics/time';
 import { cross, len, norm, scale, sub } from '../math/vec3';
 import type { CelestialMotion } from '../physics/celestial-motion';
 import { ENGAGEMENT_RANGE } from './dynamic/engagement-zone';
 
 // 予報のリード時間 [s]。予報から到達までのシミュレーション時間。
-export const RAID_FORECAST_LEAD_SEC = 24 * 3600;
+export const RAID_FORECAST_LEAD_SEC = 24 * SECONDS_PER_HOUR;
 // 前の一団の決着から次の予報までの間隔 [s]。
-export const RAID_FORECAST_GAP_SEC = 48 * 3600;
+export const RAID_FORECAST_GAP_SEC = 48 * SECONDS_PER_HOUR;
 // 一団の機数。
 export const RAID_GROUP_SIZE = 3;
 // 接近軌道の遠地点を会合点の半径より下げる量 [m]。一団はこのぶん小さい軌道で標的を追う。
@@ -23,7 +24,7 @@ const APPROACH_DROP_M = 20e3;
 // 編隊の機体間隔 [m]。軌道上の弧長でずらす。
 const RAID_FORMATION_SPACING_M = 200;
 // 到達時刻の検索範囲 [s]。設計上の会合(24時間後)と次の拍動(~5日後)を覆う。
-const ARRIVAL_SEARCH_HORIZON_SEC = 7 * 86400;
+const ARRIVAL_SEARCH_HORIZON_SEC = 7 * SECONDS_PER_DAY;
 // 到達時刻の検索の刻み数。接近時の距離のうねり(約2時間周期)を十分に刻む。
 const ARRIVAL_SEARCH_SAMPLES = 1000;
 

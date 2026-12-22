@@ -1,5 +1,6 @@
 // 秒数の数値入力と単位(時・日・月・年)の切り替えを組み合わせた入力部品。
 import { clamp } from '../../math/scalar';
+import { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../../physics/time';
 import { SegmentedControl } from './segmented-control';
 import { ValueInput } from './value-input';
 
@@ -11,7 +12,10 @@ function fmtInputSec(sec: number): string {
 
 export type DurationUnit = 'hour' | 'day' | 'month' | 'year';
 
-const UNIT_SEC: Record<DurationUnit, number> = { hour: 3600, day: 86400, month: 30 * 86400, year: 365 * 86400 };
+const UNIT_SEC: Record<DurationUnit, number> = {
+  hour: SECONDS_PER_HOUR, day: SECONDS_PER_DAY,
+  month: 30 * SECONDS_PER_DAY, year: 365 * SECONDS_PER_DAY,
+};
 
 const UNITS: readonly (readonly [DurationUnit, string])[] = [
   ['hour', '時'],

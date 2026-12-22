@@ -3,6 +3,7 @@
 import { type Vec3, add, addScaled, cross, len, lenSq, norm, scale, sub } from '../math/vec3';
 import { nodeAnomalies, positionOnOrbit, tofBetween, trueAnomalyAt } from '../physics/elements';
 import { strongestAttractor } from '../physics/attractor';
+import { SECONDS_PER_DAY } from '../physics/time';
 import { OrbitingMotion } from '../physics/celestial-motion';
 import { type FrameAnchorSource, frameOfCelestialBody, toFrameState, unbakeToDisplayPoint } from '../physics/frame';
 import { type LagrangeLabel, lagrangeStateOf, secondaryFrameOf } from '../physics/lagrange';
@@ -36,7 +37,7 @@ import type { OrbitSlotRegistry } from './navigation/orbit-slot-registry';
 
 // 再接近点探索: 自艦とターゲットの相対距離を今から何秒先まで走査するか。低軌道の
 // 数周ぶんに相当する1日。
-const CLOSEST_APPROACH_SPAN_SEC = 86400;
+const CLOSEST_APPROACH_SPAN_SEC = SECONDS_PER_DAY;
 // 走査区間を等分する標本数。
 const CLOSEST_APPROACH_SAMPLES = 200;
 // 黄金分割探索の反復回数。収束判定にすると反復回数がフレームごとに変わり、結果が揺れる。

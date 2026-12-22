@@ -1,5 +1,6 @@
 // 計画軌道のルーラー目盛りを、暦(時・日・月・年)の区切りに合わせて生成する。
 import { fmtDateTime, fmtDuration } from '../hud-kit/format';
+import { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../physics/time';
 import type { TickLabelMode } from './viewer/display-timeline-selection';
 
 // 目盛階数。数が大きいほど粗い単位 — 0:1時間 1:3時間 2:6時間 3:12時間 4:1日 5:1月 6:1年。
@@ -12,21 +13,21 @@ interface CalendarTick {
 
 // 階数ごとの目盛り間隔の目安 [秒]。本数の見積りにのみ使う(月・年は平均長)。
 const NOMINAL_SEC: Record<TickRank, number> = {
-  0: 3600,
-  1: 3 * 3600,
-  2: 6 * 3600,
-  3: 12 * 3600,
-  4: 86400,
+  0: SECONDS_PER_HOUR,
+  1: 3 * SECONDS_PER_HOUR,
+  2: 6 * SECONDS_PER_HOUR,
+  3: 12 * SECONDS_PER_HOUR,
+  4: SECONDS_PER_DAY,
   5: 2629746, // 365.2425日/12ヶ月
   6: 31556952, // 365.2425日
 };
 
 // 時間系階数(0〜3)の間隔 [秒]。いずれも1日を割り切るので UTC 日境界からの倍数で列挙できる。
 const HOUR_FAMILY_STEP_SEC: Record<0 | 1 | 2 | 3, number> = {
-  0: 3600,
-  1: 3 * 3600,
-  2: 6 * 3600,
-  3: 12 * 3600,
+  0: SECONDS_PER_HOUR,
+  1: 3 * SECONDS_PER_HOUR,
+  2: 6 * SECONDS_PER_HOUR,
+  3: 12 * SECONDS_PER_HOUR,
 };
 
 // ある瞬間(UNIX秒)が満たす最も粗い階数を返す。calendarBoundaries が生成した境界にのみ使う前提で、
@@ -64,7 +65,7 @@ function chooseRank(spanSec: number, maxCount: number, hourFamilyMaxCount: numbe
 
 // 時間系階数(0〜3)の境界を UTC 日始まりからの倍数で列挙する。
 function hourFamilyBoundaries(fromUnix: number, toUnix: number, stepSec: number): number[] {
-  const dayStart = Math.floor(fromUnix / 86400) * 86400;
+  const dayStart = Math.floor(fromUnix / SECONDS_PER_DAY) * SECONDS_PER_DAY;
   let t = dayStart + Math.ceil((fromUnix - dayStart) / stepSec) * stepSec;
   const result: number[] = [];
   while (t <= toUnix) {
@@ -74,14 +75,14 @@ function hourFamilyBoundaries(fromUnix: number, toUnix: number, stepSec: number)
   return result;
 }
 
-// 日境界(UTC 00:00)を列挙する。UTC には夏時間がないため単純に86400秒刻みでよい。
+// 日境界(UTC 00:00)を列挙する。UTC には夏時間がないため単純に1日刻みでよい。
 function dayBoundaries(fromUnix: number, toUnix: number): number[] {
-  let t = Math.floor(fromUnix / 86400) * 86400;
-  if (t < fromUnix) t += 86400;
+  let t = Math.floor(fromUnix / SECONDS_PER_DAY) * SECONDS_PER_DAY;
+  if (t < fromUnix) t += SECONDS_PER_DAY;
   const result: number[] = [];
   while (t <= toUnix) {
     result.push(t);
-    t += 86400;
+    t += SECONDS_PER_DAY;
   }
   return result;
 }

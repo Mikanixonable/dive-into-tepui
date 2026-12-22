@@ -1,5 +1,7 @@
 // HUD 表示用の数値整形。
-import { julianDateToCalendarDate, type TdbJulianDate } from '../physics/time';
+import {
+  SECONDS_PER_DAY, SECONDS_PER_HOUR, julianDateToCalendarDate, type TdbJulianDate,
+} from '../physics/time';
 import type { ProjectionMode } from '../math/projection';
 
 // 値と単位に分けた表記(例: 値 "1.23"・単位 "km")。非有限値は値が "---" で単位は空。
@@ -115,18 +117,18 @@ export function fmtElapsedUnits(sec: number): string {
 export function fmtDuration(sec: number, unitHintSec: number): string {
   if (!isFinite(sec)) return '--';
   if (sec === 0) return '0';
-  if (unitHintSec < 3600) return `${Math.round(sec / 60)}m`;
-  if (unitHintSec < 86400) return `${Math.round(sec / 3600)}h`;
-  if (unitHintSec < 30 * 86400) return `${Math.round(sec / 86400)}d`;
-  return `${Math.round(sec / (30 * 86400))}mo`;
+  if (unitHintSec < SECONDS_PER_HOUR) return `${Math.round(sec / 60)}m`;
+  if (unitHintSec < SECONDS_PER_DAY) return `${Math.round(sec / SECONDS_PER_HOUR)}h`;
+  if (unitHintSec < 30 * SECONDS_PER_DAY) return `${Math.round(sec / SECONDS_PER_DAY)}d`;
+  return `${Math.round(sec / (30 * SECONDS_PER_DAY))}mo`;
 }
 
 // "HH:MM:SS"
 export function fmtTime(s: number): string {
   if (!isFinite(s)) return '--:--:--';
   const t = Math.max(0, Math.floor(s));
-  const h = Math.floor(t / 3600);
-  const m = Math.floor((t % 3600) / 60);
+  const h = Math.floor(t / SECONDS_PER_HOUR);
+  const m = Math.floor((t % SECONDS_PER_HOUR) / 60);
   const sec = t % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }

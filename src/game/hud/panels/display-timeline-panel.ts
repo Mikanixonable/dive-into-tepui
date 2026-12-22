@@ -8,6 +8,7 @@ import { bindActivation } from '../../../hud-kit/widgets/widget-base';
 import type { PanelCollapse } from '../panel-chrome';
 import type { OverlayHandle, OverlayManager } from '../../../hud-kit/overlay-manager';
 import { fmtDateTime, fmtDuration, fmtPercent } from '../../../hud-kit/format';
+import { SECONDS_PER_HOUR } from '../../../physics/time';
 import { observeResizes } from '../../../hud-kit/resize-observer';
 import type { DisplayTick } from '../../../hud-kit/tick-scale';
 import {
@@ -19,7 +20,7 @@ import type {
 
 // 手動レンジで指定できる表示期間の下限 [s]。表示期間は予測列の保持窓でもあり、0 では
 // サンプルが1件も残らず、どの時刻も引けない列になる。
-const DISPLAY_DURATION_MIN = 3600;
+const DISPLAY_DURATION_MIN = SECONDS_PER_HOUR;
 
 // ピルで選べる期間。手動レンジ('custom')だけは入力欄が受け持つ。
 type FixedDurationKey = Exclude<DisplayDurationKey, 'custom'>;

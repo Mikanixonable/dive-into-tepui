@@ -2,6 +2,7 @@
 // 折れ線で描く。縦軸(高度)だけがドラッグ・ホイールで動き、横軸(経過時間)は現在時刻を
 // 基準とした固定の軸なので入力欄でのみ変えられる。
 import { PointerPanZoom } from '../../../hud-kit/pointer-pan-zoom';
+import { SECONDS_PER_HOUR } from '../../../physics/time';
 import { altitudeSeries } from './orbit-analysis-data';
 import { ScaleField, buildTabControls, clampScaleKm, sampleCountFor } from './orbit-analysis-tab';
 import { OrbitChart } from '../../../hud-kit/line-chart';
@@ -14,7 +15,6 @@ import type { ThemePalette } from '../../../theme';
 
 const DEFAULT_SCALE_Y_KM = 1000;
 const DEFAULT_SCALE_X_HOURS = 10;
-const SECONDS_PER_HOUR = 3600;
 
 export class AltitudeTab implements AnalysisTab {
   public readonly label = '高度';

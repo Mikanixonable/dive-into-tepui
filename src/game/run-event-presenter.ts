@@ -9,6 +9,7 @@ import type { SoundCue } from '../audio/sfx/sound-cue';
 import type { WorldSound } from '../audio/sfx/world-sfx';
 import type { UiSoundQueue } from './ui-sound-queue';
 import type { Attitude } from '../physics/attitude';
+import { SECONDS_PER_HOUR } from '../physics/time';
 import type { KinematicState } from '../physics/kinematic-state';
 import type { EnemyDeathCause } from './stages/stage-outcome';
 import type { RunEvent, RunEventBody, ShipRequiredAction } from './run-events';
@@ -356,7 +357,7 @@ export class RunEventPresenter {
 
       case 'raidForecasted': {
         const label = body.raidKind === 'raid' ? '襲撃予報' : '増援予報';
-        const hours = Math.round(body.leadSec / 3600);
+        const hours = Math.round(body.leadSec / SECONDS_PER_HOUR);
         this.notifier.toast(`${label}: ${body.targetName}へ 敵${body.size}機 — ${hours}時間後に到達`, 5000);
         return;
       }
