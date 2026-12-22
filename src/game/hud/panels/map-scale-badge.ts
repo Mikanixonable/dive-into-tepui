@@ -3,15 +3,14 @@ import { formatMapScaleDistance, mapScaleFor } from '../map-scale';
 import type { HudEls } from '../hud-els';
 import type { ScaleFn } from '../../../math/projection';
 import type { Vec3 } from '../../../math/vec3';
+import { buildSpan } from '../../../hud-kit/widgets/widget-base';
 
 export class MapScaleBadge {
   // 縮尺パネルへラベル要素(「縮尺」)を1度だけ差し込む。
   public constructor(private readonly els: HudEls) {
     const panel = this.els.get('map-scale');
     if (panel.querySelector('.map-scale-label')) return;
-    const label = document.createElement('span');
-    label.className = 'map-scale-label';
-    label.textContent = 'SCL';
+    const label = buildSpan('map-scale-label', 'SCL');
     panel.prepend(label);
   }
 

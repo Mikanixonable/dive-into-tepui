@@ -2,7 +2,7 @@
 // 候補行を選ぶと onChoose へ渡し、適用は呼び出し側が命令として積む。
 import { DraggableWindow } from '../../../hud-kit/windows/draggable-window';
 import { UNCLIPPED_WINDOW_GROUP } from '../../../hud-kit/overlay-manager';
-import { Button, ValueInput } from '../../../hud-kit/widgets';
+import { Button, buildSpan, ValueInput } from '../../../hud-kit/widgets';
 import { injectOnce } from '../../../hud-kit/inject-style';
 import { fmtSpeed, fmtTime } from '../../../hud-kit/format';
 import type { OverlayManager } from '../../../hud-kit/overlay-manager';
@@ -70,8 +70,7 @@ export class NavigationCommandWindow {
 
     const constraint = document.createElement('div');
     constraint.className = 'navigation-command-constraint';
-    const label = document.createElement('span');
-    label.textContent = 'Δv 上限 [m/s]';
+    const label = buildSpan('', 'Δv 上限 [m/s]');
     constraint.appendChild(label);
     this.deltaVInput = new ValueInput(
       { type: 'number', min: 0, step: 10, placeholder: '無制限' },
@@ -109,17 +108,13 @@ export class NavigationCommandWindow {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = 'navigation-command-row ui-selectable';
-      const method = document.createElement('span');
-      method.className = 'navcmd-method';
-      method.textContent = 'LAMBERT';
-      const times = document.createElement('span');
-      times.className = 'navcmd-times';
-      times.textContent =
+      const method = buildSpan('navcmd-method', 'LAMBERT');
+      const times = buildSpan(
+        'navcmd-times',
         `出発 T+${fmtTime(candidate.departAt - simTime)} / 到着 T+${fmtTime(candidate.arriveAt - simTime)}` +
-        ` (所要 ${fmtTime(candidate.arriveAt - candidate.departAt)})`;
-      const dv = document.createElement('span');
-      dv.className = 'navcmd-dv';
-      dv.textContent = `Δv ${fmtSpeed(candidate.deltaV)} · 燃焼${candidate.nodes.length}回`;
+          ` (所要 ${fmtTime(candidate.arriveAt - candidate.departAt)})`,
+      );
+      const dv = buildSpan('navcmd-dv', `Δv ${fmtSpeed(candidate.deltaV)} · 燃焼${candidate.nodes.length}回`);
       row.append(method, times, dv);
       row.addEventListener('click', () => this.callbacks.onChoose(candidate));
       this.list.appendChild(row);

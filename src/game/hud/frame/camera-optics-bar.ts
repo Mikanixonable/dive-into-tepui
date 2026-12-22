@@ -4,7 +4,7 @@ import type { CameraRotationMode } from '../../viewer/camera-orientation';
 import { FOCUS_CAMERA_FOV_MAX, FOCUS_CAMERA_FOV_MIN } from '../../viewer/focus-camera-selection';
 import { fmtLensSummary } from '../../../hud-kit/format';
 import { Button, Slider, ValueInput } from '../../../hud-kit/widgets';
-import { expandHitTarget } from '../../../hud-kit/widgets/widget-base';
+import { buildSpan, expandHitTarget } from '../../../hud-kit/widgets/widget-base';
 import { CameraRotationModeControl, type CameraRotationModeCommands } from './camera-rotation-mode-control';
 import { projectionGlyphSvg } from './frame-glyphs';
 
@@ -53,8 +53,7 @@ export class CameraOpticsBar {
     this.projBtn.className = 'fc-chip';
     expandHitTarget(this.projBtn);
     this.projBtn.title = '透視投影と平行投影を切り替える';
-    this.projIcon = document.createElement('span');
-    this.projIcon.className = 'fc-chip-icon';
+    this.projIcon = buildSpan('fc-chip-icon', '');
     this.projLabel = document.createElement('span');
     this.projBtn.append(this.projIcon, this.projLabel);
     this.projBtn.addEventListener('click', (e) => {
@@ -96,18 +95,14 @@ export class CameraOpticsBar {
     this.detailDrawer.className = 'fc-detail-drawer hidden';
     const fovRow = document.createElement('div');
     fovRow.className = 'camera-fov-control';
-    const fovTitle = document.createElement('span');
-    fovTitle.className = 'camera-control-label';
-    fovTitle.textContent = '画角 (FOV)';
+    const fovTitle = buildSpan('camera-control-label', '画角 (FOV)');
     this.fovSlider = new Slider({
       min: FOCUS_CAMERA_FOV_MIN, max: FOCUS_CAMERA_FOV_MAX, step: FOCUS_CAMERA_FOV_STEP,
     }, (value) => commands.setFovDeg(value));
     this.fovInput = new ValueInput({
       type: 'number', min: FOCUS_CAMERA_FOV_MIN, max: FOCUS_CAMERA_FOV_MAX, step: FOCUS_CAMERA_FOV_STEP,
     }, (text) => commands.setFovDeg(Number(text)));
-    const unit = document.createElement('span');
-    unit.className = 'camera-control-unit';
-    unit.textContent = '°';
+    const unit = buildSpan('camera-control-unit', '°');
     this.fovResetButton = new Button('既定', () => commands.resetFov());
     this.fovResetButton.element.title = '画角をデフォルトに戻す';
     this.fovNote = document.createElement('small');

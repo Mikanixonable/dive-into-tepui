@@ -2,7 +2,7 @@
 
 import type { ModularShip } from '../../ship/modular-ship';
 import { fmtEnergy } from '../../../hud-kit/format';
-import { Meter } from '../../../hud-kit/widgets';
+import { buildSpan, Meter } from '../../../hud-kit/widgets';
 import { MAX_HULL_TEMP } from '../../dynamic/entity/combat-ship-entity';
 import { POWER_CAPACITY } from '../../player/power';
 import {
@@ -48,8 +48,7 @@ export class StatusPanel {
 
   // 見出し + Meter の1行を centerCol へ足す。
   private buildMeterRow(label: string): Meter {
-    const heading = document.createElement('span');
-    heading.textContent = label;
+    const heading = buildSpan('', label);
     this.centerCol.appendChild(heading);
     const meter = new Meter();
     this.centerCol.appendChild(meter.element);

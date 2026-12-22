@@ -1,7 +1,7 @@
 // 軌道ガイドの設定行に使う「スライダー+数値入力」と色入力の部品。値そのものの意味(0〜1 の
 // 族範囲、対数の振幅、位相のラジアン)は写像として持ち、行の組み立てと同期を1箇所へ集約する。
 import { TWO_PI } from '../../../math/angle';
-import { buildLabeledRow, Button, Slider, ValueInput } from '../../../hud-kit/widgets';
+import { buildLabeledRow, buildSpan, Button, Slider, ValueInput } from '../../../hud-kit/widgets';
 import {
   MAX_LINES_PER_KIND, MAX_ZERO_VELOCITY_CURVES,
 } from '../../viewer/orbit-guide-settings';
@@ -133,9 +133,7 @@ export function buildValueField(label: string, mapping: ValueMapping, onCommit: 
   row.appendChild(input.element);
 
   if (mapping.unit !== undefined) {
-    const unit = document.createElement('span');
-    unit.className = 'orbit-guide-value-unit';
-    unit.textContent = mapping.unit;
+    const unit = buildSpan('orbit-guide-value-unit', mapping.unit);
     row.appendChild(unit);
   }
   return { row, slider, input };

@@ -1,5 +1,5 @@
 // ブースターの段構成・燃焼状態と、各段の状態を示す常設パネル。
-import { Meter } from '../../../hud-kit/widgets';
+import { buildSpan, Meter } from '../../../hud-kit/widgets';
 import { FUEL_CAUTION_RATIO, FUEL_WARNING_RATIO, fuelAlarmLevel } from '../../alarm-level';
 import type { HudEls } from '../hud-els';
 import type { PanelChrome } from '../panel-chrome';
@@ -97,12 +97,8 @@ export class BurnManagementPanel {
     const rows = view.modules.map((module) => {
       const row = document.createElement('div');
       row.className = 'row metric';
-      const label = document.createElement('span');
-      label.className = 'k';
-      label.textContent = module.kind === 'booster' ? 'ブースター' : 'デカプラー';
-      const value = document.createElement('span');
-      value.className = 'v';
-      value.textContent = `${module.id}: ${stateLabel(module.state)}`;
+      const label = buildSpan('k', module.kind === 'booster' ? 'ブースター' : 'デカプラー');
+      const value = buildSpan('v', `${module.id}: ${stateLabel(module.state)}`);
       row.append(label, value);
       return row;
     });

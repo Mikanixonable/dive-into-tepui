@@ -4,7 +4,7 @@ import { type OrbitalElements, apsisAltitudes } from '../../../physics/elements'
 import { getApsisLabelSpec } from '../orbit/orbit-labels';
 import type { Vec3 } from '../../../math/vec3';
 import { AXIS_NORMAL, AXIS_PROGRADE, AXIS_RADIAL, FONT_XXS, SPACE_1, SPACE_2, SPACE_3, SPACE_4 } from '../../../theme';
-import { HoldButton, ValueInput } from '../../../hud-kit/widgets';
+import { buildSpan, HoldButton, ValueInput } from '../../../hud-kit/widgets';
 import { fmtDist, fmtInclinationDeg, fmtSpeedMps, fmtTime } from '../../../hud-kit/format';
 import { hudRail } from '../hud-rail';
 import { PanelChrome, configurePanelRegion, type PanelCollapse } from '../panel-chrome';
@@ -50,8 +50,7 @@ function buildNumericInput(row: HTMLElement, label: string, color: string, onCom
   line.style.gap = SPACE_2;
   line.style.alignItems = 'center';
   // 色付きの短いラベル
-  const k = document.createElement('span');
-  k.className = 'k';
+  const k = buildSpan('k', '');
   k.style.width = '28px';
   k.style.color = color;
   k.style.fontWeight = 'bold';

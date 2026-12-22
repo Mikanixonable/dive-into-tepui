@@ -1,5 +1,5 @@
 // 見出し + ON/OFF を切り替えるトラック+ノブ型のスイッチ。
-import { bindActivation, expandHitTarget, stopDragPropagation } from './widget-base';
+import { bindActivation, buildSpan, expandHitTarget, stopDragPropagation } from './widget-base';
 
 export class ToggleSwitch {
   public readonly element: HTMLElement;
@@ -10,19 +10,15 @@ export class ToggleSwitch {
   public constructor(title: string, onChange: (on: boolean) => void) {
     this.element = document.createElement('div');
     this.element.className = 'w-toggle';
-    const heading = document.createElement('span');
-    heading.className = 'w-toggle-title';
-    heading.textContent = title;
+    const heading = buildSpan('w-toggle-title', title);
     this.element.appendChild(heading);
 
     // クリックを受けるのはトラックで、つまみは表示だけを担う。
-    this.track = document.createElement('span');
-    this.track.className = 'w-toggle-track';
+    this.track = buildSpan('w-toggle-track', '');
     this.track.setAttribute('role', 'switch');
     this.track.setAttribute('aria-checked', 'false');
     this.track.tabIndex = 0;
-    const knob = document.createElement('span');
-    knob.className = 'w-toggle-knob';
+    const knob = buildSpan('w-toggle-knob', '');
     this.track.appendChild(knob);
     stopDragPropagation(this.track);
     expandHitTarget(this.track);

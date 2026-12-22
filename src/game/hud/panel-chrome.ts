@@ -3,6 +3,7 @@ import {
   COLLAPSE_COLLAPSED_GLYPH,
   COLLAPSE_EXPANDED_GLYPH,
   buildCollapseToggle,
+  buildSpan,
   syncCollapseToggle,
   type CollapseToggleLabels,
 } from '../../hud-kit/widgets';
@@ -129,14 +130,11 @@ export class PanelChrome {
     // 見出し行(記号・題名・補足)と本文を組む。開閉ボタンは配線時に末尾へ足される。
     const head = document.createElement('div');
     head.className = 'ui-head';
-    const codeEl = document.createElement('span');
-    codeEl.className = 'ui-section-code';
+    const codeEl = buildSpan('ui-section-code', code);
     codeEl.setAttribute('aria-hidden', 'true');
-    codeEl.textContent = code;
     this.titleEl = document.createElement('h3');
     this.titleEl.textContent = title;
-    const metaEl = document.createElement('span');
-    metaEl.className = 'ui-head-meta';
+    const metaEl = buildSpan('ui-head-meta', '');
     metaEl.dataset['id'] = `${id}-meta`;
     head.append(codeEl, this.titleEl, metaEl);
     this.el.appendChild(head);

@@ -9,7 +9,7 @@ import { onViewportChange } from '../visual-viewport';
 import type { OverlayHandle, OverlayManager } from '../overlay-manager';
 import { injectOnce } from '../inject-style';
 import { injectCommonUiStyle } from '../style/common-ui-style';
-import { bindActivation, expandHitTarget, stopDragPropagation } from '../widgets/widget-base';
+import { bindActivation, buildSpan, expandHitTarget, stopDragPropagation } from '../widgets/widget-base';
 
 const STYLE = `
 #hud .ctx-menu {
@@ -173,13 +173,10 @@ export class ContextMenu<T, A extends string = string> implements OverlayHandle 
       item.setAttribute('role', 'menuitem');
       item.tabIndex = -1;
       item.classList.toggle('on', it.selected === true);
-      const label = document.createElement('span');
-      label.textContent = it.label;
+      const label = buildSpan('', it.label);
       item.appendChild(label);
       if (it.shortcut) {
-        const shortcut = document.createElement('span');
-        shortcut.className = 'ctx-menu-item-shortcut';
-        shortcut.textContent = shortcutKeyLabel(it.shortcut, isCoarsePointer());
+        const shortcut = buildSpan('ctx-menu-item-shortcut', shortcutKeyLabel(it.shortcut, isCoarsePointer()));
         item.appendChild(shortcut);
       }
       stopDragPropagation(item);

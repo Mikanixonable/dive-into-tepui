@@ -15,6 +15,7 @@ import { PropertyWindowRename } from './property-window-rename';
 import type {
   PropertyRow, PropertyWindowContent, PropertyWindowItem, PropertyWindowRelatedItem,
 } from './property-window-content';
+import { buildSpan } from '../widgets/widget-base';
 
 const STYLE = `
 #hud .prop-window-title-input {
@@ -251,12 +252,8 @@ export class PropertyWindow<A extends string = string> {
 
     const kind = document.createElement('div');
     kind.className = 'prop-window-kind';
-    const kindCode = document.createElement('span');
-    kindCode.className = 'prop-window-kind-code';
-    kindCode.textContent = content.kindCode ?? 'DAT';
-    const kindLabel = document.createElement('span');
-    kindLabel.className = 'prop-window-kind-label';
-    kindLabel.textContent = content.kindLabel ?? 'TECHNICAL SHEET';
+    const kindCode = buildSpan('prop-window-kind-code', content.kindCode ?? 'DAT');
+    const kindLabel = buildSpan('prop-window-kind-label', content.kindLabel ?? 'TECHNICAL SHEET');
     kind.append(kindCode, kindLabel);
     this.win.body.appendChild(kind);
 

@@ -1,7 +1,7 @@
 // 「見出し + 固定期間ピル列 + 常時表示の数値入力」の1行。
 import { Button } from './button';
 import { DurationValueInput } from './duration-value-input';
-import { buildLabeledRow } from './widget-base';
+import { buildLabeledRow, buildSpan } from './widget-base';
 
 // K は固定ピルのキー、Kd は選択状態として受け取るキー(固定ピルに加えて 'custom' を含む)。
 // 数値入力を書き換えて確定した値は onCustomConfirm へ渡す — 選択キーとしては 'custom' に相当する。
@@ -23,8 +23,7 @@ export class DurationPillRow<K extends string, Kd extends K | 'custom'> {
     this.element = buildLabeledRow(title, 'w-pill-row');
 
     // 固定期間のピルを並べ、末尾に手動レンジの入力欄を置く。
-    const pillsEl = document.createElement('span');
-    pillsEl.className = 'w-pills';
+    const pillsEl = buildSpan('w-pills', '');
     for (const [key, text] of entries) {
       const btn = new Button(text, () => this.onSelect(key));
       pillsEl.appendChild(btn.element);

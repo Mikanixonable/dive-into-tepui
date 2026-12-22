@@ -2,7 +2,7 @@
 import type { SaveSlotMeta } from '../save/slot-data';
 import { fmtDateTime } from '../../hud-kit/format';
 import { Button } from '../../hud-kit/widgets';
-import { bindActivation } from '../../hud-kit/widgets/widget-base';
+import { bindActivation, buildSpan } from '../../hud-kit/widgets/widget-base';
 import { injectOnce } from '../../hud-kit/inject-style';
 import { MQ_COMPACT } from '../../hud-kit/breakpoints';
 import { mainBtn, smallBtn, stageLabel } from './save-browser-ui';
@@ -107,13 +107,12 @@ function buildSlotRow(
   // 名前と、最後に遊んだステージ・日時・保有件数の要約を1行で並べる。
   const info = document.createElement('div');
   info.className = 'sb-slot-info';
-  const name = document.createElement('span');
-  name.className = 'sb-slot-name';
-  name.textContent = s.name;
-  const meta = document.createElement('span');
-  meta.className = 'sb-slot-meta';
+  const name = buildSpan('sb-slot-name', s.name);
   const lastStage = s.lastRun === null ? '未プレイ' : stageLabel(s.lastRun.stageId);
-  meta.textContent = `${active ? 'ACTIVE · ' : ''}${lastStage} · ${fmtDateTime(s.lastPlayedAtReal / 1000)} · ${totalSnapshots} SNAPSHOTS`;
+  const meta = buildSpan(
+    'sb-slot-meta',
+    `${active ? 'ACTIVE · ' : ''}${lastStage} · ${fmtDateTime(s.lastPlayedAtReal / 1000)} · ${totalSnapshots} SNAPSHOTS`,
+  );
   info.append(name, meta);
   row.appendChild(info);
 

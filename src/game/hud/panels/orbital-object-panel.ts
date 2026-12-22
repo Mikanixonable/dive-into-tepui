@@ -91,15 +91,12 @@ export class OrbitalObjectPanel {
     // 見出し: 記号・題名・接近の注意・検索ボタン。開閉ボタンは折りたたみの配線が足す。
     const head = document.createElement('div');
     head.className = 'oo-head';
-    const code = document.createElement('span');
-    code.className = 'ui-section-code';
+    const code = buildSpan('ui-section-code', 'OBJ');
     code.setAttribute('aria-hidden', 'true');
-    code.textContent = 'OBJ';
     const title = document.createElement('h3');
     title.className = 'editorial-panel-title';
     title.textContent = 'ORBITAL OBJECTS';
-    this.caution = document.createElement('span');
-    this.caution.className = 'oo-caution hidden';
+    this.caution = buildSpan('oo-caution hidden', '');
     const searchButton = new Button('', () => this.openSearch(), SEARCH_ICON, 'icon');
     searchButton.element.setAttribute('aria-label', '名前で探す');
     head.append(code, title, this.caution, searchButton.element);
@@ -139,8 +136,7 @@ export class OrbitalObjectPanel {
     this.center.element.style.left = '50%';
     this.center.element.style.top = '50%';
     this.bindCenter();
-    this.centerName = document.createElement('span');
-    this.centerName.className = 'oo-center-name';
+    this.centerName = buildSpan('oo-center-name', '');
     this.diagram.append(this.rings, this.center.element, this.centerName);
 
     this.card = new OrbitalObjectCard(this.actions, {

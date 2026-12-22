@@ -2,7 +2,7 @@
 // 月赤道、環境:星空)のトグルと、ゼロ速度曲線節を持つ。対象タブと同じ行の形
 // (見出し+トグル列)を流用し、面/極/網/縮尺を1つの表にまとめる。
 import { DIRECTION_GLYPH } from '../../marker/marker-identity';
-import { Button } from '../../../hud-kit/widgets';
+import { Button, buildSpan } from '../../../hud-kit/widgets';
 import type { CelestialGridVisibility } from '../../../render/celestial/celestial-grid';
 import type { LagrangeLabel } from '../../../physics/lagrange';
 import type { ZeroVelocitySettings } from '../../viewer/orbit-guide-settings';
@@ -44,13 +44,10 @@ const GRID_COLUMNS: readonly ViewOptionColumn[] = [
 function appendColumnLegend(parent: HTMLElement, columns: readonly ViewOptionColumn[]): void {
   const heading = document.createElement('div');
   heading.className = 'view-options-section-heading';
-  const legend = document.createElement('span');
-  legend.className = 'view-options-column-legend';
+  const legend = buildSpan('view-options-column-legend', '');
   // 各列のグリフとラベルを並べる。
   for (const column of columns) {
-    const item = document.createElement('span');
-    item.className = 'view-options-column';
-    item.textContent = `${column.glyph} ${column.label}`;
+    const item = buildSpan('view-options-column', `${column.glyph} ${column.label}`);
     legend.appendChild(item);
   }
   // 見出し行を親へ組み込む。
@@ -103,7 +100,7 @@ export class GuideTab {
         [row.scaleKey, '十', `${row.label}の縮尺グリッド`],
       ] as const) {
         if (key === null || (row.categoryKey === null && key === row.scaleKey)) {
-          btnsEl.appendChild(document.createElement('span')).className = 'body-class-icon-btn-empty';
+          btnsEl.appendChild(buildSpan('body-class-icon-btn-empty', ''));
           continue;
         }
         const button = this.toggleButton(glyph, itemTitle, key);
@@ -117,9 +114,7 @@ export class GuideTab {
     // 星空トグルと、ゼロ速度曲線節(独立部品として埋め込む)。
     const starsRow = document.createElement('div');
     starsRow.className = 'body-class-row grid-class-row';
-    const starsTitle = document.createElement('span');
-    starsTitle.className = 'body-class-title';
-    starsTitle.textContent = '星空';
+    const starsTitle = buildSpan('body-class-title', '星空');
     starsRow.appendChild(starsTitle);
     const starsButton = this.toggleButton('✦', '星空を表示', 'stars');
     starsButton.element.classList.add('body-class-icon-btn');

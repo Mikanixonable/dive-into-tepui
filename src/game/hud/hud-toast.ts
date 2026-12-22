@@ -2,6 +2,7 @@
 // 期限切れのフェードアウトをフレームごとの sync で行う。通知の発行は Notifier の
 // 面(hint / toast)で受け、バッジの記号と警告色はここで導く。
 import type { HintKind, Notifier } from '../../hud-kit/notifier';
+import { buildSpan } from '../../hud-kit/widgets/widget-base';
 
 // 控え中のトースト1件ぶん。
 interface PendingToast {
@@ -45,9 +46,7 @@ export class HudToast implements Notifier {
   // nowMs はフレームの実時刻 [ms]。
   public sync(nowMs: number): void {
     if (this.pending !== null) {
-      const code = document.createElement('span');
-      code.className = 'toast-code';
-      code.textContent = this.pending.code;
+      const code = buildSpan('toast-code', this.pending.code);
       const message = document.createElement('div');
       message.className = 'toast-message';
       if (this.pending.allowHtml) message.innerHTML = this.pending.content;

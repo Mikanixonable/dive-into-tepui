@@ -10,7 +10,7 @@ import { SETTINGS_VIEW_STYLE } from '../style/settings-view-style';
 import { SYSTEM_MODAL_GROUP } from '../overlay-manager';
 import type { OverlayHandle, OverlayManager, SurfaceSpec } from '../overlay-manager';
 import {
-  Button, buildCollapseToggle, CloseButton, COLLAPSE_COLLAPSED_GLYPH, COLLAPSE_EXPANDED_GLYPH,
+  Button, buildCollapseToggle, buildSpan, CloseButton, COLLAPSE_COLLAPSED_GLYPH, COLLAPSE_EXPANDED_GLYPH,
   Slider, syncCollapseToggle, TabBar, type CollapseToggleLabels,
 } from '../widgets';
 import { wireHeaderDrag } from '../window-drag';
@@ -193,9 +193,7 @@ export class PauseMenu implements OverlayHandle {
     const logotype = document.createElement('div');
     logotype.className = 'title-logotype';
     logotype.innerHTML = TITLE_LOGOTYPE_HTML;
-    const version = document.createElement('span');
-    version.className = 'pm-brand-version';
-    version.textContent = `v${__APP_VERSION__}`;
+    const version = buildSpan('pm-brand-version', `v${__APP_VERSION__}`);
     brand.append(logotype, version);
     return brand;
   }
@@ -205,18 +203,13 @@ export class PauseMenu implements OverlayHandle {
     const element = document.createElement('div');
     element.className = 'pm-status ui-surface-inset';
     element.hidden = true;
-    const paused = document.createElement('span');
-    paused.className = 'pm-status-paused';
+    const paused = buildSpan('pm-status-paused', '');
     paused.innerHTML = '<span class="pm-status-pip" aria-hidden="true"></span>PAUSED';
     // 項目名と値の一組を帯へ足し、値の要素を返す。
     const addField = (label: string): HTMLElement => {
-      const field = document.createElement('span');
-      field.className = 'pm-status-field';
-      const key = document.createElement('span');
-      key.className = 'k';
-      key.textContent = label;
-      const value = document.createElement('span');
-      value.className = 'v';
+      const field = buildSpan('pm-status-field', '');
+      const key = buildSpan('k', label);
+      const value = buildSpan('v', '');
       field.append(key, value);
       element.appendChild(field);
       return value;
@@ -235,9 +228,7 @@ export class PauseMenu implements OverlayHandle {
     ): void => {
       const btn = new Button(label, onClick, undefined, primary ? 'primary' : undefined, keyLabel);
       btn.element.classList.add('pm-tile');
-      const note = document.createElement('span');
-      note.className = 'pm-tile-note';
-      note.textContent = description;
+      const note = buildSpan('pm-tile-note', description);
       btn.element.appendChild(note);
       tiles.appendChild(btn.element);
     };
@@ -254,9 +245,7 @@ export class PauseMenu implements OverlayHandle {
     footer.className = 'pm-footer';
     const bgmRow = document.createElement('div');
     bgmRow.className = 'pm-volume ui-surface-inset';
-    const bgmLabel = document.createElement('span');
-    bgmLabel.className = 'k';
-    bgmLabel.textContent = 'BGM 音量';
+    const bgmLabel = buildSpan('k', 'BGM 音量');
     bgmRow.append(bgmLabel, this.bgmSlider.element, this.bgmMute.element);
     const quitBtn = new Button('タイトル画面に戻る', () => this.callbacks?.onQuitToTitle());
     quitBtn.element.classList.add('pm-quit');

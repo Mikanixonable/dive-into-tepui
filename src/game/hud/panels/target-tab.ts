@@ -1,5 +1,5 @@
 // 対象クラスごとの表示・軌道線チップを並べ、ドラッグ選択を扱うタブ。
-import { Button } from '../../../hud-kit/widgets';
+import { Button, buildSpan } from '../../../hud-kit/widgets';
 import { ENTITY_GLYPH, ORBIT_POINT_GLYPH } from '../../marker/marker-identity';
 import type { MapDisplayToggles } from '../../map/display-toggles';
 
@@ -98,8 +98,7 @@ export class TargetTab {
 
   // チップ1つ(名前の押し所と、軌道線を持つクラスなら軌道の押し所)を組む。
   private buildChip(chip: TargetClassChip): HTMLElement {
-    const el = document.createElement('span');
-    el.className = 'target-chip';
+    const el = buildSpan('target-chip', '');
     // 名前の押し所。字形はマップ上の記号と同じものを添える。
     const name = new Button(chip.label, () => this.press(namePart), chip.glyph);
     name.element.classList.add('target-chip-name');

@@ -1,5 +1,5 @@
 // 軌道分析パネルのタブが実装する共通形と、タブが組み立てる部品(スケール入力欄・リセット行)。
-import { Button, ValueInput } from '../../../hud-kit/widgets';
+import { Button, buildSpan, ValueInput } from '../../../hud-kit/widgets';
 import { injectOnce } from '../../../hud-kit/inject-style';
 import { clamp } from '../../../math/scalar';
 import type { PresentationCelestialSystem } from '../../presentation-ports';
@@ -75,9 +75,7 @@ export class ScaleField {
     injectOnce('orbit-analysis-tab', STYLE);
     this.element = document.createElement('div');
     this.element.className = 'orbit-analysis-scale';
-    const labelEl = document.createElement('span');
-    labelEl.className = 'orbit-analysis-scale-label';
-    labelEl.textContent = label;
+    const labelEl = buildSpan('orbit-analysis-scale-label', label);
     this.element.appendChild(labelEl);
     // 非数値・0以下の確定は破棄して現在値へ戻す。
     const input = new ValueInput({ type: 'number', step: 1 }, (text) => {
@@ -88,9 +86,7 @@ export class ScaleField {
     });
     this.input = input;
     this.element.appendChild(input.element);
-    const unitEl = document.createElement('span');
-    unitEl.className = 'orbit-analysis-scale-unit';
-    unitEl.textContent = unit;
+    const unitEl = buildSpan('orbit-analysis-scale-unit', unit);
     this.element.appendChild(unitEl);
     this.setValue(current());
   }

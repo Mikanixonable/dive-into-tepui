@@ -1,6 +1,6 @@
 // クリエイティブモードの「ステージ操作」パネル: 補給・波状攻撃のトグルと、手動スポーンの入力
 // (距離・敵の形状/色)の DOM と UI 状態を持ち、確定した値をコールバックで知らせる。
-import { Button, Pulldown, ToggleSwitch, ValueInput } from '../../hud-kit/widgets';
+import { Button, buildSpan, Pulldown, ToggleSwitch, ValueInput } from '../../hud-kit/widgets';
 import { PanelChrome, configurePanelRegion, type PanelCollapse } from '../hud/panel-chrome';
 
 const STAGE_CONTROL_ENEMY_COLORS = [
@@ -93,8 +93,7 @@ export class StageControlsPanel {
     // 手動スポーンが使う距離の入力欄。無効値は直前の有効値へ戻す。
     const spawnDistanceWrapper = document.createElement('label');
     spawnDistanceWrapper.className = 'stage-control-select';
-    const spawnDistanceTitle = document.createElement('span');
-    spawnDistanceTitle.textContent = '敵のスポーン距離 (m)';
+    const spawnDistanceTitle = buildSpan('', '敵のスポーン距離 (m)');
     spawnDistanceWrapper.appendChild(spawnDistanceTitle);
     const spawnDistanceInput = new ValueInput({ type: 'number', min: 0, step: 1 }, (text) => {
       const distance = Number(text);

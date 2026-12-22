@@ -1,7 +1,7 @@
 import { auditionDurationSec, type BgmAudition } from '../../audio/bgm/bgm';
 import { BGM_TRACKS } from '../../audio/bgm/tracks/tracks';
 import { fmtPercent } from '../format';
-import { Button, Slider } from '../widgets';
+import { Button, buildSpan, Slider } from '../widgets';
 
 // シークバー横の経過時間表示を「分:秒」の書式にする。
 function formatSeekTime(sec: number): string {
@@ -40,12 +40,9 @@ export class BgmSettingsPanel {
     // 音量: ゲーム中BGMそのものの音量。試聴の音量もこれに従う。
     const volumeRow = document.createElement('div');
     volumeRow.className = 'sv-volume-row';
-    const volumeLabel = document.createElement('span');
-    volumeLabel.className = 'sv-label';
-    volumeLabel.textContent = '音量';
+    const volumeLabel = buildSpan('sv-label', '音量');
     volumeRow.appendChild(volumeLabel);
-    this.volumeValue = document.createElement('span');
-    this.volumeValue.className = 'sv-volume-value';
+    this.volumeValue = buildSpan('sv-volume-value', '');
     this.volumeSlider = new Slider({ min: 0, max: 1, step: 0.05 }, (value) => {
       this.showVolume(value);
       this.onVolumeChange(value);
@@ -58,9 +55,7 @@ export class BgmSettingsPanel {
     // 再生位置: 試聴中の曲だけ操作できる。要素の外で離しても取りこぼさないよう pointer capture で追う。
     const seekRow = document.createElement('div');
     seekRow.className = 'sv-volume-row';
-    const seekLabel = document.createElement('span');
-    seekLabel.className = 'sv-label';
-    seekLabel.textContent = '再生位置';
+    const seekLabel = buildSpan('sv-label', '再生位置');
     seekRow.appendChild(seekLabel);
     this.seekSlider = new Slider({ min: 0, max: 1, step: 1 }, (value) => {
       this.seekTimeLabel.textContent = formatSeekTime(value);
@@ -79,9 +74,7 @@ export class BgmSettingsPanel {
     this.seekSlider.element.addEventListener('pointercancel', endSeeking);
     this.seekSlider.element.disabled = true;
     seekRow.appendChild(this.seekSlider.element);
-    this.seekTimeLabel = document.createElement('span');
-    this.seekTimeLabel.className = 'sv-volume-value';
-    this.seekTimeLabel.textContent = '0:00';
+    this.seekTimeLabel = buildSpan('sv-volume-value', '0:00');
     seekRow.appendChild(this.seekTimeLabel);
     this.element.appendChild(seekRow);
 
@@ -93,11 +86,8 @@ export class BgmSettingsPanel {
       row.className = 'sv-track-row';
       const trackLabel = document.createElement('div');
       trackLabel.className = 'sv-track-label';
-      const number = document.createElement('span');
-      number.className = 'sv-track-number';
-      number.textContent = String(index + 1).padStart(2, '0');
-      const name = document.createElement('span');
-      name.textContent = track.name;
+      const number = buildSpan('sv-track-number', String(index + 1).padStart(2, '0'));
+      const name = buildSpan('', track.name);
       trackLabel.append(number, name);
       row.appendChild(trackLabel);
 

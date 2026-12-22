@@ -1,6 +1,8 @@
 // 関連物体を折りたたみ一覧で表示し、選択操作をコールバックへ返す。
 import { COLLAPSE_COLLAPSED_GLYPH, COLLAPSE_EXPANDED_GLYPH, DomLongPress } from '../widgets';
-import { bindActivation, bindKeyboardActivation, expandHitTarget, stopDragPropagation } from '../widgets/widget-base';
+import {
+  bindActivation, bindKeyboardActivation, buildSpan, expandHitTarget, stopDragPropagation,
+} from '../widgets/widget-base';
 import type { ReclampingWindow } from './draggable-window';
 import type { PropertyWindowRelatedItem } from './property-window-content';
 
@@ -43,8 +45,7 @@ export class PropertyWindowRelatedItems {
     titleEl.setAttribute('role', 'button');
     titleEl.tabIndex = 0;
     titleEl.setAttribute('aria-expanded', String(this.expanded));
-    const titleLabel = document.createElement('span');
-    titleLabel.className = 'w-hit';
+    const titleLabel = buildSpan('w-hit', '');
     expandHitTarget(titleLabel);
     titleEl.appendChild(titleLabel);
     stopDragPropagation(titleEl);
@@ -63,9 +64,7 @@ export class PropertyWindowRelatedItems {
       row.dataset['index'] = String(index++).padStart(2, '0');
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
-      const rowLabel = document.createElement('span');
-      rowLabel.className = 'w-hit';
-      rowLabel.textContent = it.label;
+      const rowLabel = buildSpan('w-hit', it.label);
       expandHitTarget(rowLabel);
       row.appendChild(rowLabel);
       row.title = 'ダブルクリック: フォーカス · 右クリック: プロパティ';

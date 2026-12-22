@@ -1,8 +1,6 @@
 // クリエイティブモードの「物体配置」パネル: 軌道要素指定とラグランジュ点(ハロー/リサジュー)
 // 指定のどちらかを選び、フォームで値を指定して、確定で ObjectPlacerForm を通知する。
-import {
-  buildLabeledRow, Button, CloseButton, SegmentedControl, ValueInput,
-} from '../../hud-kit/widgets';
+import { buildLabeledRow, buildSpan, Button, CloseButton, SegmentedControl, ValueInput } from '../../hud-kit/widgets';
 import { ENTITY_GLYPH } from '../marker/marker-identity';
 import { baseMarkerSvg, shipMarkerSvg } from '../marker/marker-shapes';
 import { placeOverlayAt } from '../../hud-kit/layout';
@@ -118,10 +116,8 @@ export class ObjectPlacerPanel implements OverlayHandle {
     this.panel.addEventListener('pointerdown', (e) => e.stopPropagation());
     const header = document.createElement('div');
     header.className = 'panel-chrome-head editorial-panel-head';
-    const code = document.createElement('span');
-    code.className = 'ui-section-code';
+    const code = buildSpan('ui-section-code', 'INS');
     code.setAttribute('aria-hidden', 'true');
-    code.textContent = 'INS';
     const title = document.createElement('h3');
     title.className = 'editorial-panel-title';
     title.textContent = 'OBJECT INSERT';

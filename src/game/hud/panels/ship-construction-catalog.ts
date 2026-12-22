@@ -305,8 +305,7 @@ export class ShipConstructionCatalog {
 function moduleThumbnail(modelId: string | null): HTMLElement | null {
   const url = modelId === null ? null : moduleThumbnailUrl(modelId);
   if (url === null) return null;
-  const wrap = document.createElement('span');
-  wrap.className = 'construction-module-thumb';
+  const wrap = buildSpan('construction-module-thumb', '');
   const image = document.createElement('img');
   image.src = url;
   image.alt = '';

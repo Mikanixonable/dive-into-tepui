@@ -3,7 +3,7 @@ import type { ViewMode } from '../view/view-mode';
 import type { ViewCommands } from '../viewer/view-commands';
 import { ContextMenu, type MenuItem } from '../../hud-kit/windows/context-menu';
 import type { OverlayManager } from '../../hud-kit/overlay-manager';
-import { Button } from '../../hud-kit/widgets';
+import { Button, buildSpan } from '../../hud-kit/widgets';
 
 const VIEW_LABELS: Record<ViewMode, string> = { combat: 'Combat', map: 'Map' };
 
@@ -18,17 +18,12 @@ function titleCase(s: string): string {
 // 「· Focus: 月」の1欄を container の末尾へ組み、値側の要素を返す。
 function appendField(container: HTMLElement, label: string): HTMLElement {
   // 読み上げない区切りの「·」。
-  const separator = document.createElement('span');
-  separator.className = 'vb-sep';
+  const separator = buildSpan('vb-sep', '·');
   separator.setAttribute('aria-hidden', 'true');
-  separator.textContent = '·';
   // 「ラベル: 値」の欄。値は未定の表示で始める。
-  const field = document.createElement('span');
-  field.className = 'vb-field';
-  const key = document.createElement('span');
-  key.textContent = `${label}:`;
-  const value = document.createElement('span');
-  value.textContent = NO_VALUE;
+  const field = buildSpan('vb-field', '');
+  const key = buildSpan('', `${label}:`);
+  const value = buildSpan('', NO_VALUE);
   field.append(key, value);
   container.append(separator, field);
   return value;
@@ -84,8 +79,7 @@ export class ViewBadge {
     container.setAttribute('aria-label', 'ビュー切り替え');
     container.addEventListener('pointerdown', this.stopPointerDown);
 
-    this.modeEl = document.createElement('span');
-    this.modeEl.className = 'vb-mode';
+    this.modeEl = buildSpan('vb-mode', '');
     this.viewButton = new Button('', () => this.openMenu());
     this.viewButton.element.classList.add('vb-view-btn');
     this.viewButton.element.setAttribute('aria-haspopup', 'menu');

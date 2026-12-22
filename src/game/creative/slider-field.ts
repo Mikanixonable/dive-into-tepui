@@ -1,4 +1,4 @@
-import { buildLabeledRow, Slider, ValueInput } from '../../hud-kit/widgets';
+import { buildLabeledRow, buildSpan, Slider, ValueInput } from '../../hud-kit/widgets';
 import { clamp01 } from '../../math/scalar';
 
 // 軌道要素の数値入力に、値の範囲を操作するスライダーを添える。
@@ -85,8 +85,7 @@ export function sliderField(root: HTMLElement, label: string, defaultValue: numb
     setTicks(labels) {
       ticksEl.innerHTML = '';
       for (const text of labels) {
-        const span = document.createElement('span');
-        span.textContent = text;
+        const span = buildSpan('', text);
         ticksEl.appendChild(span);
       }
     },

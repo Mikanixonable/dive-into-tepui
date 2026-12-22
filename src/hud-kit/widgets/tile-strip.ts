@@ -1,5 +1,5 @@
 // 選択肢が変わらない同期では DOM を保ち、選択状態だけを更新するタイル列。
-import { expandHitTarget } from './widget-base';
+import { buildSpan, expandHitTarget } from './widget-base';
 
 export interface TileItem<V> {
   readonly key: string;
@@ -42,14 +42,11 @@ export class TileStrip<V> {
       btn.title = item.title ?? item.label;
       btn.setAttribute('aria-pressed', 'false');
       if (item.glyphSvg !== undefined) {
-        const icon = document.createElement('span');
-        icon.className = 'fc-tile-icon';
+        const icon = buildSpan('fc-tile-icon', '');
         icon.innerHTML = item.glyphSvg;
         btn.appendChild(icon);
       }
-      const label = document.createElement('span');
-      label.className = 'fc-tile-label';
-      label.textContent = item.label;
+      const label = buildSpan('fc-tile-label', item.label);
       btn.appendChild(label);
       btn.addEventListener('click', (e) => {
         if (e.isTrusted) btn.blur();

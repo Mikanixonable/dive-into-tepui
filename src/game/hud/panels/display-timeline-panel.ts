@@ -4,7 +4,7 @@ import {
   Slider, ToggleSwitch, ToggleValueEdit,
   type CollapseToggleLabels,
 } from '../../../hud-kit/widgets';
-import { bindActivation } from '../../../hud-kit/widgets/widget-base';
+import { bindActivation, buildSpan } from '../../../hud-kit/widgets/widget-base';
 import type { PanelCollapse } from '../panel-chrome';
 import type { OverlayHandle, OverlayManager } from '../../../hud-kit/overlay-manager';
 import { fmtDateTime, fmtDuration, fmtPercent } from '../../../hud-kit/format';
@@ -174,19 +174,16 @@ export class DisplayTimelinePanel {
       -this.currentDuration, this.currentDuration,
     ));
     readout.appendChild(this.elapsedLabel);
-    this.absoluteLabel = document.createElement('span');
-    this.absoluteLabel.className = 'predict-absolute';
+    this.absoluteLabel = buildSpan('predict-absolute', '');
     readout.appendChild(this.absoluteLabel);
-    const jumpEditEl = document.createElement('span');
-    jumpEditEl.className = 'w-duration-input hidden';
+    const jumpEditEl = buildSpan('w-duration-input hidden', '');
     this.jumpToggle = new ToggleValueEdit(this.elapsedLabel, jumpEditEl, 'hour', (sec) => this.callbacks.onJumpToTime(sec));
     jumpEditEl.appendChild(this.jumpToggle.inputEl);
     readout.appendChild(jumpEditEl);
     strip.appendChild(readout);
 
     // 予測が届いている割合。
-    this.predictionLabel = document.createElement('span');
-    this.predictionLabel.className = 'predict-pct';
+    this.predictionLabel = buildSpan('predict-pct', '');
     this.predictionLabel.title = '予測の届いている割合';
     strip.appendChild(this.predictionLabel);
 

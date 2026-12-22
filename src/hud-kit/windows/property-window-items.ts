@@ -3,7 +3,7 @@
 // 判定(dispatchShortcut)も併せて持つ。
 import { shortcutKeyLabel } from '../dom-elements';
 import { isCoarsePointer } from '../../input-devices/pointer-precision';
-import { bindActivation, expandHitTarget, stopDragPropagation } from '../widgets/widget-base';
+import { bindActivation, buildSpan, expandHitTarget, stopDragPropagation } from '../widgets/widget-base';
 import type { PropertyWindowItem } from './property-window-content';
 
 export class PropertyWindowItems<A extends string = string> {
@@ -40,15 +40,14 @@ export class PropertyWindowItems<A extends string = string> {
       row.classList.toggle('on', it.selected === true);
       row.classList.toggle('disabled', it.disabled === true);
       row.setAttribute('aria-disabled', String(it.disabled === true));
-      const label = document.createElement('span');
-      label.className = 'w-hit prop-window-item-label';
-      label.textContent = it.label;
+      const label = buildSpan('w-hit prop-window-item-label', it.label);
       expandHitTarget(label);
       row.appendChild(label);
       if (it.shortcut) {
-        const shortcut = document.createElement('span');
-        shortcut.className = 'prop-window-item-shortcut editorial-index-status';
-        shortcut.textContent = shortcutKeyLabel(it.shortcut, isCoarsePointer());
+        const shortcut = buildSpan(
+          'prop-window-item-shortcut editorial-index-status',
+          shortcutKeyLabel(it.shortcut, isCoarsePointer()),
+        );
         row.appendChild(shortcut);
       }
       stopDragPropagation(row);

@@ -1,4 +1,5 @@
 // 小さな DOM 部品の組み立て。キーキャップ・状態ピップ・計器行・読み値・ショートカット表記の5種。
+import { buildSpan } from './widgets/widget-base';
 
 // ショートカットキーの表記(キーキャップ)。表記はこの1種に統一し、項目の名前にはキーを埋め込まず
 // 名前の隣へ添える。label は KEY_MAPPING の label を渡す。
@@ -85,8 +86,7 @@ export function setReadout(element: HTMLElement, value: string, unit = ''): void
     return;
   }
   if (unitEl === null) {
-    unitEl = document.createElement('span');
-    unitEl.className = 'ui-u';
+    unitEl = buildSpan('ui-u', '');
     element.appendChild(unitEl);
   }
   if (unitEl.textContent !== unit) unitEl.textContent = unit;

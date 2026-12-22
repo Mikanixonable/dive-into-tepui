@@ -15,7 +15,7 @@ import type { DisplayTimelineSource } from '../../viewer/display-timeline-select
 import { LagrangePointMarker } from '../../marker/lagrange-point-marker';
 import { isLagrangeId } from '../../celestial/lagrange-id';
 import { fmtLensSummary } from '../../../hud-kit/format';
-import { expandHitTarget } from '../../../hud-kit/widgets/widget-base';
+import { buildSpan, expandHitTarget } from '../../../hud-kit/widgets/widget-base';
 import { ObjectPicker, type ObjectPickerGroup } from '../../../hud-kit/windows/object-picker';
 import type { OverlayManager } from '../../../hud-kit/overlay-manager';
 import { groupPickables } from '../object-picker-groups';
@@ -63,9 +63,7 @@ export interface MapFrameCommands extends AngleCompassCommands, CameraOpticsComm
 function buildSectionHead(title: string): HTMLElement {
   const head = document.createElement('div');
   head.className = 'fc-sec-head';
-  const label = document.createElement('span');
-  label.className = 'fc-sec-label';
-  label.textContent = title;
+  const label = buildSpan('fc-sec-label', title);
   head.appendChild(label);
   return head;
 }
@@ -135,8 +133,7 @@ export class MapFramePanel {
 
     // 回転セクション。
     const rotHead = buildSectionHead('回転の合わせ方');
-    this.camRotHint = document.createElement('span');
-    this.camRotHint.className = 'fc-sec-hint';
+    this.camRotHint = buildSpan('fc-sec-hint', '');
     rotHead.appendChild(this.camRotHint);
     this.camRotTiles = new TileStrip<CameraRotationFollow | null>(
       'fc-tile-grid fc-rot-grid', '視点の回転追従', (follow) => commands.setRotationFollow(follow),
@@ -153,9 +150,7 @@ export class MapFramePanel {
 
     // 角度コンパス + 下段光学バー。
     const compassHead = buildSectionHead('角度コンパス');
-    const compassHint = document.createElement('span');
-    compassHint.className = 'fc-sec-hint';
-    compassHint.textContent = '面と向きを1クリックで整列';
+    const compassHint = buildSpan('fc-sec-hint', '面と向きを1クリックで整列');
     compassHead.appendChild(compassHint);
     this.compass = new AngleCompass(commands);
     this.opticsBar = new CameraOpticsBar(commands, initialRotationMode);
@@ -169,8 +164,7 @@ export class MapFramePanel {
     button.className = 'fc-link-pill';
     expandHitTarget(button);
     button.title = 'カメラと軌道描画の基準を連動/分離する';
-    const icon = document.createElement('span');
-    icon.className = 'fc-link-icon';
+    const icon = buildSpan('fc-link-icon', '');
     const text = document.createElement('span');
     button.append(icon, text);
     button.addEventListener('click', (e) => {

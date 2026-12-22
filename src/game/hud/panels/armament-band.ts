@@ -1,7 +1,7 @@
 // 戦闘ビューの画面下中央に出す武装の帯(#hud-armament-band)。弾帯の残り・予備の弾倉数・弾速・
 // 装填の操作を示す。機関砲を積んでいない操作対象では出さない(UI-DESIGN.md §8)。
 import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
-import { Button } from '../../../hud-kit/widgets';
+import { Button, buildSpan } from '../../../hud-kit/widgets';
 import { applyAlarmLevel } from '../../../hud-kit/alarm-level-ui';
 import { ammoAlarmLevel } from '../../alarm-level';
 import { fmtAmmoStatus, reloadDisabledReason, type AmmoViewModel } from '../ammo-view-model';
@@ -28,10 +28,8 @@ export class ArmamentBand {
     this.panel.id = 'hud-armament-band';
     this.panel.className = 'panel hidden';
     this.panel.setAttribute('aria-label', '武装');
-    const code = document.createElement('span');
-    code.className = 'armament-code';
+    const code = buildSpan('armament-code', 'ARM');
     code.setAttribute('aria-hidden', 'true');
-    code.textContent = 'ARM';
     this.statusEl = document.createElement('output');
     this.statusEl.className = 'armament-status';
     this.velocityEl = document.createElement('output');

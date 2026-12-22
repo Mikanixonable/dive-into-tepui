@@ -29,7 +29,8 @@ import { injectCommonUiStyle } from '../../hud-kit/style/common-ui-style';
 import type { RenderStyle } from '../../render/render-style';
 import type { ViewMode } from '../view/view-mode';
 import {
-  Button, buildCollapseToggle, EDGE_GRIP_HORIZONTAL_CLASS, EDGE_GRIP_VERTICAL_CLASS, type CollapseToggleLabels,
+  Button, buildCollapseToggle, buildSpan, EDGE_GRIP_HORIZONTAL_CLASS, EDGE_GRIP_VERTICAL_CLASS,
+  type CollapseToggleLabels,
 } from '../../hud-kit/widgets';
 import { createKeyCap } from '../../hud-kit/dom-elements';
 import type { PanelCollapse } from './panel-chrome';
@@ -436,8 +437,7 @@ function buildChromeAction(
   host: HTMLElement, id: string, glyph: string, keyLabel: string | null,
   label: string, onPress: () => void,
 ): { action: HTMLElement; button: Button } {
-  const action = document.createElement('span');
-  action.className = 'hud-action';
+  const action = buildSpan('hud-action', '');
   const button = new Button(glyph, onPress, undefined, 'icon');
   button.element.id = id;
   button.element.setAttribute('aria-label', label);

@@ -1,7 +1,7 @@
 // 単発クリックのボタン。押下時に onClick を発火する。on(点灯)/disabled 表示は
 // setOn/setEnabled を介して制御する。点灯型トグル表示にも対応する。
 import { createKeyCap } from '../dom-elements';
-import { bindActivation, expandHitTarget, stopDragPropagation } from './widget-base';
+import { bindActivation, buildSpan, expandHitTarget, stopDragPropagation } from './widget-base';
 
 // ボタンの意味(Primary/Secondary)と密度・形状(Dense/Icon)を、画面側の個別 CSS ではなく
 // 共通スタイルへ渡すための見た目バリアント。状態(on/pressed/disabled)とは別軸で持つ。
@@ -19,19 +19,16 @@ export class Button {
     label: string, onClick: () => void, icon?: string,
     variant?: ButtonVariant | readonly ButtonVariant[], keyLabel?: string,
   ) {
-    this.element = document.createElement('span');
     const variants = variant === undefined ? [] : typeof variant === 'string' ? [variant] : variant;
-    this.element.className = ['w-btn', ...variants.map((name) => `w-btn--${name}`)].join(' ');
+    this.element = buildSpan(['w-btn', ...variants.map((name) => `w-btn--${name}`)].join(' '), '');
     if (icon !== undefined || keyLabel !== undefined) {
       if (icon !== undefined) {
-        const iconEl = document.createElement('span');
-        iconEl.className = 'w-btn-icon';
+        const iconEl = buildSpan('w-btn-icon', '');
         iconEl.setAttribute('aria-hidden', 'true');
         iconEl.innerHTML = icon;
         this.element.appendChild(iconEl);
       }
-      this.labelEl = document.createElement('span');
-      this.labelEl.textContent = label;
+      this.labelEl = buildSpan('', label);
       this.element.appendChild(this.labelEl);
       if (keyLabel !== undefined) this.element.appendChild(createKeyCap(keyLabel));
     } else {

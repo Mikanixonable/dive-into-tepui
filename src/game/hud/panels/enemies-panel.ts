@@ -1,7 +1,7 @@
 // 常設 CONTACTS パネル(#hud-enemies)の同期: コンタクト中の敵を距離順で示す。戦闘ビュー専用。
 import { fmtDist } from '../../../hud-kit/format';
 import { SyncThrottle } from '../../../hud-kit/sync-throttle';
-import { DomLongPress } from '../../../hud-kit/widgets';
+import { buildSpan, DomLongPress } from '../../../hud-kit/widgets';
 import type { PanelChrome } from '../panel-chrome';
 import type { HudEls } from '../hud-els';
 
@@ -148,19 +148,11 @@ export class EnemiesPanel {
       }
 
       // グリフ・名前・距離・役割ラベルの4列。
-      const glyph = document.createElement('span');
-      glyph.className = 'ui-item-glyph';
-      glyph.textContent = row.targeted ? '⌖' : '·';
+      const glyph = buildSpan('ui-item-glyph', row.targeted ? '⌖' : '·');
       glyph.setAttribute('aria-hidden', 'true');
-      const name = document.createElement('span');
-      name.className = 'ui-item-name';
-      name.textContent = label;
-      const distanceValue = document.createElement('span');
-      distanceValue.className = 'ui-item-v';
-      distanceValue.textContent = distance;
-      const roleLabel = document.createElement('span');
-      roleLabel.className = 'ui-item-tag';
-      roleLabel.textContent = role;
+      const name = buildSpan('ui-item-name', label);
+      const distanceValue = buildSpan('ui-item-v', distance);
+      const roleLabel = buildSpan('ui-item-tag', role);
       roleLabel.setAttribute('aria-hidden', 'true');
       item.append(glyph, name, distanceValue, roleLabel);
       return item;

@@ -10,7 +10,9 @@ import {
 import {
   resolveGraphics, selectField, selectOverall, withGraphicsValue, type GraphicsSelection,
 } from '../../render/graphics-selection';
-import { Pulldown, SegmentedControl, Slider, ToggleSwitch, buildLabeledRow, type PulldownColumn } from '../widgets';
+import {
+  Pulldown, SegmentedControl, Slider, ToggleSwitch, buildLabeledRow, buildSpan, type PulldownColumn,
+} from '../widgets';
 import { MQ_COMPACT } from '../breakpoints';
 import { injectOnce } from '../inject-style';
 
@@ -117,8 +119,7 @@ function buildControl(
     const row = buildLabeledRow(knob.label);
     row.classList.add('gp-slider');
     const widget = new Slider({ min: knob.min, max: knob.max, step: knob.step }, write);
-    const number = document.createElement('span');
-    number.className = 'gp-slider-value';
+    const number = buildSpan('gp-slider-value', '');
     row.append(widget.element, number);
     parent.appendChild(row);
     return (value) => {

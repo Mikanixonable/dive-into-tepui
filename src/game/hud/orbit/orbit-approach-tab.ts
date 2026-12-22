@@ -15,6 +15,7 @@ import type { ApproachTargetSource } from './orbit-analysis-data';
 import type { AnalysisChartSource, AnalysisTab } from './orbit-analysis-tab';
 import type { ThemePalette } from '../../../theme';
 import type { ChartMark, ChartPoint } from '../../../hud-kit/line-chart';
+import { buildSpan } from '../../../hud-kit/widgets/widget-base';
 
 const DEFAULT_SCALE_Y_KM = 1000;
 const DEFAULT_SCALE_X_KM = 1000;
@@ -55,9 +56,7 @@ export class ApproachTab implements AnalysisTab {
     new PointerPanZoom(this.chart.element, (dxPx, dyPx) => this.pan(dxPx, dyPx), (wd) => this.zoom(wd));
 
     // 相対傾斜角を数値で示す1行。
-    const relIncLabel = document.createElement('span');
-    relIncLabel.className = 'orbit-analysis-relinc-label';
-    relIncLabel.textContent = '相対傾斜角';
+    const relIncLabel = buildSpan('orbit-analysis-relinc-label', '相対傾斜角');
     this.relIncValue = document.createElement('output');
     const relIncRow = document.createElement('div');
     relIncRow.className = 'orbit-analysis-relinc';

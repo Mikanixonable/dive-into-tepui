@@ -3,6 +3,7 @@ import { clamp } from '../../math/scalar';
 import { SECONDS_PER_DAY, SECONDS_PER_HOUR } from '../../physics/time';
 import { SegmentedControl } from './segmented-control';
 import { ValueInput } from './value-input';
+import { buildSpan } from './widget-base';
 
 // 単位換算後の秒数を入力欄へ表示する文字列に丸める。小数第3位以降を切り捨てて
 // 桁の長い割り切れない値(例: 1時間を「日」単位にした 0.041666...)を防ぐ。
@@ -43,8 +44,7 @@ export class DurationValueInput {
     private readonly onCancel: () => void,
   ) {
     this.unitValue = defaultUnit;
-    this.element = document.createElement('span');
-    this.element.className = 'w-group w-duration-input';
+    this.element = buildSpan('w-group w-duration-input', '');
     // 単位ボタンを押しても数値欄からフォーカスを移さない — 移すと blur が確定として走り、
     // 選び直した単位が反映される前に古い単位の値で閉じてしまう。フォーカス移動の既定動作を
     // 持つのは mousedown なので、それを捕捉段階で止める。

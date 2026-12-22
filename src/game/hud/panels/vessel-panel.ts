@@ -4,7 +4,7 @@
 // キー押下と同じ経路で発火するボタンとしてここに持つ — タッチでも到達できるようにするための、
 // キー入力の代替 UI。視点追従はカメラの問いなので戦闘カメラパネルに、弾薬は武装の帯に置く(UI-DESIGN.md §8)。
 import { KEY_MAPPING as K } from '../../../input-devices/key-mapping';
-import { Button, Meter, SegmentedControl } from '../../../hud-kit/widgets';
+import { Button, buildSpan, Meter, SegmentedControl } from '../../../hud-kit/widgets';
 import { applyAlarmLevel, worstAlarmLevel, type AlarmLevel } from '../../../hud-kit/alarm-level-ui';
 import { createKeyCap } from '../../../hud-kit/dom-elements';
 import { setReadout } from '../../../hud-kit/dom-elements';
@@ -235,8 +235,7 @@ export class VesselPanel {
     const label = document.createElement('div');
     label.className = 'label';
     const name = `${partName}${side.label}`;
-    const nameEl = document.createElement('span');
-    nameEl.textContent = name;
+    const nameEl = buildSpan('', name);
     const state = document.createElement('span');
     label.append(nameEl, createKeyCap(side.key), state);
     button.element.replaceChildren(fill, label);
