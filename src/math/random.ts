@@ -17,7 +17,7 @@ export function randSym(amp: number, rand: () => number = Math.random): number {
   return (rand() * 2 - 1) * amp;
 }
 
-// [min, max] の一様乱数。rand は [0, 1) を返す生成器。
+// [min, max) の一様乱数。rand は [0, 1) を返す生成器。
 export function randIn(rand: () => number, min: number, max: number): number {
   return min + rand() * (max - min);
 }

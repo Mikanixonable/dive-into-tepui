@@ -8,6 +8,7 @@ import {
   MAX_ACTIVE_AMMO_PICKUPS, LOGISTICS_SCRIPTED_MIN_DIST, LOGISTICS_SCRIPTED_MAX_DIST, phaseShiftedBy,
 } from './stage-utils/logistics';
 import { ModularShip } from '../ship/modular-ship';
+import { randIn } from '../../math/random';
 import { createSalvageTenderPreset } from '../ship/ship-presets';
 import type { SimSpeedManager } from '../dynamic/sim-speed-manager';
 import { SURVIVAL_STAGE_RULES } from './stage-rules';
@@ -103,7 +104,7 @@ export class Stage1 extends Stage {
     const player = this.ship;
     if (player === null || this.salvageCargo.pending.length === 0) return false;
     // 同じ軌道の上へずらして置くので、自機との相対速度は小さく保たれ、ドッキングの速度条件を満たせる。
-    const dist = TENDER_MIN_DIST + Math.random() * (TENDER_MAX_DIST - TENDER_MIN_DIST);
+    const dist = randIn(Math.random, TENDER_MIN_DIST, TENDER_MAX_DIST);
     const tender = ModularShip.create(
       {
         name: '補給艇',

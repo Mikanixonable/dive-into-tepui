@@ -1,6 +1,6 @@
 import type * as THREE from 'three/webgpu';
 import { qRotate, randomQuat } from '../../../math/quat';
-import { randSym } from '../../../math/random';
+import { randIn, randSym } from '../../../math/random';
 import { add, cross, randVec, type SerializedVec3, type Vec3, v3 } from '../../../math/vec3';
 import { deserializeAttitude, type Attitude } from '../../../physics/attitude';
 import { deserializeKinematicState, kinematicState, type KinematicState } from '../../../physics/kinematic-state';
@@ -139,7 +139,7 @@ export function buildDestroyFragments(
 ): DebrisPiece[] {
   const pieces: DebrisPiece[] = [];
   for (let i = 0; i < count; i++) {
-    const size = sizeMin + Math.random() * (sizeMax - sizeMin);
+    const size = randIn(Math.random, sizeMin, sizeMax);
     const state = kinematicState<'eci'>(t, add(origin, randVec(2.5)), add(baseVel, randVec(spread)));
     // 姿勢はばらばらに、回転は y 軸まわりを主にどちらかの向きへ振る。
     const attitude = {

@@ -1,6 +1,6 @@
 // 軌道上の弾薬/RCS燃料/素材補給ピックアップの投入・回収・デスポーンを担う。
 import { randomQuat } from '../../../math/quat';
-import { randSym } from '../../../math/random';
+import { randIn, randSym } from '../../../math/random';
 import { add, addScaled, len, lenSq, randVec, rotateAxis, sub, v3, type Vec3 } from '../../../math/vec3';
 import {
   AmmoPickup, AMMO_PICKUP_RADIUS, isAmmoPickup,
@@ -132,7 +132,7 @@ export class Logistics {
     maxDist = LOGISTICS_AUTO_MAX_DIST,
   ): void {
     // 自機の軌道上で minDist〜maxDist 先の位相へずらし、ランダムな乱れと姿勢で補給エンティティを作る
-    const shifted = phaseShiftedBy(player.motion.state, minDist + Math.random() * (maxDist - minDist));
+    const shifted = phaseShiftedBy(player.motion.state, randIn(Math.random, minDist, maxDist));
     const ammoPickup = AmmoPickup.create(
       {
         state: kinematicState<'eci'>(shifted.t, shifted.r, add(shifted.v, randVec(1.5))),
@@ -153,7 +153,7 @@ export class Logistics {
     maxDist = LOGISTICS_AUTO_MAX_DIST,
   ): void {
     // 自機の軌道上で minDist〜maxDist 先の位相へずらし、ランダムな乱れと姿勢で燃料補給エンティティを作る
-    const shifted = phaseShiftedBy(player.motion.state, minDist + Math.random() * (maxDist - minDist));
+    const shifted = phaseShiftedBy(player.motion.state, randIn(Math.random, minDist, maxDist));
     const fuelPickup = RcsFuelPickup.create(
       {
         state: kinematicState<'eci'>(shifted.t, shifted.r, add(shifted.v, randVec(1.5))),

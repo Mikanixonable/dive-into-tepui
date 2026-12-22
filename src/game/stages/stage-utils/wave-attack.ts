@@ -9,6 +9,7 @@ import { frameOfCelestialBody, framePoint, toFramePoint, toFrameState, toInertia
 import { strongestAttractor } from '../../../physics/attractor';
 import { add, addScaled, len, norm, randPerp, randVec, scale, sub, v3, type Vec3 } from '../../../math/vec3';
 import { clamp, clamp01 } from '../../../math/scalar';
+import { randIn } from '../../../math/random';
 import { generateApproachingEnemy } from '../enemy-generator';
 import type { CelestialBody } from '../../../physics/celestial-body';
 import type { Enemy } from '../../dynamic/entity/enemy';
@@ -244,7 +245,7 @@ function maxWaveGroups(waveCount: number): number {
 // ウェーブ出現位置: 自機と同じ高度の水平方向(全方位)にランダムな距離で配置する。水平と後方は、
 // 自機の位置で最も強く引く天体に対して取る。
 function pickWaveCenter(player: KinematicState, wave: number, attractors: readonly CelestialBody[]): Vec3 {
-  const dist = STAGE00_SPAWN_DIST_MIN + Math.random() * (STAGE00_SPAWN_DIST_MAX - STAGE00_SPAWN_DIST_MIN);
+  const dist = randIn(Math.random, STAGE00_SPAWN_DIST_MIN, STAGE00_SPAWN_DIST_MAX);
   const center = strongestAttractor(player.r, attractors, player.t);
   const rel = toFrameState(frameOfCelestialBody(center, player.t), player);
 
@@ -355,7 +356,7 @@ function waveShipPosition(
   const frame = frameOfCelestialBody(center, t);
   const relPoint = toFramePoint(frame, pos);
   const rel = v3(relPoint.x, relPoint.y, relPoint.z);
-  const altDrop = STAGE00_ALT_OFFSET_MIN + Math.random() * (STAGE00_ALT_OFFSET_MAX - STAGE00_ALT_OFFSET_MIN);
+  const altDrop = randIn(Math.random, STAGE00_ALT_OFFSET_MIN, STAGE00_ALT_OFFSET_MAX);
   const dropped = addScaled(rel, norm(rel), altDrop);
 
   // 出現高度が大気圏上限(+10km)を下回るなら、鉛直方向へ持ち上げてそこへ揃える。
