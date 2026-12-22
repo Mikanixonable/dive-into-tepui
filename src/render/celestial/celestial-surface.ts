@@ -7,7 +7,9 @@ import {
 import { DeferredTexture, type TextureResolution, type TextureUrlSource } from '../deferred-texture';
 import { markLitOpaque } from '../pipeline/lit-layer';
 import { markMotionHistoryKey } from '../pipeline/motion-history';
-import { rec709Luminance, scaledToBondAlbedo, type Albedo } from './celestial-albedo';
+import {
+  rec709Luminance, surfacePhotometryOf, type Albedo, type SurfacePhotometry,
+} from './celestial-albedo';
 import { sphereLodLevel, SPHERE_LOD_LADDER, type SphereLodLevel } from './screen-lod';
 import {
   disposeCelestialSurfaceMaterialAttachment,
@@ -32,13 +34,6 @@ export function unitSphereGeometry(level: SphereLodLevel): THREE.BufferGeometry 
     sharedLodGeometries.set(level, geometry);
   }
   return geometry;
-}
-
-// 表面の測光値。bondAlbedo は輝点の明るさを引くスカラ、lightSourceAlbedo はこの天体を
-// 光源として扱うときの色つきアルベド(Rec.709 輝度がボンドアルベドに一致する線形 RGB)。
-export interface SurfacePhotometry {
-  readonly bondAlbedo: number;
-  readonly lightSourceAlbedo: Albedo;
 }
 
 // 全球の正距円筒テクスチャと、その色へ掛けて面の拡散アルベドにする倍率(面の材質が掛けるのと
@@ -125,14 +120,6 @@ export interface CelestialSurfaceLike {
   dispose(): void;
 }
 
-// 実写テクスチャの測光。倍率を掛ける前の平均色を、その天体のボンドアルベドへ合わせる。
-function photometryOf(texture: CelestialTexture): SurfacePhotometry {
-  return {
-    bondAlbedo: texture.bondAlbedo,
-    lightSourceAlbedo: scaledToBondAlbedo(texture.averageHue, texture.bondAlbedo),
-  };
-}
-
 export class CelestialSurface implements CelestialSurfaceLike {
   // 段ごとの半径 1 の球。表示側が親の位置・スケール・自転姿勢を毎フレーム与える。
   private readonly meshes: ReadonlyMap<SphereLodLevel, THREE.Mesh>;
@@ -188,7 +175,7 @@ export class CelestialSurface implements CelestialSurfaceLike {
       {
         material,
         deferred: smoothnessMap === null ? [baseMap] : [baseMap, smoothnessMap],
-      }, photometryOf(texture),
+      }, surfacePhotometryOf(texture.averageHue, texture.bondAlbedo),
       { deferred: baseMap, map: { texture: baseMap.texture, albedoScale: texture.albedoScale } });
   }
 

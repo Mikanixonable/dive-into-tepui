@@ -10,12 +10,11 @@ import type { OrbitingCelestialBody } from '../../physics/celestial-body';
 import { collinearFrame, haloState, lissajousState } from '../../physics/halo';
 import { rotatingFrame as guideRotatingFrame } from '../../physics/orbit-guide';
 import { cross, dot, len, sub, type Vec3 } from '../../math/vec3';
+import { TWO_PI } from '../../math/angle';
 import { clamp01, lerp, positiveModulo } from '../../math/scalar';
 import type { ReferenceOrbitFamily } from '../../physics/reference-orbit';
 import type { CelestialBodies } from '../celestial/celestial-bodies';
 import { catalogSystemScale } from '../celestial/orbit-guide/orbit-guide-catalog';
-
-const TAU = 2 * Math.PI;
 
 type RotatingSample = readonly [number, number, number, number, number, number];
 interface OrbitFamilyMember {
@@ -83,11 +82,11 @@ function analyticMember(
   if (rotating === null) return null;
   const env = { ...rotating, omega: n };
   return {
-    period: TAU / (collinear.lambda * n),
+    period: TWO_PI / (collinear.lambda * n),
     sample: (phase) => {
       const state = d.kind === 'halo'
-        ? haloState(frame, { point: d.point, az: d.az, phase: TAU * phase })
-        : lissajousState(frame, { point: d.point, ax: d.ax, az: d.az, phase: TAU * phase, psi: d.psi });
+        ? haloState(frame, { point: d.point, az: d.az, phase: TWO_PI * phase })
+        : lissajousState(frame, { point: d.point, ax: d.ax, az: d.az, phase: TWO_PI * phase, psi: d.psi });
       return toRotatingSample(state.r, state.v, frame, env);
     },
   };

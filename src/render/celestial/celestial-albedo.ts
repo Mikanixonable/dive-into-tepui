@@ -41,3 +41,17 @@ export function scaledToBondAlbedo(hue: readonly [number, number, number], bondA
   const k = bondAlbedo / rec709Luminance(hue);
   return [hue[0] * k, hue[1] * k, hue[2] * k];
 }
+
+// 表面の測光値。bondAlbedo は輝点の明るさを引くスカラ、lightSourceAlbedo はこの天体を
+// 光源として扱うときの色つきアルベド(Rec.709 輝度がボンドアルベドに一致する線形 RGB)。
+export interface SurfacePhotometry {
+  readonly bondAlbedo: number;
+  readonly lightSourceAlbedo: Albedo;
+}
+
+// 倍率を掛ける前の平均色 averageHue を、その天体のボンドアルベドへ合わせた測光値。
+export function surfacePhotometryOf(
+  averageHue: readonly [number, number, number], bondAlbedo: number,
+): SurfacePhotometry {
+  return { bondAlbedo, lightSourceAlbedo: scaledToBondAlbedo(averageHue, bondAlbedo) };
+}

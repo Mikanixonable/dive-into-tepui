@@ -7,6 +7,7 @@
 // 並べる目安であり、実行される軌道は全力学モデルが決める。船の出発前の運動は二体問題
 // として要素から伝播する。実行時の残差は自動操縦の燃焼後修正が吸収する。
 // THREE/DOM 非依存。
+import { TWO_PI } from '../math/angle';
 import { add, cross, dot, len, norm, scale, sub, type Vec3 } from '../math/vec3';
 import type { CelestialBody } from './celestial-body';
 import { type Atmosphere, atmosphericDensity, atmosphericScaleHeight } from './atmosphere';
@@ -72,7 +73,6 @@ const DRAG_DENSITY_FLOOR = 1e-15; // [kg/m³]
 // 近点距離の下限は表面(衝突球または基準楕円体の小さいほう)のすぐ上。
 const CORRIDOR_FLOOR_FACTOR = 1.001;
 
-const TWO_PI = 2 * Math.PI;
 const wrapPi = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const visViva = (mu: number, r: number, a: number): number => Math.sqrt(mu * (2 / r - 1 / a));
 const halfPeriodOf = (a: number, mu: number): number => Math.PI * Math.sqrt((a * a * a) / mu);

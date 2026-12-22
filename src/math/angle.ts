@@ -7,6 +7,12 @@ export const DEG_TO_RAD = Math.PI / 180;
 // [rad] から [deg] への換算係数。
 export const RAD_TO_DEG = 180 / Math.PI;
 
+// 1周の角度 [rad]。
+export const TWO_PI = 2 * Math.PI;
+
+// 黄金角 [rad]。標本を円盤へ均等に散らすときの回転刻み。
+export const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
 // 位相角 [rad] を [0, 2π) へ畳む。
 export function wrapAngle(angle: number): number {
   const turns = angle / (2 * Math.PI);

@@ -2,13 +2,12 @@
 import * as THREE from 'three/webgpu';
 import { qNormalize, type Quat } from '../../../math/quat';
 import type { Vec3 } from '../../../math/vec3';
+import { PLACEMENT_INVALID_COLOR, PLACEMENT_VALID_COLOR } from '../../../theme';
 import { disposeOwnedRenderResources } from '../../dispose-owned-render-resources';
 import { markOverlay } from '../../pipeline/lit-layer';
 import { buildShipModuleModel } from './ship-module-models';
 import type { ShipModuleModelFactory } from './ship-module-view';
 
-const VALID_COLOR = 0x53f089;
-const INVALID_COLOR = 0xff5b63;
 // 持ち運んでいるものの色。配置の可否が決まっていない姿なので、可否の色とは別の中間色にする。
 const CARRIED_COLOR = 0x9db8d8;
 const GHOST_OPACITY = 0.35;
@@ -69,7 +68,7 @@ export class ShipGhostView {
       slot.object.quaternion.set(q.x, q.y, q.z, q.w);
       this.tint(
         slot,
-        display.floating === true ? CARRIED_COLOR : display.valid ? VALID_COLOR : INVALID_COLOR,
+        display.floating === true ? CARRIED_COLOR : display.valid ? PLACEMENT_VALID_COLOR : PLACEMENT_INVALID_COLOR,
       );
       slot.object.userData.shipGhostModelId = display.modelId;
       slot.object.userData.shipGhostValid = display.valid;
@@ -165,7 +164,7 @@ export class ShipGhostView {
   private ghostMaterial(source: THREE.Material): THREE.Material {
     return new THREE.MeshBasicMaterial({
       name: `${source.name}:construction-ghost`,
-      color: VALID_COLOR,
+      color: PLACEMENT_VALID_COLOR,
       transparent: true,
       opacity: GHOST_OPACITY,
       // 深度は読むが書かない — 船体に隠れた面は透けて見え、後に描くものも遮らない。

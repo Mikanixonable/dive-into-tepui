@@ -5,13 +5,12 @@ import {
   If, abs, clamp, cos, dot, exp2, float, floor, ivec2, length, max, min, normalize, round, screenSize, screenUV,
   select, sin, textureLoad, vec2, vec3,
 } from 'three/tsl';
+import { GOLDEN_ANGLE } from '../../../math/angle';
 import { VOID_EXPONENT, type SurfaceReceiver, type SurfaceWeight } from './surface-weight';
 import { projectedRadius } from './hemisphere-scan';
 import type { ScanSurfaces, Texel, TexelSurface } from './texel-surface';
 import type { FloatNode, Mat4Uniform, Vec2Node, Vec3Node } from '../../tsl-types';
 
-// 最後の拡大でタップを並べる黄金角 [rad]。
-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 // 拡大の半径の下限 [走査の画素]。走査の解像度に起因するエイリアスを隠すので、受け手の距離によらず走査の画素で固定する。
 const UPSAMPLE_FLOOR_RADIUS = 3 / Math.SQRT2;
 // 補正が均されていない分の輝点を慣らす半径の、受け手の近傍の投影半径に対する比。

@@ -3,7 +3,7 @@
 import {
   add, addScaled, cross, dot, len, lenSq, norm, randPerp, randVec, scale, sub, v3, type Vec3,
 } from '../math/vec3';
-import { mulberry32 } from '../math/random';
+import { mulberry32, randIn } from '../math/random';
 import { currentAssemblyTuning, type AssemblyTuning } from './assembly-tuning';
 
 // 部品の役割。発射部はプラズマ弾の発射元、中核は壊すと個体を撃破できる部位。
@@ -44,11 +44,6 @@ function intIn(rand: () => number, min: number, max: number): number {
   return min + Math.floor(rand() * (max - min + 1));
 }
 
-// 範囲 [min, max] の実数を一様に引く。
-function realIn(rand: () => number, min: number, max: number): number {
-  return min + rand() * (max - min);
-}
-
 // seed から決定論的に1個体の形状を組む。ばらつきの範囲は tuning(省けばゲームの調整値)が決める。
 export function generateAssemblyShape(
   seed: number, tuning: AssemblyTuning = currentAssemblyTuning(),
@@ -61,7 +56,7 @@ export function generateAssemblyShape(
   const coreIndex = pickCore(rawParts, emitterIndex);
 
   // 目標の外接半径へ一様に縮めてから、役割を付けて確定する。
-  const outerRadius = realIn(rand, tuning.outerRadiusMin, tuning.outerRadiusMax);
+  const outerRadius = randIn(rand, tuning.outerRadiusMin, tuning.outerRadiusMax);
   const k = outerRadius / shapeOuterRadius(rawParts);
   const parts = rawParts.map((part, index) => ({
     ...part,
@@ -89,7 +84,7 @@ interface RawPart {
 
 // 種別 'branched': 折れ曲がる主鎖を節で分割し、枝と低確率の局所結び目を付ける。
 function buildBranched(rand: () => number, tuning: AssemblyTuning): RawPart[] {
-  const tubeRadius = realIn(rand, tuning.tubeRadiusMin, tuning.tubeRadiusMax);
+  const tubeRadius = randIn(rand, tuning.tubeRadiusMin, tuning.tubeRadiusMax);
   const parts: RawPart[] = [];
 
   // 主鎖。歩行を平滑化してから数個の部品へ分ける(分割点は折れ線の頂点を共有する)。
@@ -137,7 +132,7 @@ function buildBranched(rand: () => number, tuning: AssemblyTuning): RawPart[] {
 
 // 種別 'wholeKnot': 全体が1つのトーラス結び目。閉ループを弧で 2〜3 部品へ分け、付属の枝を持てる。
 function buildWholeKnot(rand: () => number, tuning: AssemblyTuning): RawPart[] {
-  const tubeRadius = realIn(rand, tuning.tubeRadiusMin, tuning.tubeRadiusMax);
+  const tubeRadius = randIn(rand, tuning.tubeRadiusMin, tuning.tubeRadiusMax);
   const [p, q] = TORUS_KNOTS[Math.floor(rand() * TORUS_KNOTS.length)]!;
   // 頂点を1つ重ねて、切れ目の端面が隣の管へ埋まるようにする。
   const knot = torusKnotCenterline(p, q, 96);

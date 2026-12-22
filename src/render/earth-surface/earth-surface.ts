@@ -1,7 +1,7 @@
 // 地球表面。EarthSurfaceContext は配信版と、地表要求の世代・キャンセル信号を管理・発行する。EarthSurface は
 // 天体表面の球へ、詳細な材質とタイルの常駐を接続する。
 import * as THREE from 'three/webgpu';
-import { scaledToBondAlbedo } from '../celestial/celestial-albedo';
+import { surfacePhotometryOf, type SurfacePhotometry } from '../celestial/celestial-albedo';
 import { TEXTURE_RESOLUTION, type TextureResolution } from '../deferred-texture';
 import { earthTileLayersFor } from './layout';
 import type { EarthSurfaceSource } from './source';
@@ -15,7 +15,6 @@ import type {
   CelestialSurfaceLike,
   CelestialSurfaceStatus,
   LightSourceMap,
-  SurfacePhotometry,
 } from '../celestial/celestial-surface';
 import {
   disposeCelestialSurfaceMaterialAttachment,
@@ -69,16 +68,6 @@ function isMaterialHost(
 ): surface is CelestialSurfaceLike & CelestialSurfaceMaterialHost {
   const candidate = surface as unknown as { replaceMaterial?: unknown };
   return typeof candidate.replaceMaterial === 'function';
-}
-
-// manifestが宣言する地表データセットの測光値を、公開用の測光情報へ変換する。
-function photometryOf(source: EarthSurfaceSource): SurfacePhotometry {
-  return {
-    bondAlbedo: source.colorCalibration.bondAlbedo,
-    lightSourceAlbedo: scaledToBondAlbedo(
-      source.colorCalibration.averageHue, source.colorCalibration.bondAlbedo,
-    ),
-  };
 }
 
 // 配信版(source)を持ち、地表要求へ世代とキャンセル信号を発行する。世代を進めると、それまでに
@@ -168,7 +157,8 @@ export class EarthSurface implements CelestialSurfaceLike {
     this.coordinatorValue = coordinator;
     this.statusValue = status;
     this.reasonValue = reason;
-    this.photometryValue = photometryOf(context.source);
+    this.photometryValue = surfacePhotometryOf(
+      context.source.colorCalibration.averageHue, context.source.colorCalibration.bondAlbedo);
   }
 
   private photometryValue: SurfacePhotometry | null;
@@ -276,7 +266,8 @@ export class EarthSurface implements CelestialSurfaceLike {
     if (this.pendingMaterialValue !== null) disposeCelestialSurfaceMaterialAttachment(this.pendingMaterialValue);
     this.pendingMaterialValue = null;
     this.context.replaceSource(source);
-    this.photometryValue = photometryOf(source);
+    this.photometryValue = surfacePhotometryOf(
+      source.colorCalibration.averageHue, source.colorCalibration.bondAlbedo);
     this.coordinatorValue = coordinator;
     this.statusValue = status;
     this.reasonValue = reason;

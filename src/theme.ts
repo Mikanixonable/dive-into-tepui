@@ -150,6 +150,10 @@ export const AXIS_PROGRADE = '#3b82f6';
 export const AXIS_NORMAL = '#10b981';
 export const AXIS_RADIAL = '#ef4444';
 
+// 建造候補の配置可否の色(3D のゴーストと接続面ガイドで共通)。
+export const PLACEMENT_VALID_COLOR = 0x53f089;
+export const PLACEMENT_INVALID_COLOR = 0xff5b63;
+
 // 文字サイズ。8段。マーカーのグリフサイズ(GLYPH_*)はこれとは別スケール。
 // 3D 空間へ重ねる DOM ラベル(縮尺・天球の方角)の小さな注記書体も別スケール。
 export const FONT_SCENE_LABEL = '10px monospace';

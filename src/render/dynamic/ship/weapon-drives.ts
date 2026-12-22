@@ -1,5 +1,6 @@
 // 機関砲の砲身・給弾部・排莢部・後座部を、射撃と表示時刻に沿って動かす。
 import * as THREE from 'three/webgpu';
+import { TWO_PI } from '../../../math/angle';
 import { clamp, lerp } from '../../../math/scalar';
 import { MAG_ROUNDS } from '../../../game/player/ammo-spec';
 import type { ModularShipView } from './modular-ship-view';
@@ -12,7 +13,6 @@ const SPIN_UP_TIME_CONSTANT = 0.15;
 const SPIN_DOWN_TIME_CONSTANT = 0.8;
 // 1回の同期で進める表示時刻の上限 [s]。時刻の跳躍で駆動部が跳ばないようにする。
 const MAX_STEP = 0.1;
-const TWO_PI = 2 * Math.PI;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const TURN_QUAT = new THREE.Quaternion();
 const STROKE_DIR = new THREE.Vector3();

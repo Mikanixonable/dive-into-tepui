@@ -2,11 +2,10 @@
 import * as THREE from 'three/webgpu';
 import { qNormalize, type Quat } from '../../../math/quat';
 import type { Vec3 } from '../../../math/vec3';
+import { PLACEMENT_INVALID_COLOR, PLACEMENT_VALID_COLOR } from '../../../theme';
 import { markOverlay } from '../../pipeline/lit-layer';
 import { unitCircleGeometry } from '../../unit-circle-geometry';
 
-const VALID_COLOR = 0x53f089;
-const INVALID_COLOR = 0xff5b63;
 const GUIDE_OPACITY_SELECTED = 1.0;
 const GUIDE_OPACITY_IDLE = 0.48;
 const GUIDE_SEGMENTS = 64;
@@ -122,7 +121,7 @@ export class DockSnapGuideView {
     const q = qNormalize(display.rotation);
     part.object.quaternion.set(q.x, q.y, q.z, q.w);
     part.object.scale.setScalar(display.radius * (display.selected ? 1.15 : 1));
-    part.material.color.set(display.valid ? VALID_COLOR : INVALID_COLOR);
+    part.material.color.set(display.valid ? PLACEMENT_VALID_COLOR : PLACEMENT_INVALID_COLOR);
     part.material.opacity = display.selected ? GUIDE_OPACITY_SELECTED : GUIDE_OPACITY_IDLE;
     part.object.userData.dockSnapGuideValid = display.valid;
     part.object.userData.dockSnapGuideSelected = display.selected === true;
@@ -133,6 +132,6 @@ export class DockSnapGuideView {
 // 候補ごとの色だけを持つ軽量な線材質を作る。
 function guideMaterial(): THREE.LineBasicMaterial {
   return new THREE.LineBasicMaterial({
-    color: VALID_COLOR, transparent: true, opacity: GUIDE_OPACITY_IDLE, depthTest: true, depthWrite: false,
+    color: PLACEMENT_VALID_COLOR, transparent: true, opacity: GUIDE_OPACITY_IDLE, depthTest: true, depthWrite: false,
   });
 }

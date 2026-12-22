@@ -6,6 +6,7 @@ import {
   Fn, If, PI, cameraProjectionMatrixInverse, cameraWorldMatrix, dot, exp, float, max, min,
   mix, normalize, pow, select, sqrt, uniform, vec3, vec4,
 } from 'three/tsl';
+import { TWO_PI } from '../../../math/angle';
 import { mulberry32 } from '../../../math/random';
 import { lerp } from '../../../math/scalar';
 import { viewRayAt } from '../../pipeline/view-ray';
@@ -50,7 +51,6 @@ const BOUND_LENGTH_MARGIN = 1.05;
 // 交差判定の係数が 0 へ落ちるときの除算ガードと、区間の端を表す十分大きな距離 [m]。
 const GRAZE_EPS = 1e-9;
 const FAR_DISTANCE = 1e15;
-const TWO_PI = Math.PI * 2;
 
 const UP = new THREE.Vector3(0, 1, 0);
 const RIGHT = new THREE.Vector3(1, 0, 0);

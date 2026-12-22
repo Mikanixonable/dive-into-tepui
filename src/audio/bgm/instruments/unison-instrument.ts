@@ -1,13 +1,9 @@
 // 同じ音程を少しずつずらした発振器を重ねて厚みを出す楽器。ずれた成分どうしが干渉して
 // ゆっくりしたうねりになる。
 // フィルタと定位は音符ごとに変わらないので、コンストラクタで組んで曲の間ずっと使い回す。
+import { envelopeGain } from './envelope';
 import type { UnisonParams } from './types';
 import type { Instrument } from '../instrument';
-
-// 減衰の到達値。0 へは指数で近づけないので、聞こえない程度の小さな値で止める。
-const DECAY_FLOOR = 0.001;
-// 立ち上がりの開始値。ここも 0 にできないため。
-const SILENCE = 0.0001;
 
 export class UnisonInstrument implements Instrument {
   private readonly input: AudioNode;
@@ -35,11 +31,7 @@ export class UnisonInstrument implements Instrument {
     const ctx = this.ctx;
     // 重ねたぶん振幅が積み上がるので、voice 数で割って level の意味を保つ。
     const peak = (velocity * this.params.level) / this.detunes.length;
-    // 立ち上がり~減衰のゲイン包絡を組み、クリックノイズを避ける
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(SILENCE, when);
-    env.gain.linearRampToValueAtTime(peak, when + this.params.attackSec);
-    env.gain.exponentialRampToValueAtTime(DECAY_FLOOR, when + durationSec);
+    const env = envelopeGain(ctx, when, this.params.attackSec, peak, durationSec);
     env.connect(this.input);
 
     for (const detune of this.detunes) {

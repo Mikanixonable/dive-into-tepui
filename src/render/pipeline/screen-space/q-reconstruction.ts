@@ -4,6 +4,7 @@ import {
   If, Loop, bool, clamp, cos, exp2, float, floor, ivec2, length, max, round, screenSize, screenUV, select, sin, sqrt,
   textureLoad, vec2, vec3,
 } from 'three/tsl';
+import { GOLDEN_ANGLE } from '../../../math/angle';
 import type { SurfaceWeight, SurfaceReceiver } from './surface-weight';
 import type { ScanSurfaces, Texel } from './texel-surface';
 import type { FloatNode, Vec2Node, Vec3Node } from '../../tsl-types';
@@ -12,7 +13,6 @@ const SPARSE_RADIUS = 12 / Math.SQRT2;
 const DENSE_RADIUS = 1;
 const DENSE_SIGMA = 1;
 const UPSAMPLE_OFFSETS = [[0, 0], [1, 0], [0, 1], [1, 1]] as const;
-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 // 旧 7 の再構成。タップ数は実験で調整できるが、半径・確率的拡大の定義は固定する。
 export class QReconstruction {

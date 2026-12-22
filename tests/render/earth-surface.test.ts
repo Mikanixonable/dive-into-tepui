@@ -17,8 +17,8 @@ import { EARTH_SURFACE_FALLBACK_COLOR_CALIBRATION } from '../../src/render/earth
 import type {
   CelestialSurfaceFrame,
   CelestialSurfaceLike,
-  SurfacePhotometry,
 } from '../../src/render/celestial/celestial-surface';
+import type { SurfacePhotometry } from '../../src/render/celestial/celestial-albedo';
 
 const SOURCE = {
   datasetId: 'earth-test',

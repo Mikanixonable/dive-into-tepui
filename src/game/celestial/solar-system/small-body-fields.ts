@@ -3,8 +3,8 @@
 // 駆動し、群を増やすには POINT_FIELD_DEFS に要素を足す。
 import { AU } from '../../../physics/astronomical-unit';
 import { MU_SUN } from './sun';
-import { mulberry32 } from '../../../math/random';
-import { DEG_TO_RAD } from '../../../math/angle';
+import { mulberry32, randIn } from '../../../math/random';
+import { DEG_TO_RAD, TWO_PI } from '../../../math/angle';
 import type { PointElements } from '../../../physics/point-orbit';
 import type { PointField } from '../../../render/celestial/point-field-view';
 import type { KeplerOrbit } from '../../../physics/kepler-orbit';
@@ -42,8 +42,6 @@ interface PointFieldDef {
 }
 
 const ASTEROID_SEED = 0x5eed_a571;
-
-const TAU = Math.PI * 2;
 
 // カークウッド空隙のガウス棄却の標準偏差 [AU]。
 const GAP_SIGMA_AU = 0.04;
@@ -128,18 +126,14 @@ const POINT_FIELD_DEFS: readonly PointFieldDef[] = [
   },
 ];
 
-// 閉区間 [min, max] の一様乱数。
-function uniform(rand: () => number, [min, max]: readonly [number, number]): number {
-  return min + rand() * (max - min);
-}
-
 // 傾斜角 [rad] を1つ引く。incModes があれば 35% を低傾斜側、残りを高傾斜側から引く。
 function sampleInclination(
   rand: () => number,
   def: PointFieldDef,
 ): number {
-  if (def.incModes === undefined) return uniform(rand, def.incRange);
-  return uniform(rand, rand() < 0.35 ? def.incModes[0] : def.incModes[1]);
+  if (def.incModes === undefined) return randIn(rand, def.incRange[0], def.incRange[1]);
+  const mode = rand() < 0.35 ? def.incModes[0] : def.incModes[1];
+  return randIn(rand, mode[0], mode[1]);
 }
 
 // 木星の平均黄経 [rad](平均黄経の一次式)。**orbit はこの星系を組んだ元期へ畳んだ木星の軌道で
@@ -156,9 +150,9 @@ function sampleSemiMajorAu(
   gapsAu: readonly number[] | null,
 ): number {
   // 空隙が無ければ一様分布そのもの。あれば採択率 keep で棄却法にかける。
-  if (!gapsAu || gapsAu.length === 0) return uniform(rand, [minAu, maxAu]);
+  if (!gapsAu || gapsAu.length === 0) return randIn(rand, minAu, maxAu);
   for (let i = 0; i < MAX_REJECTION_TRIES; i++) {
-    const au = uniform(rand, [minAu, maxAu]);
+    const au = randIn(rand, minAu, maxAu);
     let keep = 1;
     for (const gap of gapsAu) {
       const d = (au - gap) / GAP_SIGMA_AU;
@@ -182,13 +176,13 @@ function resonantAngles(
   if (p === q) {
     // 1:1 共鳴(トロヤ群): (p−q) 項が消えるので σ が直接 λ_H を決め、ϖ_H は自由。
     const l0 = jupiterLambda0 - sigma / p;
-    return { lonPeri: rand() * TAU, l0, meanMotion: jupiterLRate * (p / q) };
+    return { lonPeri: rand() * TWO_PI, l0, meanMotion: jupiterLRate * (p / q) };
   }
   // q 個の位相枝を混ぜる。ϖ を木星の平均黄経に置き、枝だけで平均黄経を 360°/q おきに分ける
   // (ヒルダ群の 3:2 共鳴では120°おきの3方向になり、点群が三角形に見える)。
   const branch = Math.floor(rand() * q);
   const lonPeri = jupiterLambda0;
-  const l0 = (p * jupiterLambda0 - (p - q) * lonPeri - sigma + branch * TAU) / q;
+  const l0 = (p * jupiterLambda0 - (p - q) * lonPeri - sigma + branch * TWO_PI) / q;
   // p·n_J − q·n_H = 0 をそのまま満たす。木星の永年変化率と点群の a から
   // 独立に平均運動を計算すると、長期的に共鳴角がドリフトする。
   return { lonPeri, l0, meanMotion: jupiterLRate * (p / q) };
@@ -203,13 +197,13 @@ function generatePoint(
   jupiterA: number,
 ): PointElements {
   // 近日点分布の群は a を e から逆算するので、e を先に引く。
-  const e = uniform(rand, def.eRange);
+  const e = randIn(rand, def.eRange[0], def.eRange[1]);
   const inc = sampleInclination(rand, def);
-  const raan = rand() * TAU;
+  const raan = rand() * TWO_PI;
 
   let a: number;
   if (def.size.kind === 'perihelion') {
-    const q = uniform(rand, def.size.qRangeAu) * AU;
+    const q = randIn(rand, def.size.qRangeAu[0], def.size.qRangeAu[1]) * AU;
     a = q / (1 - e);
   } else if (def.size.kind === 'jupiterSemiMajor') {
     a = jupiterA;
@@ -219,7 +213,7 @@ function generatePoint(
 
   const { lonPeri, l0, meanMotion } = def.resonance
     ? resonantAngles(rand, def.resonance, jupiterLambda0, jupiterLRate)
-    : { lonPeri: rand() * TAU, l0: rand() * TAU, meanMotion: Math.sqrt(MU_SUN / (a * a * a)) };
+    : { lonPeri: rand() * TWO_PI, l0: rand() * TWO_PI, meanMotion: Math.sqrt(MU_SUN / (a * a * a)) };
 
   return { a, e, inc, raan, lonPeri, l0, meanMotion };
 }
