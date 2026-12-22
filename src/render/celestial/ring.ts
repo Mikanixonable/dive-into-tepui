@@ -18,7 +18,7 @@ import {
 import type { RingArcDef, RingOpticsDef } from '../../physics/celestial-body-def';
 import { viewRayAt } from '../pipeline/view-ray';
 import { clamp, clamp01, positiveModulo } from '../../math/scalar';
-import { DEG_TO_RAD, TWO_PI } from '../../math/angle';
+import { DEG_TO_RAD, HALF_PI, TWO_PI } from '../../math/angle';
 import type { SunLight } from '../pipeline/sun-light';
 import type { BodyShadow } from '../pipeline/shadow/body-shadow';
 import type { FloatNode, Vec3Node } from '../tsl-types';
@@ -27,7 +27,7 @@ import type { FloatNode, Vec3Node } from '../tsl-types';
 const RING_COLOR: readonly [number, number, number] = [0.72, 0.68, 0.58];
 
 // 環の見た目は XY 平面で組み、この回転で環面(モデル座標の XZ 平面)へ寝かせる。
-export const RING_TILT = -Math.PI / 2;
+export const RING_TILT = -HALF_PI;
 const FOUR_PI = 4 * Math.PI;
 // |N·V| の下限。環面を真横から見たときに光学的厚みが発散しないよう抑える。
 const MU_MIN = 0.015;

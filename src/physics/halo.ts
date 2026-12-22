@@ -13,6 +13,7 @@
 // 状態を実際にゲーム内で積分すると軌道はドリフトする。
 import { type CollinearPoint, type SecondaryFrame, lagrangePointsOf } from './lagrange';
 import { type KinematicState, kinematicState } from './kinematic-state';
+import { HALF_PI } from '../math/angle';
 import { type Vec3, add, cross, len, scale, sub } from '../math/vec3';
 
 // 共線ラグランジュ点まわりの回転局所基底と、その点の無次元パラメータ。
@@ -296,7 +297,7 @@ export function haloState(system: SecondaryFrame, params: HaloParams): Kinematic
   // 面外位相を π/2 ずらして面内の x と直交させ、閉じた三次元ループにする。
   return centerManifoldState(
     system.secondaryState.t, frame, ax, params.az,
-    params.phase ?? 0, (params.phase ?? 0) + Math.PI / 2, frame.lambda,
+    params.phase ?? 0, (params.phase ?? 0) + HALF_PI, frame.lambda,
   );
 }
 

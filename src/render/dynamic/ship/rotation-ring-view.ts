@@ -2,7 +2,7 @@
 // ドラッグ中は回した角度の弧と、離したときに適用される 90° 単位の位置を示す。
 // 船体に隠れても消えないよう深度判定をしない。
 import * as THREE from 'three/webgpu';
-import { TWO_PI } from '../../../math/angle';
+import { HALF_PI, TWO_PI } from '../../../math/angle';
 import { qNormalize, type Quat } from '../../../math/quat';
 import type { Vec3 } from '../../../math/vec3';
 import { markOverlay } from '../../pipeline/lit-layer';
@@ -140,13 +140,13 @@ export class RotationRingView {
     const count = Math.min(MAX_STEP_TICKS, Math.abs(drag.appliedSteps));
     const direction = Math.sign(drag.appliedSteps) || 1;
     for (let index = 0; index < count; index++) {
-      const angle = drag.startAngle + direction * (index + 1) * (Math.PI / 2);
+      const angle = drag.startAngle + direction * (index + 1) * HALF_PI;
       ticks.setXYZ(index * 2, Math.cos(angle) * STEP_TICK_INNER, Math.sin(angle) * STEP_TICK_INNER, 0);
       ticks.setXYZ(index * 2 + 1, Math.cos(angle) * STEP_TICK_OUTER, Math.sin(angle) * STEP_TICK_OUTER, 0);
     }
     ticks.needsUpdate = true;
     this.ticksGeometry.setDrawRange(0, count * 2);
-    this.spoke.rotation.z = drag.startAngle + drag.appliedSteps * (Math.PI / 2);
+    this.spoke.rotation.z = drag.startAngle + drag.appliedSteps * HALF_PI;
   }
 }
 

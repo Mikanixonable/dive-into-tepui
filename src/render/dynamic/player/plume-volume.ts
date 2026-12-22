@@ -6,7 +6,7 @@ import {
   Fn, If, PI, cameraProjectionMatrixInverse, cameraWorldMatrix, dot, exp, float, max, min,
   mix, normalize, pow, select, sqrt, uniform, vec3, vec4,
 } from 'three/tsl';
-import { TWO_PI } from '../../../math/angle';
+import { HALF_PI, TWO_PI } from '../../../math/angle';
 import { mulberry32 } from '../../../math/random';
 import { lerp } from '../../../math/scalar';
 import { viewRayAt } from '../../pipeline/view-ray';
@@ -61,7 +61,7 @@ let sharedBounds: THREE.CylinderGeometry | null = null;
 function boundsGeometry(): THREE.CylinderGeometry {
   if (sharedBounds === null) {
     sharedBounds = new THREE.CylinderGeometry(1, 1, 1, 24, 1, false);
-    sharedBounds.rotateX(Math.PI / 2);
+    sharedBounds.rotateX(HALF_PI);
     sharedBounds.translate(0, 0, 0.5);
   }
   return sharedBounds;

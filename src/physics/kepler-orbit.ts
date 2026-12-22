@@ -5,7 +5,7 @@
 // 使うと公転が歳差ぶんだけ遅速し、長期積分で位置が大きくずれる。
 // 傾斜・昇交点・近点はすべて basisToEci が指す基準面(黄道面、あるいは親惑星の赤道面)の上で測る。
 // 位置・速度も軌道法線も回転基準系も、この1つの回転だけを経由して ECI へ出る。
-import { DEG_TO_RAD, wrapAngle } from '../math/angle';
+import { DEG_TO_RAD, HALF_PI, wrapAngle } from '../math/angle';
 import { AU } from './astronomical-unit';
 import { type Quat, qFromAxisAngle, qMul, qRotate } from '../math/quat';
 import { Q_ECL_TO_ECI } from './ecliptic';
@@ -22,7 +22,7 @@ const BASIS_POLE: Vec3 = v3(0, 0, 1);
 
 // Z 上向きの基準面基底 → Y 上向きの基底。positionFromOrbitalElements は Y=極 を前提とするので、
 // 基準面座標の要素からこの回転を挟んで基準面基底へ戻す。
-const Q_ZUP_TO_YUP: Quat = qFromAxisAngle(BASIS_ORIGIN, Math.PI / 2);
+const Q_ZUP_TO_YUP: Quat = qFromAxisAngle(BASIS_ORIGIN, HALF_PI);
 
 // 既定の基準面 = 黄道面。惑星と月の要素はこの面の上で与えられる。
 export const ECLIPTIC_BASIS: Quat = Q_ECL_TO_ECI;

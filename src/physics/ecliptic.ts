@@ -3,7 +3,7 @@
 // (自転軸・J2 対称軸・大気の共回転・天球グリッドが揃って前提とする基準)を動かす設計判断が
 // 別途必要なため、この近似の範囲外として扱う。
 import { type Quat, qFromAxisAngle } from '../math/quat';
-import { DEG_TO_RAD } from '../math/angle';
+import { DEG_TO_RAD, HALF_PI } from '../math/angle';
 import { type Vec3, v3 } from '../math/vec3';
 
 export const ECLIPTIC_OBLIQUITY_RAD = 23.439291 * DEG_TO_RAD;
@@ -46,7 +46,7 @@ export const ECL_POLE_ECI = eclToEci(0, 0, 1); // 黄道北極を ECI で表し�
 // (kepler-orbit.ts の keplerOrbitRotation が組む q)を表すのに使う。
 // eclToEci と同一の回転をクォータニオンで表したもの。春分点(X)まわりに黄道傾斜角 − 90° 回すと
 // 黄道基底が ECI 基底へ重なる。
-export const Q_ECL_TO_ECI: Quat = qFromAxisAngle(ECL_VERNAL, ECLIPTIC_OBLIQUITY_RAD - Math.PI / 2);
+export const Q_ECL_TO_ECI: Quat = qFromAxisAngle(ECL_VERNAL, ECLIPTIC_OBLIQUITY_RAD - HALF_PI);
 
 // Y 上向きの黄道基底(x=春分点, y=黄道北極, z=…)→ ECI。stateFromOrbitalElements は Y=極 の基底を
 // 前提にしているため、黄道基準の軌道要素(kepler-orbit.ts の keplerOrbitState)から

@@ -2,6 +2,7 @@
 // 開いた端は半球キャップで丸める。部品1個につき1つの BufferGeometry を返す。
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { HALF_PI } from '../../math/angle';
 import type { AssemblyPartDef } from '../../physics/assembly-shape';
 
 // 管の周方向の分割数。端の半球キャップも同じ数で組み、継ぎ目の頂点を一致させる。
@@ -48,7 +49,7 @@ function capGeometry(
 
   // 端リングの各頂点の法線(中心からの単位方向)へ、axis 側へ仰角 e を付けた半球の頂点を張る。
   for (let k = 0; k <= CAP_ROWS; k += 1) {
-    const elevation = (k / CAP_ROWS) * (Math.PI / 2);
+    const elevation = (k / CAP_ROWS) * HALF_PI;
     const across = Math.cos(elevation);
     const along = Math.sin(elevation);
     for (let j = 0; j <= RADIAL_SEGMENTS; j += 1) {

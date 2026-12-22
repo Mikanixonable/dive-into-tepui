@@ -2,6 +2,7 @@ import {
   finiteNonzeroQuat, finiteQuat, LOCAL_FORWARD, Q_IDENTITY, qDot, qFromAxisAngle, qInvert, qMul,
   qNormalize, qRotate, type Quat,
 } from '../../math/quat';
+import { HALF_PI } from '../../math/angle';
 import { add, finiteVec, v3, type Vec3 } from '../../math/vec3';
 import type { ShipModuleDefinition } from './ship-module-definition';
 import type { ModuleTransform, SideSlot } from './ship-assembly-types';
@@ -29,7 +30,7 @@ const Y_FLIP: Quat = { x: 0, y: 1, z: 0, w: 0 };
 
 // Z 軸まわり roll·90° の回転。
 function rollRotation(roll: ModuleRoll): Quat {
-  return roll === 0 ? Q_IDENTITY : qFromAxisAngle(LOCAL_FORWARD, roll * Math.PI / 2);
+  return roll === 0 ? Q_IDENTITY : qFromAxisAngle(LOCAL_FORWARD, roll * HALF_PI);
 }
 
 // 軸方向の取り付け変換。子は親の parentFace 側へ、自身の orientation.face の端を向けて付く。

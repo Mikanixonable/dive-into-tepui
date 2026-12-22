@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import {
   normalize, normalView, positionLocal, select, texture as textureNode, transformNormalToView, uv,
 } from 'three/tsl';
+import { HALF_PI } from '../../math/angle';
 import { DeferredTexture, type TextureResolution, type TextureUrlSource } from '../deferred-texture';
 import { markLitOpaque } from '../pipeline/lit-layer';
 import { markMotionHistoryKey } from '../pipeline/motion-history';
@@ -20,7 +21,7 @@ import type { RenderStyle } from '../render-style';
 
 // 球の開始方位 [rad]。正距円筒図法のテクスチャは経度 0 を u=0.5 へ置くので、その経線が
 // モデルの本初子午線(+Z)へ来る向きから分割を始める。
-const PRIME_MERIDIAN_PHI = -Math.PI / 2;
+const PRIME_MERIDIAN_PHI = -HALF_PI;
 
 // 分割段ごとの単位球ジオメトリを、その段を使う全天体で共有する。
 const sharedLodGeometries = new Map<SphereLodLevel, THREE.BufferGeometry>();

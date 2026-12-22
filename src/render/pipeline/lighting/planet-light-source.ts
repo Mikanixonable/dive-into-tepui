@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, PI, acos, asin, clamp, cos, dot, float, length, max, min, normalize, select, sin, sqrt, uniform,
 } from 'three/tsl';
+import { HALF_PI } from '../../../math/angle';
 import { LAMBERT_SPHERE_GEOMETRIC_ALBEDO_RATIO } from '../../../physics/lambert-sphere';
 import { specularLobeHalfWidth } from './ggx';
 import { contributionMaterial, type LightContribution, type LightSource, type SpecularReach } from './light-source';
@@ -87,7 +88,7 @@ const sunlitCapFraction = Fn(([alpha, capAngle]: readonly [FloatNode, FloatNode]
 const receiverPhase = Fn(([alpha, capAngle]: readonly [FloatNode, FloatNode]) => {
   const phase = sin(alpha).add(PI.sub(alpha).mul(cos(alpha))).div(PI);
   const visible = sunlitCapFraction(alpha, capAngle);
-  const whole = sunlitCapFraction(alpha, float(Math.PI / 2));
+  const whole = sunlitCapFraction(alpha, float(HALF_PI));
   // visible / max(visible, whole) は min(1, visible/whole) と同値で、どちらも 0 の
   // 新相でも 0 を返す。
   return phase.mul(visible.div(max(max(visible, whole), 1e-6)));

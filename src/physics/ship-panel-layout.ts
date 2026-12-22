@@ -16,6 +16,7 @@ import {
 } from './player-shape';
 import { qFromAxisAngle, qMul, qRotate, type Quat } from '../math/quat';
 import { add, v3, type Vec3 } from '../math/vec3';
+import { HALF_PI } from '../math/angle';
 import { clamp01, lerp } from '../math/scalar';
 
 export type DeployablePanelKind = 'solar_panel' | 'radiator';
@@ -40,10 +41,10 @@ interface ChainShape {
   readonly halfFold: (deployed: number) => number; // 展開度 0..1 に対する ψ [rad]
 }
 
-const STOW_HALF_FOLD = Math.PI / 2;
+const STOW_HALF_FOLD = HALF_PI;
 const IDENTITY_ROLL: Quat = { x: 0, y: 0, z: 0, w: 1 };
 // ラジエーターの面法線 +X を取付面の +Y へ合わせる。
-const RADIATOR_PANEL_ROLL = qFromAxisAngle(v3(0, 0, 1), Math.PI / 2);
+const RADIATOR_PANEL_ROLL = qFromAxisAngle(v3(0, 0, 1), HALF_PI);
 
 const CHAINS: Readonly<Record<DeployablePanelKind, ChainShape>> = {
   solar_panel: {

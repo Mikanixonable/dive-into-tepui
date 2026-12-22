@@ -4,14 +4,13 @@ import {
   acos, atan, clamp, cos, countOneBits, cross, dot, float, floor, length, max, min, normalize, round, select,
   sign, sin, uint, vec2, vec3,
 } from 'three/tsl';
-import { TWO_PI } from '../../../math/angle';
+import { HALF_PI, TWO_PI } from '../../../math/angle';
 import { sphereIrradianceFactor } from '../lighting/sphere-light';
 import type { PlanetCap } from '../lighting/planet-light-source';
 import type { FloatNode, UintNode, Vec2Node, Vec3Node } from '../../tsl-types';
 
 // スライス 1 枚を刻む扇形の数。マスクの幅(uint のビット数)と一致させる。
 export const SECTOR_COUNT = 32;
-const HALF_PI = Math.PI / 2;
 
 // スライス 1 枚 — 受け手の視線 V と画面上の向きが張る平面。平面の中の点は、受け手を原点に V の成分と
 // orthoDirection の成分を並べた 2 次元の座標(スライスの座標)で表す。角度はすべて V から測り、orthoDirection の

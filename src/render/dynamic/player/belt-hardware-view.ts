@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { prepareStaticModel } from '../../static-model';
 import { markSharedResources } from '../model-template';
+import { HALF_PI } from '../../../math/angle';
 import { MAG_PLANAR_SCALE } from '../../../physics/player-shape';
 import type { BeltNodes } from './belt-view';
 
@@ -128,11 +129,11 @@ function swivelJoint(): THREE.Group {
     group.add(ridge);
   }
   const pitchRod = new THREE.Mesh(PITCH_ROD_GEOMETRY, PIN_MATERIAL);
-  pitchRod.rotation.x = Math.PI / 2;
+  pitchRod.rotation.x = HALF_PI;
   pitchRod.position.set(-0.30, 0.36, 1.275);
   group.add(pitchRod);
   const pitchHead = new THREE.Mesh(PIN_HEAD_GEOMETRY, COLLAR_MATERIAL);
-  pitchHead.rotation.x = Math.PI / 2;
+  pitchHead.rotation.x = HALF_PI;
   pitchHead.position.set(-0.30, 0.36, 1.50);
   group.add(pitchHead);
   const gimbal = new THREE.Mesh(GIMBAL_BLOCK_GEOMETRY, RIDGE_MATERIAL);

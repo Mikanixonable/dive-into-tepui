@@ -1,7 +1,7 @@
 // 選択中モジュールの回転リングの幾何。接続軸まわりの円の中心・軸・面内基底を ECI で求め、
 // 視線との交点の角度・ドラッグ角の 90° 単位への丸めを純関数で答える。
 // 表示の導出(リングの描画宣言)とポインタの解釈(掴み・角度追従)が同じ面を読む。
-import { wrapAnglePi } from '../../math/angle';
+import { HALF_PI, wrapAnglePi } from '../../math/angle';
 import { LOCAL_FORWARD, qFromBasis, qRotate, type Quat } from '../../math/quat';
 import type { Ray } from '../../math/ray';
 import { addScaled, cross, dot, len, norm, scale, sub, v3, type Vec3 } from '../../math/vec3';
@@ -51,7 +51,7 @@ interface RotationRingShip {
 const RING_RADIUS_MARGIN_M = 0.6;
 
 // 回転の 1 段 [rad]。
-const ROTATION_STEP_RAD = Math.PI / 2;
+const ROTATION_STEP_RAD = HALF_PI;
 
 const WORLD_UP = v3(0, 1, 0);
 const WORLD_RIGHT = v3(1, 0, 0);

@@ -10,6 +10,9 @@ export const RAD_TO_DEG = 180 / Math.PI;
 // 1周の角度 [rad]。
 export const TWO_PI = 2 * Math.PI;
 
+// 直角 [rad]。
+export const HALF_PI = Math.PI / 2;
+
 // 黄金角 [rad]。標本を円盤へ均等に散らすときの回転刻み。
 export const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 

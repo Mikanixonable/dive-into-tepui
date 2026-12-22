@@ -6,6 +6,7 @@ import { DynamicView, type DynamicRenderSource, type DynamicViewFrame } from '..
 import bulletData from '../../../assets/models/bullet.json';
 import plasmaData from '../../../assets/models/plasma.json';
 import type { InstancedPoolSet } from '../instanced-pools';
+import { HALF_PI } from '../../../math/angle';
 import type { KinematicState } from '../../../physics/kinematic-state';
 
 const ENEMY_PLASMA_COLOR = '#ff3333'; // 蛍光色の赤
@@ -26,7 +27,7 @@ function bulletBodyResources(): { geometry: THREE.BufferGeometry; material: THRE
 function bulletHaloResources(): { geometry: THREE.BufferGeometry; material: THREE.Material } {
   if (bulletHalo === null) {
     const geometry = new THREE.CylinderGeometry(0.5, 0.5, 7, 8);
-    geometry.rotateX(Math.PI / 2); // 進行方向(Z軸)に合わせる
+    geometry.rotateX(HALF_PI); // 進行方向(Z軸)に合わせる
     const material = new THREE.MeshBasicMaterial({
       // 加算合成なので、明るさは色に載せ、不透明度は 1 のままにする。
       color: new THREE.Color(0xffc86e).multiplyScalar(0.35),
