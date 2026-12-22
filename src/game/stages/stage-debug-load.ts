@@ -7,7 +7,7 @@ import {
 import { acosClamped } from '../../math/angle';
 import { randomQuat } from '../../math/quat';
 import { kinematicState } from '../../physics/kinematic-state';
-import { mulberry32, randSym } from '../../math/random';
+import { mulberry32, randIn, randSym } from '../../math/random';
 import { add, v3, type Vec3 } from '../../math/vec3';
 import { MAG_ROUNDS } from '../player/ammo-spec';
 import { FREE_PLAY_STAGE_RULES } from './stage-rules';
@@ -40,7 +40,7 @@ export class StageDebugLoad extends Stage {
       const state = kinematicState<'eci'>(
         player.motion.state.t, add(player.motion.state.r, offset), player.motion.state.v,
       );
-      const size = DESTROY_FRAG_SIZE_MIN + rand() * (DESTROY_FRAG_SIZE_MAX - DESTROY_FRAG_SIZE_MIN);
+      const size = randIn(rand, DESTROY_FRAG_SIZE_MIN, DESTROY_FRAG_SIZE_MAX);
       const att = { q: randomQuat(rand), w: v3(0, 0, 0), inertia: v3(1, 1, 1) };
       stage._dynamicSystem.add(DebrisPiece.create(
         state, { kind: 'fragment', accent: 0x888888, size }, att,
@@ -78,7 +78,7 @@ export class StageDebugLoad extends Stage {
 // その球殻内で密度が一様になるように返す。
 function randomOffset(rand: () => number, maxDist: number): Vec3 {
   const min3 = PLACEMENT_MIN_DIST ** 3;
-  const dist = Math.cbrt(min3 + rand() * (maxDist ** 3 - min3));
+  const dist = Math.cbrt(randIn(rand, min3, maxDist ** 3));
   const theta = rand() * Math.PI * 2;
   const phi = acosClamped(randSym(1, rand));
   return v3(dist * Math.sin(phi) * Math.cos(theta), dist * Math.sin(phi) * Math.sin(theta), dist * Math.cos(phi));

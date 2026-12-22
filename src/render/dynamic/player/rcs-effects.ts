@@ -1,6 +1,6 @@
 // RCS パフ(姿勢制御スラスタの噴射煙)。指令トルクに寄与するノズルを選び、その先へ噴射煙を置く。
 import * as THREE from 'three/webgpu';
-import { mulberry32 } from '../../../math/random';
+import { mulberry32, randIn } from '../../../math/random';
 import { type Vec3, lenSq } from '../../../math/vec3';
 import { Billboard } from '../../billboard';
 import { plumeNoiseSeed } from './plume-noise';
@@ -58,7 +58,7 @@ export class RcsEffects {
         plume.hide();
         continue;
       }
-      const flick = 0.6 + mulberry32(plumeNoiseSeed(this.ownerId, displayTime, index))() * 0.4;
+      const flick = randIn(mulberry32(plumeNoiseSeed(this.ownerId, displayTime, index)), 0.6, 1);
       const position = worldPosition.addScaledVector(worldExhaust, RCS_PLUME_OFFSET * plumeScale);
       plume.sync(
         position,

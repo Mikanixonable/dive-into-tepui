@@ -1,7 +1,7 @@
 // タイトル画面の背景となる3D場面。捻れたチューブ、枝分かれするロッド、結節、リング、
 // カプセルといった有機的な形を光沢プラスチックで多数配置し、ゆっくり漂わせる。
 import * as THREE from 'three/webgpu';
-import { randSym } from '../math/random';
+import { randIn, randSym } from '../math/random';
 import type { ThemePalette } from '../theme';
 
 // 背景の図案。図案ごとに物体の並べ方と形の組み合わせが変わる。
@@ -211,8 +211,8 @@ function baseAt(pattern: TitleScenePattern, index: number, count: number, random
     case 'mosaic': {
       // 横長の楕円の範囲へ散らす。
       const angle = random() * Math.PI * 2;
-      const radius = 2.5 + random() * 7;
-      return new THREE.Vector3(Math.cos(angle) * radius * 1.28, Math.sin(angle) * radius * 0.7, -4 + random() * 9);
+      const radius = randIn(random, 2.5, 9.5);
+      return new THREE.Vector3(Math.cos(angle) * radius * 1.28, Math.sin(angle) * radius * 0.7, randIn(random, -4, 5));
     }
     case 'helix': {
       // 奥から手前へ広がりながら巻く螺旋に並べる。
@@ -278,13 +278,13 @@ function createDrifts(pattern: TitleScenePattern, materials: TitleSceneMaterials
     const base = baseAt(pattern, i, count, random);
     object.position.copy(base);
     object.rotation.set(random() * Math.PI, random() * Math.PI, random() * Math.PI);
-    object.scale.setScalar(0.52 + random() * 1.15);
+    object.scale.setScalar(randIn(random, 0.52, 1.67));
     drifts.push({
       object,
       base,
       baseRotation: object.rotation.clone(),
       phase: random() * Math.PI * 2,
-      speed: 0.08 + random() * 0.1,
+      speed: randIn(random, 0.08, 0.18),
       amplitude: 0.34,
     });
   }

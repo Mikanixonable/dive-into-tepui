@@ -1,7 +1,7 @@
 // 撃破時に飛び散る破片1個の表示と、全個体が共有する描画資源とプール。個体は数種類の形から1つを
 // 抽選し、個体ごとの色で描く。
 import * as THREE from 'three/webgpu';
-import { mulberry32, randInt, randSym } from '../../../math/random';
+import { mulberry32, randIn, randInt, randSym } from '../../../math/random';
 import { InstancedPool } from '../../instanced-pool';
 import { attachThermalEmissive } from '../../thermal-emissive';
 import { memoTemplate } from '../model-template';
@@ -41,33 +41,33 @@ function buildDebrisFragmentGeometry(rand: () => number, kind: number): THREE.Bu
   if (kind < 0.22) {
     // 破損した外殻チャンク
     const geo = debrisChunkTemplate().geometry.clone();
-    displaceVertices(geo, (x, y, z) => [x * (0.5 + rand() * 1.2), y * (0.5 + rand() * 1.2), z * (0.4 + rand() * 1.6)]);
+    displaceVertices(geo, (x, y, z) => [x * randIn(rand, 0.5, 1.7), y * randIn(rand, 0.5, 1.7), z * randIn(rand, 0.4, 2)]);
     return geo;
   } else if (kind < 0.42) {
     // 平板パネル
     const geo = debrisPanelTemplate().geometry.clone();
-    geo.scale(1.5 + rand() * 1.2, 0.06 + rand() * 0.08, 0.7 + rand() * 0.8);
+    geo.scale(randIn(rand, 1.5, 2.7), randIn(rand, 0.06, 0.14), randIn(rand, 0.7, 1.5));
     return geo;
   } else if (kind < 0.58) {
     // 構造ロッド
     const geo = debrisRodTemplate().geometry.clone();
-    geo.scale(0.8 + rand() * 0.4, 2.2 + rand() * 1.4, 0.8 + rand() * 0.4);
+    geo.scale(randIn(rand, 0.8, 1.2), randIn(rand, 2.2, 3.6), randIn(rand, 0.8, 1.2));
     return geo;
   } else if (kind < 0.72) {
     // 歪んだ八面体
     const geo = new THREE.OctahedronGeometry(1, 0);
-    displaceVertices(geo, (x, y, z) => [x * (0.5 + rand() * 1.0), y * (0.5 + rand() * 1.0), z * (0.7 + rand() * 0.9)]);
+    displaceVertices(geo, (x, y, z) => [x * randIn(rand, 0.5, 1.5), y * randIn(rand, 0.5, 1.5), z * randIn(rand, 0.7, 1.6)]);
     return geo;
   } else if (kind < 0.86) {
     // 薄い歪んだ板
     const geo = new THREE.BoxGeometry(1, 1, 1);
     displaceVertices(geo, (x, y, z) => [x + randSym(0.175, rand), y + randSym(0.175, rand), z * 0.12]);
-    geo.scale(1.2 + rand() * 1.0, 1.2 + rand() * 1.0, 0.12);
+    geo.scale(randIn(rand, 1.2, 2.2), randIn(rand, 1.2, 2.2), 0.12);
     return geo;
   } else {
     // 細い棒材
     const geo = new THREE.BoxGeometry(0.15, 1, 0.15);
-    geo.scale(0.8 + rand() * 0.4, 2.0 + rand() * 1.6, 0.8 + rand() * 0.4);
+    geo.scale(randIn(rand, 0.8, 1.2), randIn(rand, 2, 3.6), randIn(rand, 0.8, 1.2));
     return geo;
   }
 }

@@ -1,7 +1,7 @@
 // 1基の噴射口のプルーム。描画は2系統: 排気を透過する体積として積分する PlumeVolume と、
 // 軽い発光ビルボード 2 枚(コア+アウター)の簡易表示。模式図ではどちらでもコーンを出す。
 import * as THREE from 'three/webgpu';
-import { mulberry32 } from '../../../math/random';
+import { mulberry32, randIn } from '../../../math/random';
 import { Billboard } from '../../billboard';
 import { SchematicThrustCone } from './schematic-thrust-cone';
 import { plumeNoiseSeed } from './plume-noise';
@@ -81,7 +81,7 @@ export class ThrustEffects {
     this.volume?.hide();
 
     const noise = mulberry32(plumeNoiseSeed(this.ownerId, displayTime, this.nozzleIndex));
-    const flick = 0.8 + 0.2 * noise();
+    const flick = randIn(noise, 0.8, 1);
     const sc = (THRUST_PLUME_SIZE_MIN + THRUST_PLUME_SIZE_SPAN * ratio) * flick * plumeScale;
     this.core.sync(position.clone().addScaledVector(exhaust, THRUST_PLUME_CORE_OFFSET * plumeScale),
       sc * THRUST_PLUME_CORE_SIZE_RATIO, THRUST_PLUME_CORE_BRIGHTNESS * flick, cameraQuat);

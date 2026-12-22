@@ -1,6 +1,6 @@
 // 冷却ダンプのベント噴霧。流し中だけ船体のベント口から白い噴霧を出す。
 import * as THREE from 'three/webgpu';
-import { mulberry32 } from '../../../math/random';
+import { mulberry32, randIn } from '../../../math/random';
 import { Billboard } from '../../billboard';
 import { plumeNoiseSeed } from './plume-noise';
 
@@ -43,7 +43,7 @@ export class CoolingSpray {
     const position = this.anchor.getWorldPosition(new THREE.Vector3());
     const exhaust = new THREE.Vector3(0, 0, 1)
       .applyQuaternion(this.anchor.getWorldQuaternion(new THREE.Quaternion()));
-    const flick = 0.7 + 0.3 * mulberry32(plumeNoiseSeed(this.ownerId, displayTime, 0))();
+    const flick = randIn(mulberry32(plumeNoiseSeed(this.ownerId, displayTime, 0)), 0.7, 1);
     this.mist.sync(
       position.addScaledVector(exhaust, SPRAY_OFFSET),
       SPRAY_SIZE * flick,
